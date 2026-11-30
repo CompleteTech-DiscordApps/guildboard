@@ -1,0 +1,82 @@
+{
+ "config_sha256": "06c33ba1e49aafdf8cd56813a9b1ac3c193bba6dc7d026f9adc9e6a12b142214",
+ "fingerprint": "b35be097365c6a8b899a198e1e598b7e2456f25ead74691499a941c1b0bfd1c2",
+ "inputs": {
+  "description": "An open-source, real-time moderated whiteboard Discord Activity with collaborative drawing, Discord role-based editing, persistent boards, secure moderation, and GoDaddy self-hosting.",
+  "icon_sha256": "4677b031f7987234baee7d49814d9a693b6496a8a46903a97d3c8bc1bdd2d836",
+  "language": "Python",
+  "license": "MIT",
+  "override_sha256": null,
+  "owner": "CompleteTech-DiscordApps",
+  "repo": "guildboard",
+  "topics": [
+   "collaboration",
+   "discord",
+   "discord-activity",
+   "excalidraw",
+   "godaddy",
+   "moderation",
+   "open-source",
+   "react",
+   "realtime",
+   "self-hosted",
+   "typescript",
+   "websockets",
+   "whiteboard"
+  ],
+  "type": "workspace",
+  "visibility": "public"
+ },
+ "outputs": {
+  "banner.png": {
+   "bytes": 195647,
+   "chips": [
+    {
+     "box": [
+      520,
+      266.9,
+      96.1,
+      38
+     ],
+     "kind": "key",
+     "source": "cli",
+     "text": "Python"
+    },
+    {
+     "box": [
+      628.1,
+      266.9,
+      148.0,
+      38
+     ],
+     "kind": "attr",
+     "source": "cli",
+     "text": "Open source"
+    },
+    {
+     "box": [
+      788.1,
+      266.9,
+      124.3,
+      38
+     ],
+     "kind": "attr",
+     "source": "cli",
+     "text": "Real-time"
+    }
+   ],
+   "fingerprint": "b35be097365c6a8b899a198e1e598b7e2456f25ead74691499a941c1b0bfd1c2",
+   "icon_source": "cli",
+   "px": [
+    2560,
+    720
+   ],
+   "repository_id": 1431740904,
+   "scale": 2,
+   "sha256": "87009ff49c72d60da2776b100f53412344e3478510dbad8b67fd8709a5ced5f6"
+  }
+ },
+ "schema": 1,
+ "skill_version": "1.0.0",
+ "standard": "ct-std-v1"
+}
