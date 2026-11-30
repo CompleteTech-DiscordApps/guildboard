@@ -1,3 +1,5 @@
+![Flat icon of a royal blue whiteboard with a wavy drawn line and a pencil with a gold tip on a pale background](docs/images/banner.png)
+
 # Guildboard
 
 Guildboard is an open-source project for a moderated, collaborative whiteboard inside Discord.
