@@ -28,6 +28,18 @@
   "visibility": "public"
  },
  "outputs": {
+  "README.md": {
+   "bytes": 4146,
+   "fingerprint": "b35be097365c6a8b899a198e1e598b7e2456f25ead74691499a941c1b0bfd1c2",
+   "repository_id": 1431740904,
+   "sha256": "a95d95bf95d4d6bb2c0a34cb97f581e31b4cdff6d68eacb1943b6f59931951c1",
+   "staged_description": {
+    "live_description_sha256": "963df197ad7a2e264a19ff539c6c4a54b8d61732fcf3b7741fef6c1ff5d21910",
+    "sha256": "d678eb21db490df9588b2447c6e0dac08be0927039ebd39d7001f009bdee17ba",
+    "text": "Manage deployment configuration and documentation for Guildboard."
+   },
+   "tagline_sha256": "bfac2a07ef19fb1562fa58c6531442837d32333a2f69f1314e09e3d129521bab"
+  },
   "banner.png": {
    "bytes": 195647,
    "chips": [
@@ -74,6 +86,17 @@
    "repository_id": 1431740904,
    "scale": 2,
    "sha256": "87009ff49c72d60da2776b100f53412344e3478510dbad8b67fd8709a5ced5f6"
+  },
+  "card.svg": {
+   "bytes": 22623,
+   "fingerprint": "0cb2bc202149eebe98f4e416436d174cabd7310b9489eee0aa8cc0988a6a1443",
+   "repository_id": 1431740904,
+   "sha256": "f4efb78fb624bfc68b09f35af1dc69e054601b4ce10b081bbe2c16fdbd7c562b",
+   "staged_description": {
+    "live_description_sha256": "963df197ad7a2e264a19ff539c6c4a54b8d61732fcf3b7741fef6c1ff5d21910",
+    "sha256": "d678eb21db490df9588b2447c6e0dac08be0927039ebd39d7001f009bdee17ba",
+    "text": "Manage deployment configuration and documentation for Guildboard."
+   }
   }
  },
  "schema": 1,
