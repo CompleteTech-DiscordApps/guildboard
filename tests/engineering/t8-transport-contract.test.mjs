@@ -263,13 +263,22 @@ function fakeTransport() {
     return { current };
   }
 
-  function dispatch(presentedSession, selectedBoard, packet, boundSession) {
+  function prepareCommandReply(presentedSession, selectedBoard, packet, boundSession) {
     const problem = commandError(packet);
-    if (problem) return reject(problem);
-    const { current, rejection } = readScope(presentedSession, selectedBoard, boundSession);
-    if (rejection) return rejection;
-    if (packet.boardId !== selectedBoard) return reject("NOT_FOUND");
+    if (problem) {
+      const rejection = reject(problem);
+      return () => rejection;
+    }
+    const checkScope = () => readScope(presentedSession, selectedBoard, boundSession);
+    const { current, rejection } = checkScope();
+    if (rejection) return () => rejection;
 
+    const reply = executeScopedCommand(current, packet);
+    return () => checkScope().rejection ?? reply;
+  }
+
+  function executeScopedCommand(current, packet) {
+    if (packet.boardId !== current.boardId) return reject("NOT_FOUND");
     // Direct field equality is sufficient for the single synthetic kind. Runtime
     // canonical encoding, digest lookup and durable transactions are separate.
     const key = JSON.stringify([
@@ -327,7 +336,8 @@ function fakeTransport() {
     const [, selectedBoard, suffix] = match;
     if (!matchesSchema(selectedBoard, schemas.IdV1)) return respond(reject("INVALID_MESSAGE"));
     if (method === "POST" && suffix === "/operations") {
-      return respond(dispatch(presentedSession, selectedBoard, body));
+      const release = prepareCommandReply(presentedSession, selectedBoard, body);
+      return respond(release());
     }
     if (method !== "GET" || suffix === "/operations") return respond(reject("NOT_FOUND"));
     if (suffix === "/ws" && !isObject(upgrade)) return respond(reject("INVALID_MESSAGE"));
@@ -340,17 +350,12 @@ function fakeTransport() {
       const { sessionId, generation, actorUserId, guildId } = session;
       const boundSession = { sessionId, generation, actorUserId, guildId };
       let closed = false;
-      let pendingResponse;
+      let pendingRelease;
 
       function takeResponse() {
-        const response = pendingResponse;
-        pendingResponse = undefined;
-        if (response === undefined) return undefined;
-        const code = response.error?.code;
-        const protectedReply =
-          !code || code === "IDEMPOTENCY_CONFLICT" || code === "LINEAGE_CHANGED";
-        if (!protectedReply) return response;
-        return readScope(presentedSession, selectedBoard, boundSession).rejection ?? response;
+        const release = pendingRelease;
+        pendingRelease = undefined;
+        return release?.();
       }
 
       return {
@@ -362,12 +367,17 @@ function fakeTransport() {
         takeResponse,
         receive(packet, { holdResponse = false } = {}) {
           if (closed) return undefined;
-          if (pendingResponse !== undefined) {
+          if (pendingRelease !== undefined) {
             closed = true;
-            pendingResponse = undefined;
+            pendingRelease = undefined;
             return undefined;
           }
-          pendingResponse = dispatch(presentedSession, selectedBoard, packet, boundSession);
+          pendingRelease = prepareCommandReply(
+            presentedSession,
+            selectedBoard,
+            packet,
+            boundSession,
+          );
           if (holdResponse) return undefined;
           return takeResponse();
         },
@@ -750,6 +760,30 @@ test("a denied acknowledgment completes the exchange and preserves the original 
     pending: null,
   });
   assert.deepEqual(fixture.snapshot(), committed);
+});
+
+test("held command rejections require current scoped read access at release", () => {
+  for (const [boardState, code] of [
+    [{ policyGeneration: "12" }, "POLICY_STALE"],
+    [{ revision: "20" }, "CONFLICT"],
+  ]) {
+    const fixture = fakeTransport();
+    Object.assign(fixture.board, boardState);
+    const ws = upgrade(fixture);
+    const before = fixture.snapshot();
+
+    assert.equal(ws.receive(command(), { holdResponse: true }), undefined);
+    expectError(ws.takeResponse(), code);
+    assert.deepEqual(fixture.snapshot(), before);
+
+    assert.equal(ws.receive(command(), { holdResponse: true }), undefined);
+    assert.deepEqual(fixture.snapshot(), before);
+    fixture.board.read = false;
+    const afterReadLoss = fixture.snapshot();
+    expectError(ws.takeResponse(), "NOT_FOUND");
+    assert.equal(ws.takeResponse(), undefined);
+    assert.deepEqual(fixture.snapshot(), afterReadLoss);
+  }
 });
 
 test("receipt-independent errors leave an unsettled operation pending regardless of retryable", () => {
