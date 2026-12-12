@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guildboard shell fixture</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --surface: #ffffff;
+      --backdrop: #f0f3f8;
+      --text: #182337;
+      --muted: #4a566c;
+      --accent: #233f9a;
+      --on-accent: #ffffff;
+      --focus: #0b5cbe;
+      --border: #60718a;
+      --error: #a21a32;
+      --control-min: 44px;
+      --focus-width: 3px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --surface: #192438;
+        --backdrop: #101a2a;
+        --text: #eff4fc;
+        --muted: #c1cde0;
+        --accent: #a7bdff;
+        --on-accent: #142754;
+        --focus: #8db9ff;
+        --border: #8496b1;
+        --error: #ffb4bf;
+      }
+    }
+
+    @media (forced-colors: active) {
+      :root {
+        --surface: Canvas;
+        --backdrop: Canvas;
+        --text: CanvasText;
+        --muted: CanvasText;
+        --accent: ButtonFace;
+        --on-accent: ButtonText;
+        --focus: Highlight;
+        --border: ButtonText;
+        --error: CanvasText;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+      margin: 0;
+      background: var(--backdrop);
+      color: var(--text);
+      font: 1rem / 1.5 system-ui, sans-serif;
+    }
+
+    main {
+      max-inline-size: 66rem;
+      margin-inline: auto;
+      padding: clamp(0.75rem, 3vw, 2rem);
+    }
+
+    h1, h2 { margin: 0; line-height: 1.2; }
+    h2 { font-size: 1.2rem; }
+    p { margin-block: 0.5rem 0; }
+
+    .panel, dialog {
+      min-inline-size: 0;
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+      padding: 1rem;
+      background: var(--surface);
+      color: var(--text);
+      overflow-wrap: anywhere;
+    }
+
+    .heading {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: start;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .context, .hint, dt { color: var(--muted); }
+    .context { margin: 0 0 0.375rem; }
+    .hint { margin-block-end: 0.75rem; }
+    dd { margin: 0 0 0.75rem; }
+    dd:last-child { margin: 0; }
+
+    #workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1rem;
+      margin-block: 1rem;
+    }
+
+    @media (min-width: 48rem) {
+      #workspace { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    button, input, .skip-link {
+      min-inline-size: var(--control-min);
+      min-block-size: var(--control-min);
+      max-inline-size: 100%;
+      border: 1px solid var(--border);
+      border-radius: 0.375rem;
+      background: var(--surface);
+      color: var(--text);
+      padding: 0.5rem 0.75rem;
+      font: inherit;
+    }
+
+    :focus-visible, #object-editor:focus {
+      outline: var(--focus-width) solid var(--focus);
+      outline-offset: 3px;
+    }
+
+    button { cursor: pointer; }
+    #save { background: var(--accent); color: var(--on-accent); }
+    button[aria-disabled="true"], #save[aria-disabled="true"], input[readonly] {
+      background: var(--backdrop);
+      color: var(--text);
+      cursor: default;
+    }
+
+    label { display: block; font-weight: 600; }
+    input { display: block; inline-size: 100%; margin-block: 0.25rem 0.75rem; }
+    [aria-invalid="true"] { border-color: var(--error); }
+    #save-error { color: var(--error); }
+    #save-error:empty { margin: 0; }
+
+    .controls { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-start: 0.75rem; }
+    .skip-link {
+      position: absolute;
+      inset-block-start: 0.75rem;
+      inset-inline-start: 0.75rem;
+      z-index: 1;
+      clip-path: inset(50%);
+    }
+    .skip-link:focus { clip-path: none; }
+
+    dialog { inline-size: min(28rem, calc(100% - 2rem)); }
+    dialog::backdrop { background: #101a2acc; }
+    #details-close { margin-block-start: 1rem; }
+  </style>
+</head>
+<body>
+  <a hidden class="skip-link" id="skip-to-object" href="#object-editor">Skip to note editor</a>
+  <main id="shell">
+    <header class="panel">
+      <div class="heading">
+        <div>
+          <p class="context">Offline fixture</p>
+          <h1 id="board-name">Guildboard shell</h1>
+          <p id="role-label"></p>
+        </div>
+        <button hidden id="board-details" type="button">Board details</button>
+      </div>
+      <p id="save-status" role="status" aria-atomic="true"></p>
+      <p id="save-error" role="alert" aria-atomic="true"></p>
+      <noscript><p>Enable JavaScript to run the shell fixture.</p></noscript>
+    </header>
+
+    <div hidden id="workspace">
+      <section class="panel" aria-labelledby="outline-title">
+        <h2 id="outline-title">Accepted note</h2>
+        <dl>
+          <dt>Text</dt>
+          <dd id="accepted-text"></dd>
+          <dt>Horizontal position</dt>
+          <dd id="accepted-x"></dd>
+          <dt>Revision</dt>
+          <dd id="accepted-revision"></dd>
+        </dl>
+      </section>
+      <section class="panel" aria-labelledby="object-editor">
+        <h2 id="object-editor" tabindex="-1">Note editor</h2>
+        <p class="hint">Set the horizontal position from 0 to 100.</p>
+        <form id="note-form" novalidate autocomplete="off">
+          <label for="note-text">Note text</label>
+          <input readonly id="note-text" type="text" required>
+          <label for="note-x">Horizontal position</label>
+          <input readonly id="note-x" type="number" min="0" max="100" step="1" required>
+          <button id="save" type="submit" aria-disabled="true">Save note</button>
+        </form>
+      </section>
+    </div>
+
+    <section hidden id="simulation" class="panel" aria-labelledby="simulation-title">
+      <h2 id="simulation-title">Simulated outcomes</h2>
+      <div class="controls">
+        <button id="accept" type="button">Return accepted receipt</button>
+        <button id="reject" type="button">Return confirmed rejection</button>
+        <button id="stale-receipt" type="button">Return stale receipt</button>
+        <button id="interrupt" type="button">Interrupt connection</button>
+        <button id="reconnect" type="button">Reconnect</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="details-dialog" aria-labelledby="details-title">
+    <h2 id="details-title">Board details</h2>
+    <p>A sample board with one text note. The controls in Simulated outcomes deliver local save results.</p>
+    <button id="details-close" type="button" autofocus>Close</button>
+  </dialog>
+
+  <script>
+    const modes = new Map([
+      ["", "editor"],
+      ["?version=1", "editor"],
+      ["?mode=viewer", "viewer"],
+      ["?mode=unavailable", "unavailable"],
+    ]);
+    const mode = modes.get(location.search) ?? "invalid-config";
+    const version = 1;
+    const boardId = "sample-board";
+    const lineageId = "sample-lineage";
+    let accepted = { text: "Planning note", x: 20, revision: "0" };
+    let operation = null;
+    let lastReceipt = null;
+    let operationNumber = 0n;
+    let phase;
+
+    const status = document.getElementById("save-status");
+    const error = document.getElementById("save-error");
+    const form = document.getElementById("note-form");
+    const textInput = document.getElementById("note-text");
+    const xInput = document.getElementById("note-x");
+    const save = document.getElementById("save");
+    const accept = document.getElementById("accept");
+    const reject = document.getElementById("reject");
+    const stale = document.getElementById("stale-receipt");
+    const interrupt = document.getElementById("interrupt");
+    const reconnect = document.getElementById("reconnect");
+    const details = document.getElementById("board-details");
+    const dialog = document.getElementById("details-dialog");
+    const close = document.getElementById("details-close");
+
+    function setAvailable(button, available) {
+      button.setAttribute("aria-disabled", String(!available));
+    }
+
+    function canSave() {
+      return mode === "editor" && ["draft", "retry", "rejected"].includes(phase);
+    }
+
+    function setPhase(next) {
+      phase = next;
+      const messages = {
+        ready: "Ready to edit.",
+        draft: "Unsaved draft.",
+        pending: "Waiting for a simulated receipt.",
+        unconfirmed: "Connection interrupted. Save outcome unknown.",
+        retry: "Reconnected. Retry the same save to confirm its outcome.",
+        saved: "Saved revision " + accepted.revision + " (simulated).",
+        rejected: "Draft retained.",
+        "invalid-config": "Shell unavailable.",
+        unavailable: "Board unavailable.",
+        "view-only": "View only. Editing requires the editor role.",
+      };
+      if (status.textContent !== messages[phase]) status.textContent = messages[phase];
+      status.dataset.phase = phase;
+      if (operation) status.dataset.operation = operation.operationId;
+      else delete status.dataset.operation;
+
+      const pending = phase === "pending";
+      textInput.readOnly = mode !== "editor" || operation !== null;
+      xInput.readOnly = textInput.readOnly;
+      save.textContent = phase === "retry" ? "Retry save" : "Save note";
+      setAvailable(save, canSave());
+      const canRepeat = operation === null && lastReceipt !== null;
+      accept.textContent = canRepeat ? "Repeat accepted receipt" : "Return accepted receipt";
+      setAvailable(accept, pending || canRepeat);
+      setAvailable(reject, pending);
+      setAvailable(stale, pending);
+      setAvailable(interrupt, pending);
+      setAvailable(reconnect, phase === "unconfirmed");
+    }
+
+    function showAccepted() {
+      document.getElementById("accepted-text").textContent = accepted.text;
+      document.getElementById("accepted-x").textContent = accepted.x;
+      document.getElementById("accepted-revision").textContent = accepted.revision;
+      textInput.value = accepted.text;
+      xInput.value = accepted.x;
+    }
+
+    function clearError() {
+      if (error.textContent) error.textContent = "";
+      for (const input of [textInput, xInput]) {
+        input.removeAttribute("aria-invalid");
+        input.removeAttribute("aria-describedby");
+      }
+    }
+
+    function showFieldError(input, message) {
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", error.id);
+      error.textContent = message;
+      input.focus();
+    }
+
+    function changed(text, x) {
+      return text !== accepted.text || x !== accepted.x;
+    }
+
+    const nextRevision = (revision) => String(BigInt(revision) + 1n);
+
+    function receiveReceipt(receipt) {
+      if (phase !== "pending" || receipt.version !== version || receipt.outcome !== "accepted" ||
+          receipt.operationId !== operation.operationId || receipt.boardId !== boardId ||
+          receipt.lineageId !== lineageId || operation.baseRevision !== accepted.revision ||
+          receipt.revision !== nextRevision(accepted.revision)) return;
+
+      accepted = { ...operation.payload, revision: receipt.revision };
+      operation = null;
+      showAccepted();
+      setPhase("saved");
+    }
+
+    function mockReceipt(receiptLineage) {
+      return {
+        version,
+        operationId: operation.operationId,
+        boardId: operation.boardId,
+        lineageId: receiptLineage,
+        revision: nextRevision(operation.baseRevision),
+        outcome: "accepted",
+      };
+    }
+
+    form.addEventListener("input", () => {
+      if (mode !== "editor" || operation) return;
+      clearError();
+      if (changed(textInput.value.trim(), xInput.valueAsNumber)) setPhase("draft");
+      else setPhase(accepted.revision === "0" ? "ready" : "saved");
+    });
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!canSave()) return;
+
+      clearError();
+      // Recovery submits the original intent, including the identity and preconditions.
+      if (phase === "retry") {
+        setPhase("pending");
+        return;
+      }
+
+      const text = textInput.value.trim();
+      const x = xInput.valueAsNumber;
+      if (text.length < 1 || text.length > 80) {
+        showFieldError(textInput, "Enter 1 to 80 characters of note text.");
+        return;
+      }
+      if (!Number.isInteger(x) || x < 0 || x > 100) {
+        showFieldError(xInput, "Enter a whole-number position from 0 to 100.");
+        return;
+      }
+
+      if (!changed(text, x)) {
+        setPhase(accepted.revision === "0" ? "ready" : "saved");
+        return;
+      }
+      operationNumber += 1n;
+      operation = {
+        version,
+        operationId: "operation-" + operationNumber,
+        boardId,
+        lineageId,
+        baseRevision: accepted.revision,
+        payload: { text, x },
+      };
+      setPhase("pending");
+    });
+
+    accept.addEventListener("click", () => {
+      if (phase === "pending") {
+        lastReceipt = mockReceipt(lineageId);
+        receiveReceipt(lastReceipt);
+      } else if (!operation && lastReceipt) {
+        receiveReceipt(lastReceipt);
+      }
+    });
+    reject.addEventListener("click", () => {
+      if (phase !== "pending") return;
+      operation = null;
+      setPhase("rejected");
+      error.textContent = "The simulated save was rejected. Review the draft and submit it again.";
+    });
+    stale.addEventListener("click", () => {
+      if (phase === "pending") receiveReceipt(mockReceipt("previous-lineage"));
+    });
+    interrupt.addEventListener("click", () => {
+      if (phase === "pending") setPhase("unconfirmed");
+    });
+    reconnect.addEventListener("click", () => {
+      if (phase === "unconfirmed") setPhase("retry");
+    });
+
+    details.addEventListener("click", () => {
+      if (details.hidden) return;
+      details.focus({ preventScroll: true });
+      dialog.showModal();
+      close.focus();
+    });
+    close.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("keydown", (event) => {
+      if (event.key === "Tab") {
+        event.preventDefault();
+        close.focus();
+      }
+    });
+
+    if (mode === "editor" || mode === "viewer") {
+      document.getElementById("board-name").textContent = "Sample board";
+      document.getElementById("role-label").textContent = mode === "editor" ? "Editor" : "Viewer";
+      document.getElementById("skip-to-object").hidden = false;
+      details.hidden = false;
+      document.getElementById("workspace").hidden = false;
+      document.getElementById("simulation").hidden = mode !== "editor";
+      showAccepted();
+      setPhase(mode === "editor" ? "ready" : "view-only");
+    } else {
+      setPhase(mode);
+      error.textContent = mode === "unavailable"
+        ? "A simulated prerequisite is unavailable."
+        : "Unsupported fixture configuration. Open the file without query parameters.";
+    }
+  </script>
+</body>
+</html>
