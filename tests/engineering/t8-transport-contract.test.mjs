@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 // This fixture starts with decoded synthetic messages. Raw input limits, duplicate JSON
-// names, parser bounds, negotiation over an actual network, and release fencing belong
-// to the runtime adapters. No Fastify server or WebSocket is created here.
+// names, parser bounds, negotiation over an actual network, and serialized release
+// fencing belong to the runtime adapters. No Fastify server or WebSocket is created here.
 const u64Max = 18_446_744_073_709_551_615n;
 const uuidPattern = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
 const subprotocol = "guildboard.v1";
@@ -180,6 +180,7 @@ const target = `/v1/boards/${boardId}`;
 const operationPath = `${target}/operations`;
 const socketPath = `${target}/ws`;
 const sessionHandle = "synthetic-session";
+const replacementSessionId = "synthetic-server-session-two";
 
 function command(changes = {}) {
   return {
@@ -196,10 +197,21 @@ function command(changes = {}) {
   };
 }
 
+// Model how a consumer observes a reply for a still-unsettled original operation.
+function observeCommandReply(original, reply) {
+  const matchingReceipt =
+    matchesSchema(reply, schemas.ReceiptV1) &&
+    reply.operationId === original.operationId &&
+    reply.boardId === original.boardId &&
+    reply.lineageId === original.lineageId;
+  return { exchangeComplete: reply !== undefined, pending: matchingReceipt ? null : original };
+}
+
 function fakeTransport() {
   const clock = { now: 100 };
   // This is trusted fixture state retrieved using an opaque, synthetic session handle.
   const session = {
+    sessionId: "synthetic-server-session-one",
     guildId: "1001",
     actorUserId: "2001",
     generation: "1",
@@ -325,15 +337,20 @@ function fakeTransport() {
     const { current, rejection } = readScope(presentedSession, selectedBoard);
     if (rejection) return respond(rejection);
     if (suffix === "/ws") {
-      const { actorUserId, guildId, generation } = session;
-      const boundSession = { actorUserId, guildId, generation };
+      const { sessionId, generation, actorUserId, guildId } = session;
+      const boundSession = { sessionId, generation, actorUserId, guildId };
       let closed = false;
       let pendingResponse;
 
       function takeResponse() {
         const response = pendingResponse;
         pendingResponse = undefined;
-        return response;
+        if (response === undefined) return undefined;
+        const code = response.error?.code;
+        const protectedReply =
+          !code || code === "IDEMPOTENCY_CONFLICT" || code === "LINEAGE_CHANGED";
+        if (!protectedReply) return response;
+        return readScope(presentedSession, selectedBoard, boundSession).rejection ?? response;
       }
 
       return {
@@ -620,6 +637,16 @@ test("upgrade and each operation enforce current synthetic session and membershi
   assert.deepEqual(fixture.snapshot(), before);
 });
 
+test("a different server session with the same generation requires a fresh upgrade", () => {
+  const fixture = fakeTransport();
+  const ws = upgrade(fixture);
+  const before = fixture.snapshot();
+  fixture.session.sessionId = replacementSessionId;
+  expectError(ws.receive(command()), "UNAUTHENTICATED");
+  assert.deepEqual(fixture.snapshot(), before);
+  assert.deepEqual(upgrade(fixture).receive(command()), acceptedReceipt);
+});
+
 test("new writes require read, write, lineage, policy generation, and base revision", () => {
   const fixture = fakeTransport();
   const ws = upgrade(fixture);
@@ -695,4 +722,52 @@ test("a second command closes a socket with a pending response and the first rec
 
   assert.deepEqual(upgrade(fixture).receive(first), acceptedReceipt);
   assert.deepEqual(fixture.snapshot(), afterFirst);
+});
+
+test("a denied acknowledgment completes the exchange and preserves the original pending operation", () => {
+  const fixture = fakeTransport();
+  const ws = upgrade(fixture);
+  const original = command();
+  assert.equal(ws.receive(original, { holdResponse: true }), undefined);
+  const committed = fixture.snapshot();
+  assert.equal(fixture.board.revision, "9");
+  assert.equal(committed.receipts.size, 1);
+  assert.equal(committed.outbox.length, 1);
+  assert.equal(committed.audit.length, 1);
+
+  fixture.session.sessionId = replacementSessionId;
+  const denial = ws.takeResponse();
+  expectError(denial, "UNAUTHENTICATED");
+  const result = observeCommandReply(original, denial);
+  assert.deepEqual(result, { exchangeComplete: true, pending: original });
+  assert.equal(ws.takeResponse(), undefined);
+  assert.deepEqual(fixture.snapshot(), committed);
+
+  const receipt = upgrade(fixture).receive(result.pending);
+  assert.deepEqual(receipt, acceptedReceipt);
+  assert.deepEqual(observeCommandReply(original, receipt), {
+    exchangeComplete: true,
+    pending: null,
+  });
+  assert.deepEqual(fixture.snapshot(), committed);
+});
+
+test("receipt-independent errors leave an unsettled operation pending regardless of retryable", () => {
+  const original = command();
+  for (const [code, retryable] of [
+    ["UNAUTHENTICATED", false],
+    ["FORBIDDEN", false],
+    ["NOT_FOUND", false],
+    ["DEPENDENCY_UNAVAILABLE", true],
+  ]) {
+    const reply = {
+      version: 1,
+      requestId: "f0000000-0000-4000-8000-000000000001",
+      error: { code, retryable },
+    };
+    assert.deepEqual(observeCommandReply(original, reply), {
+      exchangeComplete: true,
+      pending: original,
+    });
+  }
 });
