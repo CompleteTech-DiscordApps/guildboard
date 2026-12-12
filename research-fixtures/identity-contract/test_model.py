@@ -194,15 +194,26 @@ class IdentityContractTest(unittest.TestCase):
         self.assert_unchanged(revoke, "UNAUTHENTICATED", revoked, request, now)
         self.assert_unchanged(exchange, "UNAUTHENTICATED", revoked, self.intent, self.evidence, self.membership, self.now)
 
-    def test_generation_exhaustion_prevents_rotation_without_preventing_revocation(self):
+    def test_generation_exhaustion_retires_authority_on_refresh_or_revoke(self):
         last_generation = (1 << 64) - 1
         pending = replace(self.pending, generation=last_generation - 1)
         status, state = exchange(pending, self.intent, self.evidence, self.membership, self.now)
         self.assertEqual(status, "OK")
         self.assertEqual(state.generation, last_generation)
         request = self.access_request(state)
-        current = replace(self.membership, version=2)
-        self.assert_unchanged(refresh, "DEPENDENCY_UNAVAILABLE", state, request, current, self.now)
+        self.assertEqual(authorize(state, request, self.now, required_role_id="401"), "OK")
+        refreshed_at = self.now + 1
+        for role_ids in (self.membership.role_ids, ()):
+            with self.subTest(role_ids=role_ids):
+                current = replace(self.membership, role_ids=role_ids, checked_at=refreshed_at, version=2)
+                status, retired = refresh(state, request, current, refreshed_at)
+                self.assertEqual(status, "DEPENDENCY_UNAVAILABLE")
+                self.assertEqual(retired, State(None, None, last_generation))
+                self.assertEqual(authorize(retired, request, refreshed_at), "UNAUTHENTICATED")
+                self.assertEqual(
+                    authorize(retired, request, refreshed_at, required_role_id="401"),
+                    "UNAUTHENTICATED",
+                )
 
         status, revoked = revoke(state, request, self.now)
         self.assertEqual(status, "OK")

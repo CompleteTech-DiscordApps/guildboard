@@ -235,7 +235,7 @@ def refresh(
     if not membership.allowed:
         return OK, _retire_session(state)
     if state.generation == MAX_UINT64:
-        return DEPENDENCY_UNAVAILABLE, state
+        return DEPENDENCY_UNAVAILABLE, _retire_session(state)
     generation = state.generation + 1
     session = _new_session(generation, membership, session.expires_at)
     return OK, replace(state, session=session, generation=generation)
