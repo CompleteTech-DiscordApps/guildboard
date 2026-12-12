@@ -149,6 +149,58 @@ test("owns original correlation provenance, snapshots records and exports no pri
   assert.equal(logs.snapshot().coverage, "unknown");
 });
 
+test("keeps mixed reporter JSON within the telemetry v1 allowlist", async () => {
+  const lines = [];
+  const logs = fixture(
+    (record) => {
+      lines.push(JSON.stringify(record));
+    },
+    { capacity: 4 },
+  );
+  const requestScope = {
+    ...scope(),
+    board: { content: "synthetic-board-content" },
+    session: { id: "synthetic-session" },
+  };
+  const request = { ...sample, component: "edge", event: "admission" };
+  const operation = { ...sample, component: "collaboration", event: "durability" };
+  const failure = { ...sample, outcome: "commit_unknown" };
+  const unscoped = {
+    ...sample,
+    component: "probe",
+    event: "dependency",
+    outcome: "dependency_unavailable",
+  };
+
+  assert.equal(logs.issueCorrelation(requestScope), "available");
+  assert.equal(logs.report(request, requestScope), "queued");
+  for (const privateFields of [
+    { body: "synthetic-request-body" },
+    { headers: { authorization: "synthetic-authorization-token" } },
+  ]) {
+    assert.equal(logs.report({ ...request, ...privateFields }, requestScope), "invalid_record");
+  }
+  assert.equal(logs.report(operation, requestScope), "queued");
+  assert.equal(
+    logs.report({ ...operation, board: requestScope.board }, requestScope),
+    "invalid_record",
+  );
+  assert.equal(logs.reportError(new Error("synthetic-raw-error"), requestScope), "invalid_record");
+  assert.equal(logs.reportError(failure, requestScope), "queued");
+  assert.equal(logs.reportError(unscoped), "queued");
+  assert.equal((await logs.flush(1000)).outcome, "drained");
+
+  const records = lines.map((line) => JSON.parse(line));
+  const correlation = records[0]?.correlation;
+  assert.match(correlation, /^[0-9a-f]{32}$/);
+  assert.deepEqual(records, [
+    { ...request, correlation },
+    { ...operation, correlation },
+    { ...failure, correlation },
+    unscoped,
+  ]);
+});
+
 test("invalid, accessor and proxy payloads cause no sink, clock or trap effects", async () => {
   let effects = 0;
   const touch = () => {
