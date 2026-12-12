@@ -11,6 +11,7 @@ ENVIRONMENT_TOPOLOGY = {
     "production": ("godaddy-linux-vps", (80, 443)),
 }
 RELEASE_DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+UNROUTED = "unrouted"
 
 
 @dataclass(frozen=True)
@@ -103,6 +104,40 @@ def decide_promotion(promotion: Promotion) -> str:
     if promotion.environment == "production" and promotion.staging_pass != promotion.candidate:
         return "PREREQUISITE_UNAVAILABLE"
     return "READY_TO_SWITCH"
+
+
+@dataclass(frozen=True)
+class RecoveryEvidence:
+    previous: str | None
+    observed_active: str | None
+    compatible_previous: bool | None
+    previous_ready: bool | None
+    candidate_admission_stopped: bool | None
+    candidate_quiescent: bool | None
+    admitted_work: frozenset[str] | None
+    settled_work: frozenset[str]
+    commit_unknown_work: frozenset[str]
+
+
+def recovery_complete(evidence: RecoveryEvidence) -> bool:
+    """Evaluate in-memory evidence for replacement recovery or first-release isolation."""
+    if evidence.previous is None:
+        route_verified = evidence.observed_active == UNROUTED
+    else:
+        route_verified = (
+            evidence.observed_active == evidence.previous
+            and evidence.compatible_previous is True
+            and evidence.previous_ready is True
+        )
+    # Commit-unknown entries represent work with retained, scoped retry evidence.
+    accounted_work = evidence.settled_work | evidence.commit_unknown_work
+    return (
+        route_verified
+        and evidence.candidate_admission_stopped is True
+        and evidence.candidate_quiescent is True
+        and evidence.admitted_work == accounted_work
+        and evidence.settled_work.isdisjoint(evidence.commit_unknown_work)
+    )
 
 
 STAGING = Topology(
@@ -251,3 +286,70 @@ class PromotionTests(unittest.TestCase):
                             observed_active=observed, previous_ready=ready,
                         )
                         self.assertEqual(decide_promotion(blocked), "HOLD_FOR_RECOVERY")
+
+
+class RecoveryCompletionTests(unittest.TestCase):
+    complete = RecoveryEvidence(
+        previous=PREVIOUS,
+        observed_active=PREVIOUS,
+        compatible_previous=True,
+        previous_ready=True,
+        candidate_admission_stopped=True,
+        candidate_quiescent=True,
+        admitted_work=frozenset({"accepted-operation", "commit-unknown-operation"}),
+        settled_work=frozenset({"accepted-operation"}),
+        commit_unknown_work=frozenset({"commit-unknown-operation"}),
+    )
+
+    def test_previous_route_with_active_candidate_work_is_incomplete(self):
+        interrupted = replace(READY, event="interrupted", observed_active=PREVIOUS)
+        self.assertEqual(decide_promotion(interrupted), "KEEP_PREVIOUS")
+        draining = replace(self.complete, candidate_quiescent=False)
+        self.assertFalse(recovery_complete(draining))
+        self.assertTrue(recovery_complete(self.complete))
+
+    def test_missing_or_conflicting_work_evidence_blocks_completion(self):
+        for changes in (
+            {"admitted_work": None},
+            {"settled_work": frozenset()},
+            {"commit_unknown_work": frozenset()},
+            {"commit_unknown_work": frozenset({"commit-unknown-operation", "accepted-operation"})},
+            {"commit_unknown_work": frozenset({"commit-unknown-operation", "foreign-operation"})},
+        ):
+            with self.subTest(changes=changes):
+                self.assertFalse(recovery_complete(replace(self.complete, **changes)))
+        empty = replace(
+            self.complete, admitted_work=frozenset(), settled_work=frozenset(),
+            commit_unknown_work=frozenset(),
+        )
+        self.assertTrue(recovery_complete(empty))
+        self.assertFalse(recovery_complete(replace(empty, admitted_work=None)))
+
+    def test_recovery_requires_verified_route_and_candidate_fence(self):
+        for field, value in (
+            ("observed_active", CANDIDATE),
+            ("observed_active", None),
+            ("previous_ready", False),
+            ("compatible_previous", None),
+            ("candidate_admission_stopped", False),
+            ("candidate_admission_stopped", None),
+            ("candidate_quiescent", None),
+        ):
+            with self.subTest(field=field, value=value):
+                self.assertFalse(recovery_complete(replace(self.complete, **{field: value})))
+
+    def test_first_release_failure_requires_isolation_and_work_accounting(self):
+        isolated = replace(
+            self.complete, previous=None, observed_active=UNROUTED,
+            compatible_previous=None, previous_ready=None,
+        )
+        self.assertTrue(recovery_complete(isolated))
+        for changes in (
+            {"observed_active": None},
+            {"observed_active": CANDIDATE},
+            {"candidate_admission_stopped": False},
+            {"candidate_quiescent": False},
+            {"commit_unknown_work": frozenset()},
+        ):
+            with self.subTest(changes=changes):
+                self.assertFalse(recovery_complete(replace(isolated, **changes)))
