@@ -297,6 +297,27 @@ class PermissionContractTests(unittest.TestCase):
                 self.assertDenied(request("edit", expected_generation=revoked.generation),
                                   revoked, "FORBIDDEN", committed)
 
+    def test_regrant_requires_a_fresh_edit_at_the_restored_generation(self):
+        viewer = replace(AUTHORITY, roles=("viewer",))
+        writer = replace(AUTHORITY, roles=("writer",))
+        grant = Grant("actor-a", "guild-a", "board-a", expires_at=3)
+        for previous in (writer, replace(viewer, grant=grant)):
+            with self.subTest(roles=previous.roles):
+                prepared = request("edit", expected_generation=previous.generation)
+                self.assertEqual(attempt(prepared, previous, PRIOR),
+                                 ("ALLOWED", AFTER["edit"]))
+
+                revoked = replace(viewer, generation=previous.generation + 1)
+                revoked_intent = request("edit", expected_generation=revoked.generation)
+                self.assertDenied(revoked_intent, revoked, "FORBIDDEN")
+
+                restored = replace(previous, generation=revoked.generation + 1)
+                self.assertDenied(prepared, restored, "POLICY_STALE")
+                self.assertDenied(revoked_intent, restored, "POLICY_STALE")
+                fresh = request("edit", expected_generation=restored.generation)
+                self.assertEqual(attempt(fresh, restored, PRIOR),
+                                 ("ALLOWED", AFTER["edit"]))
+
     def test_release_rechecks_current_session_after_an_earlier_read(self):
         message = request("read")
         status, released = attempt(message, FULL_AUTHORITY, PRIOR)
