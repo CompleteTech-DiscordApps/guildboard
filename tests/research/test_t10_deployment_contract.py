@@ -61,7 +61,7 @@ class Promotion:
     version: int
     environment: str
     candidate: str
-    previous: str
+    previous: str | None
     staging_pass: str | None
     verified_recovery_cut: bool | None
     pre_switch_ready: bool | None
@@ -73,24 +73,32 @@ class Promotion:
 
 def decide_promotion(promotion: Promotion) -> str:
     """Return a decision from synthetic, already-collected observations."""
+    previous = promotion.previous
+    first_release = previous is None
+    digests = (promotion.candidate,) if first_release else (promotion.candidate, previous)
     if (
         type(promotion.version) is not int
         or promotion.version != 1
         or promotion.environment not in ("staging", "production")
         or promotion.event not in ("promote", "interrupted", "failed")
-        or promotion.candidate == promotion.previous
+        or promotion.candidate == previous
         or not all(
             isinstance(digest, str) and RELEASE_DIGEST.fullmatch(digest)
-            for digest in (promotion.candidate, promotion.previous)
+            for digest in digests
         )
     ):
         return "CONFIG_INVALID"
-    if promotion.observed_active not in (promotion.previous, promotion.candidate):
+    expected_route = UNROUTED if first_release else previous
+    if promotion.observed_active not in (expected_route, promotion.candidate):
         return "RECONCILE_ROUTE"
     if promotion.event in ("interrupted", "failed"):
-        if promotion.compatible_previous is not True or promotion.previous_ready is not True:
+        if (
+            first_release
+            or promotion.compatible_previous is not True
+            or promotion.previous_ready is not True
+        ):
             return "HOLD_FOR_RECOVERY"
-        if promotion.observed_active == promotion.previous:
+        if promotion.observed_active == previous:
             return "KEEP_PREVIOUS"
         return "ROLL_BACK_BINARY"
     if promotion.observed_active == promotion.candidate:
@@ -98,7 +106,7 @@ def decide_promotion(promotion: Promotion) -> str:
     if (
         promotion.verified_recovery_cut is not True
         or promotion.pre_switch_ready is not True
-        or promotion.compatible_previous is not True
+        or (not first_release and promotion.compatible_previous is not True)
     ):
         return "PREREQUISITE_UNAVAILABLE"
     if promotion.environment == "production" and promotion.staging_pass != promotion.candidate:
@@ -167,6 +175,10 @@ READY = Promotion(
     previous_ready=True,
     event="promote",
 )
+FIRST_RELEASE = replace(
+    READY, previous=None, observed_active=UNROUTED,
+    compatible_previous=None, previous_ready=None,
+)
 
 
 class TopologyTests(unittest.TestCase):
@@ -224,8 +236,10 @@ class PromotionTests(unittest.TestCase):
             {"version": True},
             {"environment": "development"},
             {"event": "other"},
+            {"candidate": None},
             {"candidate": PREVIOUS},
             {"candidate": "sha256:" + "b" * 63},
+            {"previous": ""},
             {"previous": "sha256:" + "A" * 64},
             {"previous": PREVIOUS + "\n"},
         ):
@@ -250,7 +264,7 @@ class PromotionTests(unittest.TestCase):
 
     def test_unknown_or_unexpected_route_requires_reconciliation(self):
         for event in ("promote", "interrupted", "failed"):
-            for observed in (None, UNEXPECTED):
+            for observed in (None, UNEXPECTED, UNROUTED):
                 with self.subTest(event=event, observed=observed):
                     unknown = replace(
                         READY, event=event, observed_active=observed, compatible_previous=None
@@ -275,6 +289,47 @@ class PromotionTests(unittest.TestCase):
                             compatible_previous=compatible,
                         )
                         self.assertEqual(decide_promotion(blocked), "HOLD_FOR_RECOVERY")
+
+    def test_first_release_requires_verified_empty_route(self):
+        for environment, staging_pass in (("staging", None), ("production", CANDIDATE)):
+            first = replace(FIRST_RELEASE, environment=environment, staging_pass=staging_pass)
+            for observed, expected in (
+                (UNROUTED, "READY_TO_SWITCH"),
+                (None, "RECONCILE_ROUTE"),
+                (UNEXPECTED, "RECONCILE_ROUTE"),
+                (CANDIDATE, "VERIFY_CANDIDATE"),
+            ):
+                with self.subTest(environment=environment, observed=observed):
+                    self.assertEqual(
+                        decide_promotion(replace(first, observed_active=observed)), expected
+                    )
+
+    def test_first_release_keeps_readiness_recovery_and_staging_gates(self):
+        for environment, staging_pass in (("staging", None), ("production", CANDIDATE)):
+            first = replace(FIRST_RELEASE, environment=environment, staging_pass=staging_pass)
+            for field in ("pre_switch_ready", "verified_recovery_cut"):
+                for value in (False, None):
+                    with self.subTest(environment=environment, field=field, value=value):
+                        blocked = replace(first, **{field: value})
+                        self.assertEqual(decide_promotion(blocked), "PREREQUISITE_UNAVAILABLE")
+        for staging_pass in (None, UNEXPECTED):
+            with self.subTest(staging_pass=staging_pass):
+                blocked = replace(FIRST_RELEASE, staging_pass=staging_pass)
+                self.assertEqual(decide_promotion(blocked), "PREREQUISITE_UNAVAILABLE")
+
+    def test_first_release_interruption_requires_isolation(self):
+        for event in ("interrupted", "failed"):
+            for observed, expected in (
+                (UNROUTED, "HOLD_FOR_RECOVERY"),
+                (CANDIDATE, "HOLD_FOR_RECOVERY"),
+                (None, "RECONCILE_ROUTE"),
+            ):
+                with self.subTest(event=event, observed=observed):
+                    failed = replace(
+                        FIRST_RELEASE, event=event, observed_active=observed,
+                        compatible_previous=True, previous_ready=True,
+                    )
+                    self.assertEqual(decide_promotion(failed), expected)
 
     def test_compatible_but_unready_previous_release_holds_for_recovery(self):
         for environment in ("staging", "production"):
