@@ -450,7 +450,7 @@
       "revision": 1,
       "boundary": "apps/activity/src/reconnect.ts",
       "old_sha256": null,
-      "new_sha256": "fc983649dceb265e2773c81aadc5b8a70a1eaf9d783709e84255ed1a6822dbd3",
+      "new_sha256": "26ba4ff6f45fd62d89e574bd3322bb3a0556d38f4dba5811335ef0f0c78b14dd",
       "rationale": "Add an injected SDK and clock coordinator with cancellation and bounded timeout for Activity connection feedback. Server identity and authorization remain separate integration requirements.",
       "alternatives": [
         "Leave the Activity entry point without reconnect lifecycle feedback until the full integration is ready."

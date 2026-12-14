@@ -112,3 +112,47 @@ test("normal offline, reconnecting, connected sequence uses injected SDK and dea
   assert.equal(adapter.state, "connected");
   assert.deepEqual(calls, [["schedule", 2500], ["sdk", false], ["clear"]]);
 });
+
+test("a retry started during cancellation retains ownership and reconnects", async () => {
+  const callbacks = new Map();
+  const requests = [];
+  let next = 0;
+  const clock = {
+    setTimeout(callback) {
+      const handle = ++next;
+      callbacks.set(handle, callback);
+      return handle;
+    },
+    clearTimeout(handle) {
+      callbacks.delete(handle);
+    },
+  };
+  let adapter;
+  let retry;
+  const sdk = {
+    reconnect(signal) {
+      const request = Promise.withResolvers();
+      requests.push(request);
+      if (requests.length === 1) {
+        signal.addEventListener(
+          "abort",
+          () => {
+            retry = adapter.reconnect();
+          },
+          { once: true },
+        );
+      }
+      return request.promise;
+    },
+  };
+  adapter = new ActivityReconnect(sdk, clock, 5000);
+  const first = adapter.reconnect();
+  adapter.offline();
+  assert.equal(adapter.state, "reconnecting");
+  assert.equal(callbacks.size, 1);
+  requests[1].resolve();
+  await retry;
+  await first;
+  assert.equal(adapter.state, "connected");
+  assert.equal(callbacks.size, 0);
+});

@@ -13,9 +13,7 @@ export interface ReconnectClock {
 /** Coordinates one SDK reconnect attempt at a time. */
 export class ActivityReconnect {
   private currentState: ReconnectState = "offline";
-  private attempt = 0;
-  private controller: AbortController | undefined;
-  private timeout: unknown;
+  private active: { controller: AbortController; timeout?: unknown } | undefined;
 
   private readonly sdk: ReconnectSdk;
   private readonly clock: ReconnectClock;
@@ -35,51 +33,56 @@ export class ActivityReconnect {
   }
 
   offline(): void {
-    this.cancel();
+    const previous = this.active;
+    this.active = undefined;
     this.currentState = "offline";
+    this.dispose(previous);
   }
 
   async reconnect(): Promise<void> {
-    this.cancel();
-    const attempt = this.attempt;
-    const controller = new AbortController();
-    this.controller = controller;
+    const previous = this.active;
+    const operation = { controller: new AbortController(), timeout: undefined as unknown };
+    this.active = operation;
     this.currentState = "reconnecting";
+    this.dispose(previous);
+    if (this.active !== operation) return;
 
-    this.timeout = this.clock.setTimeout(() => {
-      if (this.attempt !== attempt) return;
-      this.cancel();
+    operation.timeout = this.clock.setTimeout(() => {
+      if (this.active !== operation) return;
+      this.active = undefined;
       this.currentState = "timed_out";
+      this.dispose(operation);
     }, this.timeoutMs);
+    if (this.active !== operation) {
+      this.dispose(operation);
+      return;
+    }
 
     try {
       const cancelled = new Promise<void>((resolve) => {
-        controller.signal.addEventListener("abort", () => resolve(), { once: true });
+        operation.controller.signal.addEventListener("abort", () => resolve(), { once: true });
       });
-      await Promise.race([this.sdk.reconnect(controller.signal), cancelled]);
-      if (this.attempt !== attempt) return;
-      this.clearTimer();
-      this.controller = undefined;
+      await Promise.race([this.sdk.reconnect(operation.controller.signal), cancelled]);
+      if (this.active !== operation) return;
+      this.active = undefined;
       this.currentState = "connected";
+      this.dispose(operation, false);
     } catch {
-      if (this.attempt !== attempt) return;
-      this.clearTimer();
-      this.controller = undefined;
+      if (this.active !== operation) return;
+      this.active = undefined;
       this.currentState = "offline";
+      this.dispose(operation, false);
     }
   }
 
-  private clearTimer(): void {
-    if (this.timeout !== undefined) {
-      this.clock.clearTimeout(this.timeout);
-      this.timeout = undefined;
-    }
-  }
-
-  private cancel(): void {
-    this.attempt += 1;
-    this.clearTimer();
-    this.controller?.abort();
-    this.controller = undefined;
+  private dispose(
+    operation: { controller: AbortController; timeout?: unknown } | undefined,
+    abort = true,
+  ): void {
+    if (!operation) return;
+    const timeout = operation.timeout;
+    operation.timeout = undefined;
+    if (timeout !== undefined) this.clock.clearTimeout(timeout);
+    if (abort) operation.controller.abort();
   }
 }

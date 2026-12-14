@@ -4,7 +4,7 @@
     "apps/activity/README.md": "c9d6de45d306b05b7a1cb1d3af3d18882152b02b0fd6d3650b4219d2b40b3e90",
     "apps/activity/package.json": "339976ae187be69e7399dafe82f0806b6dd527320d73874bfdc051fb07a661cf",
     "apps/activity/src/index.ts": "eadb0f7accd03390e947e9497b214580f52884013ff3b46f0f1db90970013896",
-    "apps/activity/src/reconnect.ts": "fc983649dceb265e2773c81aadc5b8a70a1eaf9d783709e84255ed1a6822dbd3",
+    "apps/activity/src/reconnect.ts": "26ba4ff6f45fd62d89e574bd3322bb3a0556d38f4dba5811335ef0f0c78b14dd",
     "apps/activity/tsconfig.json": "af814ce87fe9582d3bec5140eab3576e3e58bd9530f8e1b537e229c530c3438d",
     "apps/api/README.md": "cf9cc97a56565e2bf39b01d69b13f85bb6610a248d61400527724df26eef1769",
     "apps/api/package.json": "eaac38a764a8df617c19d355d35ac3c73cd0c2d529beaea0774e8f01cf6e8029",
