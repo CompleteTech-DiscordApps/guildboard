@@ -183,6 +183,20 @@ class SyntheticReplayTests(unittest.TestCase):
             lookup.assert_not_called()
             spawn.assert_not_called()
 
+    def test_cli_rejects_invalid_arguments_without_echoing_input_or_capturing(self):
+        sentinel = "unexpected-sensitive-value"
+        environment = {"SYSTEMROOT": os.environ["SYSTEMROOT"]} if sys.platform == "win32" else {}
+        for args in (("--scenario", sentinel), ("--unknown", sentinel), ("--scen", "nominal")):
+            with self.subTest(args=args):
+                process = subprocess.run(
+                    [sys.executable, "-B", str(SCRIPT), *args], cwd=ROOT,
+                    env=environment, capture_output=True, encoding="utf-8", timeout=5, check=False,
+                )
+                self.assertEqual(process.returncode, 2)
+                self.assertEqual(process.stdout, "")
+                self.assertIn("invalid command arguments", process.stderr)
+                self.assertNotIn(sentinel, process.stderr)
+
     def test_cli_emits_a_capture_for_each_scenario(self):
         cli_cases = (
             (None, 0, "completed", None, ReplayConfig()),
