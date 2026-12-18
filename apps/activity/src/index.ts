@@ -1,2 +1,2 @@
-// Engineering boundary only; product functionality is tracked separately.
-export {};
+export { ActivityReconnect } from "./reconnect.js";
+export type { ReconnectClock, ReconnectSdk, ReconnectState } from "./reconnect.js";

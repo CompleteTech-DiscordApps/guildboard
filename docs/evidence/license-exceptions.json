@@ -4,9 +4,9 @@
   "exceptions": [
     {
       "name": "dompurify",
-      "version": "3.4.17",
+      "version": "3.5.1",
       "license": "(MPL-2.0 OR Apache-2.0)",
-      "reason": "Dual-licensed (MPL-2.0 OR Apache-2.0). The checker's conservative OR rule does not select a branch, so the expression is review-required. Decided by the coordinator on 2026-11-16 under delegated section authority: the Apache-2.0 branch is elected and relied on, Apache-2.0 notices are retained, and the MPL-2.0 branch is not relied on. Reached from research-fixtures/canvas (no dev flag in the lockfile). Scope: research-only canvas fixture, not part of product distribution. This is not legal sign-off; re-review is required before any product distribution."
+      "reason": "Dual-licensed (MPL-2.0 OR Apache-2.0). The checker's conservative OR rule does not select a branch, so the expression is review-required. Decided by the coordinator on 2026-11-16 under delegated section authority: the Apache-2.0 branch is elected and relied on, Apache-2.0 notices are retained, and the MPL-2.0 branch is not relied on. Version moved from 3.4.17 to 3.5.1 on 2026-12-18 (guildboard #623) after the repository owner approved relying on the Apache-2.0 branch. Reached from research-fixtures/canvas (no dev flag in the lockfile). Scope: research-only canvas fixture, not part of product distribution. This is not legal sign-off; re-review is required before any product distribution."
     },
     {
       "name": "pako",
