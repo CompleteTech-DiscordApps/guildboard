@@ -20,6 +20,9 @@ NOW = datetime(2026, 11, 17, 21, tzinfo=timezone.utc)
 AFTER_WITHDRAWAL = datetime(2026, 11, 18, 20, tzinfo=timezone.utc)
 REVISION = "a" * 40
 SRI = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+# Exact root lock and manifest blobs from 17d97f4d1b5bcf97e8a8494d25db17480efe21e9.
+# The .fixture suffix keeps historical files out of the verifier's package inventory.
+REVIEWED_ROOT_FIXTURE = Path(__file__).with_name("fixtures") / "t9-reviewed-root"
 
 
 def encoded(record):
@@ -107,9 +110,14 @@ class SupplyChainTests(unittest.TestCase):
             os.close(with_fd)
 
     def use_reviewed_withdrawal(self):
-        # Authentic committed metadata/locks with synthetic assurance receipts.
-        self.snapshot = {path: (ROOT / path).read_bytes() for path in gate.SOURCE_FILES}
-        self.snapshot[gate.WITHDRAWAL_RECORD] = (ROOT / gate.WITHDRAWAL_RECORD).read_bytes()
+        # Use the reviewed root inputs with current canvas inputs and synthetic receipts.
+        reviewed_paths = {gate.LOCKS["root"], *gate.MANIFESTS["root"]}
+        self.snapshot = {
+            path: (REVIEWED_ROOT_FIXTURE / (path + ".fixture")).read_bytes()
+            for path in reviewed_paths
+        }
+        current_paths = (gate.SOURCE_FILES - reviewed_paths) | {gate.WITHDRAWAL_RECORD}
+        self.snapshot.update({path: (ROOT / path).read_bytes() for path in current_paths})
         self.authority.update(issued_at="2026-11-18T19:00:00Z", expires_at="2026-11-19T19:00:00Z")
         for name, receipt in self.receipts.items():
             receipt["completed_at"] = "2026-11-18T18:00:00Z"
@@ -315,6 +323,16 @@ class SupplyChainTests(unittest.TestCase):
         result, output = self.run_main(self.write_dossier())
         self.assertEqual(result, 1)
         self.assertIn("CURRENT_STATUS_UNKNOWN (KNOWN_PIN_HOLD)", output)
+        self.assertIn("FAIL (UNRESOLVED_FINDINGS_OR_LICENSE)", output)
+
+    def test_reviewed_withdrawal_refuses_a_different_current_root_lock(self):
+        self.use_reviewed_withdrawal()
+        lock_path = gate.LOCKS["root"]
+        reviewed_lock = self.snapshot[lock_path]
+        current_lock = (ROOT / lock_path).read_bytes()
+        self.snapshot[lock_path] = current_lock
+        self.assertIs(gate.reviewed_root_withdrawal(self.snapshot, AFTER_WITHDRAWAL),
+                      current_lock == reviewed_lock)
 
     def test_withdrawal_alone_never_supplies_current_authority_or_receipts(self):
         self.use_reviewed_withdrawal()
