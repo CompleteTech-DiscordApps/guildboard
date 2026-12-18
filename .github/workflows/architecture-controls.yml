@@ -4,6 +4,10 @@ on:
     types: [opened, synchronize, reopened]
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   boundary-review:
     runs-on: ubuntu-latest
