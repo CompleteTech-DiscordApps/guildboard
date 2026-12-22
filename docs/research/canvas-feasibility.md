@@ -889,3 +889,42 @@ to avoid duplicated assertion logic; no import/gate change is made here.
 Synthetic tests provide no browser, AT, physical-device, Discord,
 server-authority or production/runtime acceptance. Full #98 remains incomplete,
 #99/#133 remain blocked, closed #132 and every prior gate remain unchanged.
+
+## Viewer context-menu Escape dismissal in canvas fixture, 2026-12-24 UTC
+
+Addresses #637 (related #98 / GB-T3.R1). `research-fixtures/canvas/viewer-escape.mjs`
+and `research-fixtures/canvas/src.jsx` dismiss the open Excalidraw context menu
+on plain, non-composing `Escape` (when not already prevented, no `openDialog` is
+active, `viewModeEnabled` is true, and `appState.contextMenu` is present) using
+`CaptureUpdateAction.NEVER` without mutating scene elements, and restore focus
+to the `.excalidraw` container (cancelling any pending scheduled focus on detach
+or skipping disconnected nodes). `research-fixtures/canvas/context-menu-probe.mjs`
+integrates the six-trial browser matrix (`delete`, `duplicate`, `dismiss-wheel` in
+writable and viewer modes) into `research-fixtures/canvas/probe.mjs`, validated
+via `assertContextMenuTrial` and `assertContextMenuAcceptance` with zero blocked
+requests and zero page errors. Opening the menu moves focus into `.popover`
+(`inMenu: true`, `isCanvasContainer: false`); the viewer `duplicate` trial also
+exercises `Tab` onto a `.context-menu` button before `Escape`; and `Escape`
+dismissal returns focus directly to `.excalidraw` (`isCanvasContainer: true`,
+`inCanvas: true`, `inMenu: false`, `menuAction: null`).
+
+Tested from `main` base `b8dcd19a2fe2dff38f631257657f668f9539dddf` (including PR #643,
+bumping `es-toolkit` to `1.54.0` in `research-fixtures/canvas/package-lock.json`)
+on Linux / Node `v22.23.5` / Chromium `159.0.8154.58` (`CHROMIUM_PATH`):
+- `npm ci --ignore-scripts` and `npm audit --audit-level=low`: passed with 0
+  vulnerabilities.
+- `npm test`: 115 passed, 0 failed (`viewer-escape.test.mjs` + existing 111
+  fixture unit tests).
+- `npm run build` + `node context-menu-probe.mjs`: `context-menu-probe-passed`,
+  6/6 trials passed (`escapeDismissed: true` across viewer `delete`, viewer
+  `duplicate` from a focused menu button, writable `dismiss-wheel`, and viewer
+  `dismiss-wheel`; focus returned to `.excalidraw`).
+- `npm run probe:network`: `network-controls-passed`.
+
+Limitations: local `npm run probe` (including `clipboard-probe.mjs`, which
+requires Playwright's managed Chromium `141.0.7390.37` without `CHROMIUM_PATH`)
+was not executed locally because managed Chromium `141.0.7390.37` is absent on
+this host; full `npm run probe` and hosted Node 24 CI (`canvas-feasibility.yml`)
+remain separate/pending verification for this revision. Actual Discord clients,
+assistive technology, physical touch/stylus, drop/broader menus, and server
+authorization remain separate evidence; #98 remains open.
