@@ -132,7 +132,7 @@ test("a Vite error removes partial Activity outputs and prevents completion", ()
     clean(dir);
   }
 });
-test("successful builds remove stale output and bind hashes deterministically", () => {
+test("successful builds remove stale output and reproduce hashes despite stray PostCSS config", () => {
   const dir = copy();
   try {
     linkDependencies(dir);
@@ -170,6 +170,11 @@ test("successful builds remove stale output and bind hashes deterministically", 
           .digest("hex"),
       );
     }
+    // A root PostCSS config is outside the release inputs and must never run.
+    fs.writeFileSync(
+      path.join(dir, "postcss.config.cjs"),
+      'throw new Error("unexpected root PostCSS config");',
+    );
     // The public workspace build must reproduce production even in a development shell.
     const second = spawnSync("npm", ["run", "build", "--workspace", "@guildboard/activity"], {
       cwd: dir,

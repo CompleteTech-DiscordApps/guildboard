@@ -660,16 +660,17 @@
       "revision": 1,
       "boundary": "apps/activity/vite.config.mjs",
       "old_sha256": null,
-      "new_sha256": "6fb6be5f07a7b9e9eb27c295cf775bfb46a6c37d1e9429377a69ffac9dd7e5d3",
-      "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
+      "new_sha256": "11b241865f9d68ebbce5a6d675c430ad37be0737075576fd9a0625edc8da465a",
+      "rationale": "Pin PostCSS settings inline so Vite cannot load plugins outside the Activity release inputs.",
       "alternatives": [
-        "Defer the Activity shell until product integration is ready."
+        "Include a root PostCSS configuration in the build and release inventories."
       ],
       "controls": [
         "docs/adr/0400-activity-interface.md"
       ],
       "test_evidence": [
-        "tests/engineering/activity-scaffold.test.mjs"
+        "tests/engineering/activity-scaffold.test.mjs",
+        "tests/engineering/build.test.mjs"
       ]
     }
   ]
