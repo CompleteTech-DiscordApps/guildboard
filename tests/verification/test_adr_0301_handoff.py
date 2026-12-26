@@ -13,14 +13,21 @@ class Adr0301HandoffTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, ADR)
 
-    def test_index_lists_proposed_adr_and_both_issues_in_order(self):
+    def test_index_lists_both_proposed_adrs_and_their_issues_in_order(self):
         index = (ROOT / 'docs/adr/README.md').read_text()
         rows = [line for line in index.split('## ADR index', 1)[1].splitlines() if line.startswith('| `')]
         numbers = [int(row.split('`')[1]) for row in rows]
         self.assertEqual(numbers, sorted(set(numbers)))
-        row = next(row for row in rows if row.startswith('| `0301`'))
-        for part in ('0301-limits-retention-and-audit.md', 'Proposed', '/issues/301', '/issues/308'):
-            self.assertIn(part, row)
+        entries = dict(zip(numbers, rows))
+        for number, path, issues in (
+            (301, '0301-limits-retention-and-audit.md', (301, 308)),
+            (400, '0400-activity-interface.md', (228, 229)),
+        ):
+            with self.subTest(adr=path):
+                self.assertIn(number, entries)
+                row = entries[number]
+                for part in (f']({path})', '| Proposed |', *(f'/issues/{issue})' for issue in issues)):
+                    self.assertIn(part, row)
 
     def test_rate_scope_and_multi_guild_estimate_in_handoff(self):
         self.requires('30 operations per second per user per guild, burst 60',
