@@ -72,12 +72,119 @@ class T6AdrTests(unittest.TestCase):
                 r"every authenticated board rejoin.*`presenting_connected`.*`presenting_disconnected_grace`",
             )
         self.assertIn("read `lastAdmittedSequence` at the protected release fence, ordered with viewport admission", self.adr)
-        self.assertIn("All presenter sockets share the stream watermark.", self.adr)
         self.assertRegex(
             self.adr,
             r"Reload before the old socket closes.*lastAdmittedSequence = 500"
-            r".*without starting a grace timer.*seq <= 500.*seq = 501.*second device",
+            r".*without starting a grace timer.*second device.*before response release",
         )
+
+    def test_presenter_handoff_fences_old_socket_after_release(self):
+        publish = next(
+            line for line in self.adr.splitlines() if "| Presenter `P` publishes viewport |" in line
+        )
+        self.assertIn("frame arrives on `publisherSocket`", publish.split("|")[3])
+        self.assertRegex(
+            self.adr,
+            r"In the same serialized step, successfully release .* watermark .* transfer sole publishing authority",
+        )
+        self.assertIn("atomically transfer sole publishing authority", self.workstream)
+        self.assertRegex(
+            self.adr,
+            r"After release the old socket sends `seq = 501` first and keeps sending"
+            r".*Reject those frames without advancing the watermark"
+            r".*deliver its `seq = 501` and subsequent fresh frames",
+        )
+
+    def test_request_actions_bind_to_a_specific_pending_request(self):
+        self.assertRegex(
+            self.adr,
+            r"server-issued `requestId` that is never reused within the lineage"
+            r".*At the serialized commit fence, approval, denial, and withdrawal must match",
+        )
+        for action in ("Withdraw own request", "Approve request", "Deny request"):
+            with self.subTest(action=action):
+                row = next(line for line in self.adr.splitlines() if f"| {action} |" in line)
+                self.assertRegex(row.split("|")[3], r"matching `requestId`.*current `modeEpoch`")
+        self.assertIn("exact pending `requestId` at commit", self.workstream)
+        self.assertRegex(
+            self.adr,
+            r"Same-epoch replacement.*Withdraw A and submit Request B.*without changing"
+            r" `modeEpoch` or `policyGeneration`.*delayed approval, denial, or withdrawal"
+            r".*returns `CONFLICT`; B remains pending and no grant",
+        )
+
+    def test_document_restore_preserves_current_mode_in_a_fresh_epoch(self):
+        self.assertIn('Moderated : "New board created (modeEpoch=0)"', self.adr)
+        self.assertIn('RestoredMode : "Document restored (mode from current policy; modeEpoch=0)"', self.adr)
+        for mode in ("open", "moderated", "locked"):
+            self.assertIn(f'RestoredMode --> {mode.title()} : "Current mode is {mode}"', self.adr)
+        self.assertRegex(
+            self.adr,
+            r"activates a new `lineageId`, preserves the current board mode from policy"
+            r".*at `modeEpoch = 0`, increments `policyGeneration`, clears active grants and pending requests",
+        )
+        self.assertIn("Document restore carries the current board mode", self.workstream)
+        self.assertRegex(
+            self.adr,
+            r"`T14`.*new lineage stays `open` with `modeEpoch = 0`.*mapped writer can still edit"
+            r".*pending request and active grant.*both are cleared at cutover",
+        )
+
+    def test_follower_reconnect_reuses_only_an_authorized_same_stream_cache(self):
+        self.assertRegex(
+            self.adr,
+            r"Following --> Unfollowed.*Authorized reconnect confirms same stream"
+            r".*retain cache and watermark, restore personal, require explicit Follow",
+        )
+        self.assertRegex(
+            self.adr,
+            r"fresh authorized snapshot confirms the same active "
+            r"`\(guildId, boardId, lineageId, presentationEpoch\)`.*retain both"
+            r".*If the stream changes or ends, discard.*On read denial clear",
+        )
+        self.assertIn("authorized snapshot confirms the same guild, board, lineage", self.workstream)
+        activity = (ADR_PATH.parent / "0400-activity-interface.md").read_text(encoding="utf-8")
+        self.assertRegex(
+            activity,
+            r"viewport and its watermark hidden.*fresh authorized snapshot confirms the same guild, board, lineage"
+            r".*requires an explicit Follow.*Discard the retained pair on read denial",
+        )
+        self.assertRegex(
+            self.adr,
+            r"Same-stream follower reconnect.*stationary.*in grace.*`seq <= 10` cannot change the cache"
+            r".*Follow immediately displays the cached `seq = 10` viewport before any new frame",
+        )
+
+    def test_restart_closes_active_presentation_before_viewport_release(self):
+        self.assertRegex(
+            self.adr,
+            r"On restart, end any persisted `presenting_connected` or "
+            r"`presenting_disconnected_grace` state before releasing presentation state or admitting frames"
+            r".*advance `presentationEpoch`.*stored deadline appears to be in the future",
+        )
+        self.assertIn("Restart recovery commits presentation off with an advanced epoch", self.workstream)
+        self.assertRegex(
+            self.adr,
+            r"Restart recovery.*downtime longer than its original grace period"
+            r".*reset the monotonic clock.*recovery to `off` with an advanced epoch"
+            r".*before the original expiry.*previously connected",
+        )
+
+    def test_activity_and_user_guide_use_the_three_board_modes(self):
+        activity = (ADR_PATH.parent / "0400-activity-interface.md").read_text(encoding="utf-8")
+        link = re.search(r"\[GB-T6\.S1[^\]]*\]\(([^)]+)\)", activity)
+        self.assertIsNotNone(link)
+        self.assertEqual((ADR_PATH.parent / link[1]).resolve(), ADR_PATH)
+        mode_list = re.search(r"`boardMode` \(`([^`]+)`\)", activity)
+        self.assertIsNotNone(mode_list)
+        self.assertEqual(set(re.findall(r'"([^"]+)"', mode_list[1])), {"open", "moderated", "locked"})
+        self.assertIn("Offer Request to draw in `moderated`", activity)
+
+        guide = (ROOT / "docs/board-user-guide.md").read_text(encoding="utf-8")
+        controls = guide.split('id="lock-and-modes"', 1)[1].split('id="join-and-draw"', 1)[0]
+        self.assertIn("board modes are open, moderated and locked.", controls)
+        self.assertRegex(controls, r"In moderated mode, eligible participants can use\s+\*\*Request to draw\*\*")
+        self.assertIn("Presentation has separate presenter and follow controls in all three modes.", controls)
 
     def test_offline_evidence_is_limited_to_behavior_the_model_exercises(self):
         client = self.adr.split("#### 3. Client-local", 1)[1].split("### Full permission", 1)[0]

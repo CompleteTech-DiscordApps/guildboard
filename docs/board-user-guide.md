@@ -95,23 +95,25 @@ The server fences existing connections and in-flight writes against the
 committed policy change. An edit committed before the fence remains accepted.
 Unlocking requires explicit authority.
 
-The planned modes are open, moderated, locked, request-to-draw and
-presentation. Open collaboration admits authorized writers. Moderated
-collaboration limits editing to the authorized moderation workflow. In
-request-to-draw, participants can ask for permission where policy allows.
-Presentation has separate presenter and follow controls. Following controls
-the viewport and carries no edit privilege. On a conflicting or interrupted
-mode change, refresh the current mode and permissions before submitting
-another change. Exact transitions and treatment of pending requests and
-grants across transitions remain unresolved. [T2 authorization][authz] · [T6 modes][modes] · [T0 authority][system-auth]
+The proposed board modes are open, moderated and locked. Open collaboration
+admits authorized writers. In moderated mode, eligible participants can use
+**Request to draw**. Editing requires a current grant or both moderation and
+edit capabilities. Locked mode stops board edits until an authorized moderator
+unlocks the board. Locking the board or leaving moderated mode clears pending
+requests and ends temporary grants.
+
+Presentation has separate presenter and follow controls in all three modes.
+Following controls the viewport and carries no edit privilege. On a conflicting
+or interrupted mode change, refresh the current mode and permissions before
+submitting another change. [T2 authorization][authz] · [T6 modes][modes] · [T0 authority][system-auth]
 
 <a id="join-and-draw"></a>
 ## Board participants
 
 **Planned · T3/T7 board access and drawing.** Open the intended board in
 the verified guild and check your access and the board mode. A viewer can
-navigate a readable board. If the board accepts drawing requests and
-you need to edit, request permission and wait for a confirmed decision.
+navigate a readable board. In moderated mode, use **Request to draw** if
+you are eligible and need to edit. Wait for a confirmed decision.
 With current write authority, the planned tools include freehand drawing,
 eraser, shapes, connectors and text. Planned undo and redo apply to
 accepted edits and require current permission. A conflict can prevent undo
