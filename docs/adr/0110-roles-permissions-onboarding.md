@@ -34,7 +34,7 @@ Discord sources are the dated observations already in the repository. They are r
 | T8-D3 | [Application commands](https://docs.discord.com/developers/interactions/application-commands), same file | 2026-10-26 | A default member permission string of `"0"` excludes ordinary members unless overwritten. Discord administrators can invoke all commands. Only a user token can edit command permission overwrites. |
 | T8-D4, D5 | [Interactions overview](https://docs.discord.com/developers/interactions/overview) and [receiving and responding](https://docs.discord.com/developers/interactions/receiving-and-responding), same file | 2026-10-26 | HTTP interactions are verified by Ed25519 over timestamp plus raw body. A guild invoker arrives as `member`. `app_permissions` belongs to the app, `member.permissions` to the invoker. The first response is due in three seconds. |
 
-Repository material read: [architecture](../architecture.md), [AGENTS.md](../../AGENTS.md), ADRs 0001 to 0004, [GB-T0.S1](../specifications/GB-T0-S1-system-contract.md), [GB-T9.S1](../specifications/GB-T9-S1-security-privacy-contract.md) (audit and retention), [T2](../workstreams/T2.md), [T6](../workstreams/T6.md), the [T2 policy research](../research/t2-policy-research.md), the [T8 bot administration research](../research/t8-bot-administration-research.md) and the [T2.S1 fixture](../../scripts/research/t2_permission_contract.py).
+Repository material read includes [architecture](../architecture.md), [AGENTS.md](../../AGENTS.md), ADRs 0001 to 0004, [GB-T0.S1](../specifications/GB-T0-S1-system-contract.md), [GB-T9.S1](../specifications/GB-T9-S1-security-privacy-contract.md) (audit and retention), [T1](../workstreams/T1.md#refresh-and-revocation), [T2](../workstreams/T2.md), [T6](../workstreams/T6.md), [T8](../workstreams/T8.md#read-denied-opaque-admission-correction-2026-11-13-utc), the [T2 policy research](../research/t2-policy-research.md), the [T8 bot administration research](../research/t8-bot-administration-research.md) and the [T2.S1 fixture](../../scripts/research/t2_permission_contract.py).
 
 Experiment run for this ADR, 2026-12-26, Linux, Python 3.12.3, from the repository root:
 
@@ -44,6 +44,13 @@ python3 -B -m unittest discover -s tests/research -p 'test_t2_release_model.py' 
 ```
 
 These Python runs used only local fixtures. They establish the candidate baseline. The documentation regression tests check this ADR and its handoff for consistency. Runtime acceptance tests are still required as listed below. The separate dated Discord observation provides limited evidence for U2 and U5.
+
+### Related decisions pending
+
+ADR 0110 defines the following rules for its own scope. Reconcile any differences with the related decisions through ADR review when they are available.
+
+- ADR 0100 (identity and sessions) is pending and not yet merged. D2 defines how verified session and interaction callers enter the checks and when a session ends. D8 defines the evidence source, OAuth scope and freshness rules used here.
+- ADR 0120 (API and bot) is pending and not yet merged. D2 defines when a bot interaction may leave a private anti-replay admission row and what it records.
 
 ## Alternatives and decision
 
@@ -117,9 +124,11 @@ Guild-scoped control actions (mapping changes, guild lockdown, recovery cancel) 
 
 `recovery.cancel` checks either form of eligibility at step 9 before resolving the proposal. For a caller who relies on Discord eligibility, it checks the proposer at step 11. Initial setup creates policy and generation as specified in D3.
 
-Callers are a session or a signed bot interaction (ADR 0100). For an interaction, steps 2 and 3 use the verified interaction: the guild is the signed `guild_id`. When a refresh shows that a session's user left the guild or lost the session channel, ADR 0100 ends the session and the answer is `UNAUTHENTICATED`; the `NOT_FOUND` of step 5 then covers board visibility and callers without a session. No Discord call happens inside the fence transaction: stale evidence rolls it back, is refreshed, and the fence runs once more.
+Callers use a server session or a verified signed bot interaction. For an interaction, steps 2 and 3 use the verified interaction. The guild is the signed `guild_id`. When verified evidence shows loss of guild membership or access to the session channel, end the session and return `UNAUTHENTICATED` at step 2. Step 5 still returns `NOT_FOUND` for a hidden board and for an interaction from a caller who is no longer a member. If the fence transaction finds stale evidence, roll it back, refresh evidence outside the transaction and rerun the fence once.
 
-Public outcomes use only the codes already in GB-T0.S1 §4. Denials carry no protected data, tenant detail, rank, receipt or raw claim. A refused request makes no durable or broadcast change, advances no counter and creates no audit event other than bounded denial telemetry (T9). The one exception is the private anti-replay admission row for a bot interaction (ADR 0120), which changes no board or policy state.
+Public outcomes use only the codes already in GB-T0.S1 §4. Denials carry no protected data, tenant detail, rank, receipt or raw claim. A refusal makes no command or broadcast change, advances no counter and creates no command audit event. Bounded denial telemetry follows T9.
+
+For a bot interaction, preserve the original command context in a private anti-replay admission row. After verifying the signature, envelope and provenance, record first admission before the current-read check. Bind it to the verified interaction's scoped operation identity, request digest, expected policy generation and board lineage where applicable. Retries keep the original binding. Failed authentication or provenance creates no admission row. This private anti-replay row is the only durable write a refused interaction may leave. It grants no authority and creates no command receipt, audit event or board or policy change. Current read authority is required to disclose a protected receipt or digest conflict.
 
 Action registry (anything not listed is denied):
 
@@ -155,7 +164,7 @@ A guild starts `unconfigured`, with no mapping rows. Only an eligible `/setup` c
 
 `/setup` on an unconfigured guild is the only way to create the first administrator. It succeeds only if all of these hold:
 
-1. The interaction is authentic by the T8 rules: Ed25519 signature over timestamp plus raw body, expected application, timestamp inside the accepted window, and a stable operation identity so that a replayed interaction returns the original outcome and makes no second change (T8-D4).
+1. The interaction is authentic by the T8 rules: Ed25519 signature over timestamp plus raw body, expected application, timestamp inside the accepted window, and a stable operation identity (T8-D4). Use D2 admission and receipt rules on replay. A replay of an accepted setup makes no second change and returns the original outcome when current authority permits its release.
 2. The tenant is the `guild_id` of the signed payload. It is never an option value. A command from a direct message or a user installation has no guild and is rejected.
 3. The invoker is the guild owner or holds Discord's Administrator permission. Manage Guild, Manage Roles and every other permission are not enough. Evidence is one of these, taken from trusted data only:
    - the signed payload's `member.permissions` (T8-D5) contains the Administrator bit at issuance, or
@@ -284,16 +293,16 @@ Alternatives:
 ### D8. Evidence freshness and Discord privileges
 
 - Role evidence comes from the server asking Discord, never from the client. It records the role ID list, the guild and user, an observation time taken before the request was sent, and a validity deadline. A response that arrives after a newer invalidation or generation change is dropped. A network error never extends an earlier deadline (T2 research).
-- Two classes. Strict (ADR 0100: every read sent after the request arrived, no cache, no joined flight), used for setup, recovery, mapping changes, grant issue, approval, restriction and lockdown lift. Bounded: cached with a deadline, used for ordinary edits and reads. Unknown or expired evidence gives `DEPENDENCY_UNAVAILABLE`.
-- The bounded deadline is ADR 0100's: at most 60 s, and 60 s when nothing is configured. Measurements (U7) may lower it.
-- Discord privileges that Guildboard needs: the user scope `identify` only (ADR 0100; the bot supplies the evidence), and the bot permissions that T1 and T8 show are needed, starting from none (T8 research). Guildboard must not ask for Administrator, Manage Guild, Manage Roles, member listing or message content for board authorization. The `GUILD_MEMBERS` intent (T2-D2) is an optional speed-up for invalidation, not needed for correctness, because strict fetch covers control actions and bounded evidence covers edits.
+- Strict evidence is required for setup, recovery, mapping changes, grant issue, approval, restriction and lockdown lift. For server-fetched strict evidence, send each required Discord lookup after the action request arrived, without using cached evidence or joining an in-flight lookup. D3 specifies when the verified signed interaction itself supplies evidence.
+- Bounded evidence can be cached for ordinary edits and reads. Set its deadline from the observation time plus the configured validity window. The configured validity window is capped at 60 seconds and defaults to 60 seconds. Measurements (U7) may justify a shorter window. Evidence expires at its deadline. Unknown or expired evidence gives `DEPENDENCY_UNAVAILABLE`.
+- Request only the `identify` user OAuth scope. The server uses the bot to obtain membership, role and channel-access evidence. Start with no bot permissions and add only those T1 and T8 show are needed (T8 research). Guildboard must not ask for Administrator, Manage Guild, Manage Roles, member listing or message content for board authorization. The `GUILD_MEMBERS` intent (T2-D2) can speed up invalidation. Strict fetches and bounded evidence deadlines apply with or without it.
 - Honest guarantee. Application revocation is immediate at the fence once committed. Discord changes become visible to Guildboard only when observed, and no bound is documented (T2-D4, D5, D7). A write by a member whose Discord role was removed but not yet observed can succeed within the evidence deadline. This is stated, tested as a known limit and never described as instant.
 
 ## Contracts and security implications
 
 ### Abuse cases and expected outcomes
 
-Each must become a test (see the next section). Every refused case has no durable or broadcast effect, no counter change and no audit event except bounded denial telemetry.
+Each must become a test (see "Consumer handoffs and acceptance"). Refused cases leave no durable command or broadcast effect, counter change or command audit event. D2 governs private interaction admission and bounded denial telemetry.
 
 | # | Case | Expected |
 | --- | --- | --- |
@@ -326,7 +335,7 @@ Each must become a test (see the next section). Every refused case has no durabl
 | 27 | Moderator lifts a lockdown | `FORBIDDEN` |
 | 28 | Member with only Manage Guild runs setup | `FORBIDDEN` |
 | 29 | Discord Administrator without a mapped role reads a board | `FORBIDDEN` |
-| 30 | Setup replayed, same interaction | Original outcome; no second change |
+| 30 | Setup replayed, same interaction | No second change. Release the original outcome only under current authority |
 | 31 | Two setups race | One succeeds; the other `CONFLICT` |
 | 32 | Setup from a direct message or user install | Rejected; no change |
 | 33 | Setup names a role of another guild | `INVALID_MESSAGE` |
@@ -343,7 +352,7 @@ Each must become a test (see the next section). Every refused case has no durabl
 
 ### Failure behaviour
 
-Unknown action, unknown level, unknown field, missing or stale evidence, missing time, missing generation, unavailable audit path and unverifiable interaction all deny with no effect. A timeout or interruption after a possible commit is an unknown outcome and is handled by the T0 receipt rules, not by this ADR. Nothing here rolls back a committed write because its acknowledgement was denied.
+Unknown action, unknown level, unknown field, missing or stale evidence, missing time, missing generation, unavailable audit path and unverifiable interaction all deny without command effects. Apply the D2 admission rule only after verifying the interaction. Use the T0 receipt rules for the unknown outcome of a timeout or interruption after a possible commit. A committed write stays durable when its acknowledgement is denied.
 
 ### Security effects
 
@@ -391,9 +400,9 @@ Limits: one server and one member, the owner. Not covered: a member who is not t
 
 ## Needed from other parts
 
-- T1 / #35 (identity and evidence). Server-side role evidence with an observation time and a deadline; strict and bounded classes; the owner and Administrator evidence of D3; the bot as evidence source (ADR 0100); measured delays from U7 under the 60 s ceiling.
+- T1 / #35 (identity and evidence). Implement the session termination rule of D2, the owner and Administrator evidence of D3, and the bot-backed evidence, OAuth scope and freshness rules of D8. Measure observation delays in U7 to validate or lower the 60-second starting window.
 - T5 and `database/`. Rows for guild policy (state, G), role mappings (unique on guild and role), member component (M, never deleted or lowered), grants, requests, restrictions, lockdown, recovery proposals and audit. A unique key that makes setup single-winner. One lock order guild, board, member for writes and for evidence updates, including grant revocation across affected boards in a mapping or recovery commit. One trusted transaction time source. Counters that restore must not lower. A reinstall that finds a retained guild row keeps it.
-- T8 and `packages/contracts`. Command kinds and strict schemas for the actions in D2, the `/setup` mapping, the derivation of the single `expectedPolicyGeneration` value, and idempotency for interactions. No new error code is needed. Only the existing codes are used.
+- T8 and `packages/contracts`. Command kinds and strict schemas for the actions in D2, the `/setup` mapping, the derivation of the single `expectedPolicyGeneration` value, and private admission and idempotency for interactions under D2. Use the existing error codes.
 - T6. The `modeAllowsEdit` input and `requestsOpen` input, the mode epoch on grants, the `moderate`-or-`configure` rule for mode control, and the statement that `policy_generation` is component B.
 - T7. Visible states for pending request, denied, stale, locked and lockdown. An admin view of pending recovery with a notification to administrators.
 - T9. Audit action registry entries for each protected transition above, denial telemetry bounds, retention of the audit and recovery records, and a runtime check that policy rows are covered by audited, anchored events.
@@ -407,6 +416,8 @@ No reviewer or consumer has approved this ADR. Fresh independent review, consume
 
 - For every row of the D2 registry: allow and deny at each authorization boundary, with the capability levels and combinations from D1 (including unions, and no-capability members).
 - Each abuse case above, with assertions that a refused request changes no revision, receipt, event, outbox, counter, grant, audit row or broadcast.
+- With fresh evidence of guild departure or loss of session-channel access, verify session termination and `UNAUTHENTICATED`. For strict evidence, exercise a lookup already in flight when the action arrives. For bounded evidence, check expiration at the default deadline and a shorter configured deadline, and enforce the 60-second ceiling. Verify that user OAuth requests only `identify` and the bot supplies authorization evidence.
+- For private interaction admission, verify no row on failed authentication or provenance. A first authenticated, provenance-valid invocation denied read may leave only the private row. Exercise retries with identical and changed bytes, including after restore. Verify that they keep the original binding and that current-read denial hides receipts and digest conflicts.
 - Fence races: revoke versus edit, grant expiry versus edit, role removal versus edit, lockdown versus edit, two setups, mapping change versus mapping change. The fence must hold with several workers.
 - Failure cases: Discord unavailable, evidence expired, missing time, audit unavailable, restore from backup (counters must not drop), crash between evidence update and write.
 - Setup and recovery: all of D3 and D4, including replay, early and late confirm, cancel, lost eligibility and the last administrator guard.
@@ -417,5 +428,5 @@ No reviewer or consumer has approved this ADR. Fresh independent review, consume
 - After this ADR merges, T6, T8, T5, T1, T9 and T7 can build against the same capability table, check order and generation rule. They must not invent others.
 - The numeric constants (32 mappings, 1 to 60 minutes with a default of 10, 50 pending requests, 15 minutes request life, 24 hours recovery delay, 7 days proposal life) are starting values, not measurements. Change them by ADR amendment after measurement.
 - A guild with a single administrator can neither raise itself later nor be recovered at once. This is deliberate. Set up an administrator role and a moderator role for the owner at setup if both are needed.
-- Open: Discord evidence (U1 to U11), numeric freshness budgets, notification of recovery proposals, guild-wide user restrictions, and the lockdown lift path when no administrator exists. None is settled by this ADR.
+- Open: Discord evidence (U1 to U11), measurement of observation delays and validation of the starting freshness window, notification of recovery proposals, guild-wide user restrictions, and the lockdown lift path when no administrator exists.
 - Re-open this ADR if any of U1 to U4 fails. Setup would then stay disabled until another sanctioned, reviewed path exists. A back door is not an acceptable substitute.

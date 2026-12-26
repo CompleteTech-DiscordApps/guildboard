@@ -1,5 +1,6 @@
 """Check consistency of ADR 0110 before its runtime consumers exist."""
 from pathlib import Path
+import re
 import unittest
 
 
@@ -90,6 +91,46 @@ class RolesDecisionGuards(unittest.TestCase):
         self.assertIn('#66', entry[3])
         self.assertIn('#67', entry[3])
         self.assertIn('through `/setup`', ' '.join(T2.split()))
+
+    def test_unmerged_decisions_are_marked_pending_where_referenced(self):
+        related = section('### Related decisions pending')
+        pending = dict(re.findall(r'^- ADR (\d{4}) \(([^)]+)\) is pending and not yet merged\.', related, re.M))
+        self.assertEqual(pending, {'0100': 'identity and sessions', '0120': 'API and bot'})
+        self.assertNotRegex(ADR.replace(related, ''), r'\bADR (0100|0120)\b')
+
+    def test_session_removal_is_decided_in_the_check_order(self):
+        order = ' '.join(section('### D2. Order of checks and public outcomes').split())
+        self.assertIn('When verified evidence shows loss of guild membership or access to the session channel, '
+                      'end the session and return `UNAUTHENTICATED` at step 2.', order)
+        self.assertIn('Step 5 still returns `NOT_FOUND` for a hidden board and for an interaction '
+                      'from a caller who is no longer a member.', order)
+        self.assertIn('The guild is the signed `guild_id`.', order)
+
+    def test_evidence_classes_and_scope_are_decided_in_d8(self):
+        evidence = ' '.join(section('### D8. Evidence freshness and Discord privileges').split())
+        self.assertIn('send each required Discord lookup after the action request arrived, '
+                      'without using cached evidence or joining an in-flight lookup.', evidence)
+        self.assertIn('Set its deadline from the observation time plus the configured validity window.',
+                      evidence)
+        self.assertIn('The configured validity window is capped at 60 seconds and defaults to 60 seconds.',
+                      evidence)
+        self.assertIn('Evidence expires at its deadline.', evidence)
+        self.assertIn('Unknown or expired evidence gives `DEPENDENCY_UNAVAILABLE`.', evidence)
+        self.assertIn('Request only the `identify` user OAuth scope. '
+                      'The server uses the bot to obtain membership, role and channel-access evidence.', evidence)
+
+    def test_denied_interaction_admission_is_private_and_frozen(self):
+        order = ' '.join(section('### D2. Order of checks and public outcomes').split())
+        self.assertIn('After verifying the signature, envelope and provenance, '
+                      'record first admission before the current-read check.', order)
+        self.assertIn('Retries keep the original binding.', order)
+        self.assertIn('Failed authentication or provenance creates no admission row.', order)
+        self.assertIn('Current read authority is required to disclose a protected receipt or digest conflict.', order)
+        self.assertIn('This private anti-replay row is the only durable write a refused interaction may leave.', order)
+        for heading in ('### Abuse cases and expected outcomes', '### Failure behaviour',
+                        '### Acceptance tests the consumers must add (before the behaviour)'):
+            with self.subTest(heading=heading):
+                self.assertIn('admission', section(heading))
 
 
 if __name__ == '__main__':
