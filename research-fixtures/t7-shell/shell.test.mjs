@@ -189,6 +189,38 @@ after(async () => {
   assert.deepEqual(scriptErrors, [], "Fixture had no uncaught browser errors");
 });
 
+test("shell uses each Discord safe-area inset before the browser inset", async () => {
+  await open();
+  const browserInsets = { top: 9, right: 10, bottom: 0, left: 12 };
+  const discordInsets = { top: 21, right: 0, bottom: 34, left: 25 };
+  const edges = Object.keys(browserInsets);
+  const padding = () => evaluate((edges) => {
+    const style = getComputedStyle(document.getElementById("shell"));
+    return edges.map((edge) => parseFloat(style.getPropertyValue("padding-" + edge)));
+  }, edges);
+  const baseline = await padding();
+  const withInsets = (insets) => edges.map((edge, index) => baseline[index] + insets[edge]);
+  await command("Emulation.setSafeAreaInsetsOverride", { insets: browserInsets });
+  try {
+    await evaluate((insets) => {
+      for (const [edge, inset] of Object.entries(insets)) {
+        document.documentElement.style.setProperty(`--discord-safe-area-inset-${edge}`, `${inset}px`);
+      }
+    }, discordInsets);
+    assert.deepEqual(await padding(), withInsets(discordInsets));
+
+    await evaluate((edges) => {
+      for (const edge of edges) {
+        document.documentElement.style.removeProperty(`--discord-safe-area-inset-${edge}`);
+      }
+    }, edges);
+    assert.deepEqual(await padding(), withInsets(browserInsets));
+  } finally {
+    await command("Emulation.setSafeAreaInsetsOverride", { insets: {} });
+  }
+  assert.deepEqual(await padding(), baseline);
+});
+
 test("native keyboard order, skip link, dialog containment and focus return", async () => {
   await open();
   await press("Tab");
@@ -500,6 +532,55 @@ test("confirmed write loss preserves read navigation and fences new saves", asyn
       }
     }
   }
+});
+
+test("write loss during interrupted saves keeps receipt reconciliation read-only", async () => {
+  for (const reconnectFirst of [false, true]) {
+    await open();
+    await edit("note-text", "Interrupted save");
+    await click("save");
+    const pendingSave = await state();
+    await click("interrupt");
+    if (reconnectFirst) await click("reconnect");
+    await click("lose-write");
+    let result = await state();
+    assert.equal(result.phase, reconnectFirst ? "view-pending" : "view-unconfirmed");
+    assert.equal(result.operation, pendingSave.operation);
+    assert.deepEqual(result.accepted, pendingSave.accepted);
+    assert.deepEqual(result.locked, [true, true]);
+    assert.match(await evaluate(() => document.getElementById("save-status").textContent),
+      reconnectFirst ? /Waiting for a simulated receipt/ : /Save outcome unknown/);
+    const before = result;
+    for (const id of ["save", "reject", "stale-receipt"]) await click(id);
+    assert.deepEqual(await state(), before);
+    if (!reconnectFirst) {
+      await click("accept");
+      assert.deepEqual(await state(), before);
+      assert.equal(await evaluate(() => document.getElementById("reconnect").getAttribute("aria-disabled")), "false");
+      await click("reconnect");
+      assert.equal((await state()).phase, "view-pending");
+    }
+    await click("accept");
+    result = await state();
+    assert.equal(result.phase, "view-only");
+    assert.equal(result.operation, undefined);
+    assert.deepEqual(result.accepted, ["Interrupted save", "20", "1"]);
+    assert.deepEqual(result.locked, [true, true]);
+    await click("save");
+    await click("accept");
+    assert.deepEqual(await state(), result);
+  }
+  await open();
+  await edit("note-text", "Withdraw interrupted save");
+  await click("save");
+  await click("interrupt");
+  await click("lose-write");
+  await click("lose-read");
+  const withdrawn = await state();
+  for (const id of ["reconnect", "accept", "save"]) await click(id);
+  assert.deepEqual(await state(), withdrawn);
+  assert.deepEqual(withdrawn.accepted, ["", "", ""]);
+  assert.equal(withdrawn.phase, "unavailable");
 });
 
 test("read loss withdraws content and late receipts cannot restore it", async () => {
