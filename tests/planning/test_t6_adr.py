@@ -51,6 +51,34 @@ class T6AdrTests(unittest.TestCase):
             r"Resume after iframe reload.*lastAdmittedSequence = 500.*seq <= 500.*seq = 501",
         )
 
+    def test_connected_presenter_rejoin_hands_off_the_shared_watermark(self):
+        connected_rejoin = next(
+            (
+                line for line in self.adr.splitlines()
+                if line.startswith("| `presenting_connected` (`P`) | `P` rejoins board")
+            ),
+            "",
+        )
+        self.assertRegex(connected_rejoin, r"session, membership, and scoped read.*active `lineageId`")
+        self.assertRegex(
+            connected_rejoin,
+            r"retain .*presentationEpoch.*lastAdmittedSequence.*stream scope, epoch, and watermark"
+            r".*rejoin response.*protected release fence",
+        )
+        handoff = self.adr.split("**Wire protocol (ADR 0200", 1)[1].split("2. **Identity", 1)[0]
+        for doc in (handoff, self.workstream):
+            self.assertRegex(
+                doc,
+                r"every authenticated board rejoin.*`presenting_connected`.*`presenting_disconnected_grace`",
+            )
+        self.assertIn("read `lastAdmittedSequence` at the protected release fence, ordered with viewport admission", self.adr)
+        self.assertIn("All presenter sockets share the stream watermark.", self.adr)
+        self.assertRegex(
+            self.adr,
+            r"Reload before the old socket closes.*lastAdmittedSequence = 500"
+            r".*without starting a grace timer.*seq <= 500.*seq = 501.*second device",
+        )
+
     def test_offline_evidence_is_limited_to_behavior_the_model_exercises(self):
         client = self.adr.split("#### 3. Client-local", 1)[1].split("### Full permission", 1)[0]
         self.assertNotIn("proven in `experiments/t6-presentation`", client)
@@ -60,15 +88,18 @@ class T6AdrTests(unittest.TestCase):
         self.assertIn("disconnect grace, which the model does not implement", client)
         self.assertIn("Lineage isolation remains unproven by the model", client)
 
-    def test_proposed_adr_is_indexed_in_order_with_both_issues(self):
+    def test_proposed_adr_is_indexed_with_both_issues(self):
         index = (ADR_PATH.parent / "README.md").read_text(encoding="utf-8")
-        numbers = re.findall(r"^\| `(\d{4})` \|", index.split("## ADR index", 1)[1], re.M)
-        self.assertIn("0202", numbers)
-        self.assertEqual(numbers, sorted(set(numbers)))
         row = next(line for line in index.splitlines() if line.startswith("| `0202` |"))
         title = self.adr.splitlines()[0].removeprefix("# ADR 0202: ")
         self.assertIn(f"| [{title}]({ADR_PATH.name}) | Proposed |", row)
         self.assertEqual(re.findall(r"\]\(https://[^)]+/issues/(\d+)\)", row), ["196", "197"])
+
+    def test_adr_index_lists_all_decisions_in_order(self):
+        index = (ADR_PATH.parent / "README.md").read_text(encoding="utf-8")
+        rows = re.findall(r"^\| `(\d{4})` \| \[[^\]]+\]\(([^)]+)\)", index, re.M)
+        decisions = sorted(ADR_PATH.parent.glob("[0-9][0-9][0-9][0-9]-*.md"))
+        self.assertEqual(rows, [(decision.name[:4], decision.name) for decision in decisions])
 
 
 if __name__ == "__main__":
