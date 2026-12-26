@@ -132,6 +132,52 @@ class ADR0300RegressionTests(unittest.TestCase):
                 self.assertIn(text, commit)
         self.assertNotIn('check it against the generation the process verified', commit)
 
+    def test_commit_checks_new_asset_references_under_deletion_fence(self):
+        commit = ADR.split('### D3.')[1].split('### D4.')[0]
+        after_decision = commit.split('Run the decision step')[1].split('Write, in foreign-key order')[0]
+        for text in ('every asset reference in the proposed event',
+                     'every reference added to or changed in the proposed state',
+                     'a new attachment to an asset already used elsewhere on the board',
+                     'exact canonical state and event to be written',
+                     'finalized row in the same guild and board',
+                     'trusted asset attribution and current authoritative T9 markers',
+                     'Hold the applicable asset and T9 guild, board and subject deletion fences through commit',
+                     'Roll back on a fenced or otherwise denied reference',
+                     'missing, stale or gapped deletion coverage'):
+            with self.subTest(obligation=text):
+                self.assertIn(text, after_decision)
+        self.assertIn('a fenced asset whose finalized row is retained for history', ADR)
+        self.assertIn('a new reference to a different board', ADR)
+        self.assertIn('no receipt, event, outbox, state change, acceptance audit or quota effect', ADR)
+
+    def test_shared_store_collection_checks_recovery_pins_outside_restored_sql(self):
+        cleanup = ADR.split('**Orphan cleanup.**')[1].split('## Contracts and security implications')[0]
+        for text in ('each retained generation and backup that depends on the shared store',
+                     'authoritative source independent of the restored SQL cut',
+                     'current, complete reachability and pin evidence',
+                     'hold this protection through durable removal',
+                     'keep final-object collection disabled wherever coverage is missing, stale or incomplete',
+                     'Absence from the promoted SQL inventory is insufficient'):
+            with self.subTest(obligation=text):
+                self.assertIn(text, cleanup)
+        self.assertIn('promote an older SQL cut that omits the object, ownership claim and pin', ADR)
+        self.assertIn('a surviving external pin protects the bytes', ADR)
+
+    def test_same_identity_retry_preserves_unknown_after_disaster(self):
+        commit = ADR.split('### D3.')[1].split('### D4.')[0]
+        save_status = commit.split('The save status shown to the user')[1].split('Time:')[0]
+        for text in ('authoritative receipt or definitive coverage evidence',
+                     'the same identity, digest and preconditions',
+                     '`DEPENDENCY_UNAVAILABLE`', 'the outcome can remain unknown indefinitely'):
+            with self.subTest(obligation=text):
+                self.assertIn(text, save_status)
+        handoffs = ADR.split('## Consumer handoffs and acceptance')[1].split('Acceptance for the implementation')[0]
+        self.assertIn('Offer deliberate reconciliation after rejoin', handoffs)
+        self.assertIn('a new operation ID and current-lineage preconditions', handoffs)
+        consequences = ADR.split('## Consequences and follow-up')[1]
+        self.assertIn('leave an operation pending indefinitely if receipt coverage is incomplete', consequences)
+        self.assertIn('lose the ACK and promote a cut from before the commit', ADR)
+
     def test_automatic_snapshot_publication_orders_subject_deletion(self):
         snapshots = ADR.split('**Snapshots.**')[1].split('**Named checkpoints.**')[0]
         for text in ('both automatic snapshots and named checkpoints',
