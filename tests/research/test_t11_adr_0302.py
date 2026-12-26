@@ -97,6 +97,48 @@ class ObservabilityRecoveryDecisionTests(unittest.TestCase):
             self.assertIn(requirement, row)
         self.assertLess(index.index('| `0004` |'), index.index('| `0302` |'))
 
+    def test_interrupted_backup_fallback_requires_eligible_lineage_and_cut(self):
+        failure = next(line for line in ADR.splitlines() if line.startswith('| Failed/interrupted nightly dump'))
+        for requirement in ('newest independently verified generation eligible for the affected lineage and pre-fault range',
+                            'earlier eligible generation', 'blocks restore if none qualifies'):
+            self.assertIn(requirement, failure)
+        self.assertIn('reject a verified post-fault or foreign-lineage cut after a later interrupted job', ADR)
+
+    def test_accepted_audit_tail_is_recoverable_after_source_vps_loss(self):
+        for requirement in ('readable and independently recoverable outside the source VPS before the accepted head advances',
+                            'verify the recovered records through the independently anchored accepted head',
+                            'Keep routing disabled if any required audit records or proof are unavailable',
+                            'simulate total VPS loss after a required audit record is accepted and anchored beyond the selected SQL cut'):
+            self.assertIn(requirement, ADR)
+
+    def test_restore_drill_times_client_readiness_and_original_canary_commit(self):
+        for requirement in ('Measure RTO from incident declaration through verified service on approved isolated DNS/TLS and supported client paths',
+                            'including operator waits', 'monotonic elapsed timing when available',
+                            "fault time minus the latest corroborated pre-fault canary's original durable commit time",
+                            'Compare the independent pre-fault acknowledgment inventory separately',
+                            'a fast local restore with operator or client-path delays that breach RTO'):
+            self.assertIn(requirement, ADR)
+
+    def test_successful_metric_scrape_without_complete_window_evidence_is_unknown(self):
+        for requirement in ('seal the snapshot and recorder `status()` together',
+                            'Authenticate and bind the bounded evidence to the same closed window',
+                            'account for every expected producer, update and scrape',
+                            'rejected updates, reported missing observations or saturated accounting',
+                            'affected rules remain unknown and cannot trigger or clear on that window',
+                            'successful scrapes after rejected or missing updates'):
+            self.assertIn(requirement, ADR)
+
+    def test_journal_reads_require_scoped_access_and_accountability_before_collection(self):
+        journal = ADR.split('1. **JSON operational logs', 1)[1].split('2. **Loopback-only', 1)[0]
+        for requirement in ('Before enabling collection', 'approved least-privilege reader access',
+                            'deny direct journal and file reads by collectors',
+                            'Record bounded allowed and denied read events',
+                            'fail closed if a permitted read cannot be logged'):
+            self.assertIn(requirement, journal)
+        handoff = next(line for line in ADR.splitlines() if line.startswith('| **T10 / Antigravity 4**'))
+        self.assertIn('T9 approves the journal reader scope and access policy', handoff)
+        self.assertIn('denied direct journal reads and logged reads on the approved path', ADR)
+
 
 if __name__ == '__main__':
     unittest.main()
