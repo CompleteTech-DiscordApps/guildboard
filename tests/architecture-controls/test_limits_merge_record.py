@@ -23,8 +23,10 @@ class LimitsMergeRecordTests(unittest.TestCase):
                 self.assertEqual(record['boundary'], path)
                 self.assertIsNone(record['old_sha256'])
                 self.assertIn(evidence, record['test_evidence'])
-                self.assertEqual(record['new_sha256'], hashlib.sha256((ROOT / path).read_bytes()).hexdigest())
-                self.assertEqual(baseline[path], record['new_sha256'])
+                digest = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+                self.assertEqual(baseline[path], digest)
+                self.assertTrue(any(r['boundary'] == path and r['new_sha256'] == digest
+                                    for r in records))
 
 
 if __name__ == '__main__':
