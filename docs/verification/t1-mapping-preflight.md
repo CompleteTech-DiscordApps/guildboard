@@ -38,7 +38,7 @@ JSON
 python3 -m unittest discover -s tests/verification -p test_t1_mapping_preflight.py
 ```
 
-Alternatively pass the fixture JSON file as the sole argument. A successful
+Alternatively pass a regular fixture JSON file as the sole argument. A successful
 check prints `mapping preflight passed` and exits 0; any invalid or uncheckable
 input exits 1 with a bounded, value-free diagnostic. Input is capped at 256 KiB,
 100 environments, and 100 mappings and samples per environment. Each label is

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Review synthetic ordered mapping fixtures; never contacts a platform."""
 import json
+import os
 import re
+import stat
 import sys
-from pathlib import Path
 
 MAX_BYTES = 262144
 MAX_ITEMS = 100
@@ -90,8 +91,13 @@ def main():
     try:
         require(len(sys.argv) <= 2, 'usage: t1_mapping_preflight.py [fixture.json]')
         if len(sys.argv) == 2:
-            with Path(sys.argv[1]).open('rb') as stream:
-                raw = stream.read(MAX_BYTES + 1)
+            fd = os.open(sys.argv[1], os.O_RDONLY | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0))
+            try:
+                require(stat.S_ISREG(os.fstat(fd).st_mode), 'fixture must be a regular file')
+                with os.fdopen(fd, 'rb', closefd=False) as stream:
+                    raw = stream.read(MAX_BYTES + 1)
+            finally:
+                os.close(fd)
         else:
             raw = sys.stdin.buffer.read(MAX_BYTES + 1)
         require(len(raw) <= MAX_BYTES, 'fixture too large')

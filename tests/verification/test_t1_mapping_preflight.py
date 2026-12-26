@@ -1,7 +1,9 @@
 import copy
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -28,6 +30,28 @@ def run(data):
 
 
 class MappingPreflightTests(unittest.TestCase):
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'named pipes unavailable')
+    def test_writerless_pipe_is_rejected_without_blocking(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fifo = Path(directory) / 'fixture.json'
+            os.mkfifo(fifo)
+            result = subprocess.run([sys.executable, str(SCRIPT), str(fifo)],
+                                    text=True, capture_output=True, timeout=2)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn('fixture must be a regular file', result.stderr)
+            self.assertLess(len(result.stderr), 500)
+
+    def test_regular_file_argument_and_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / 'fixture.json'
+            fixture.write_text(json.dumps({'environments': [environment()]}))
+            result = subprocess.run([sys.executable, str(SCRIPT), str(fixture)],
+                                    text=True, capture_output=True, timeout=2)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            result = subprocess.run([sys.executable, str(SCRIPT), directory],
+                                    text=True, capture_output=True, timeout=2)
+            self.assertEqual(result.returncode, 1)
+
     def test_good_and_distinct_environments(self):
         result = run({'environments': [environment(), environment('other', 'two.example.test')]})
         self.assertEqual(result.returncode, 0, result.stderr)
