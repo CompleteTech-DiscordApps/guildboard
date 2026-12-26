@@ -156,6 +156,70 @@ class DeploymentAdrTests(unittest.TestCase):
             r"even when Certbot skips renewal.*guarded reload.*all published addresses",
         )
 
+    def test_expired_served_certificate_can_be_replaced_during_fenced_restart(self):
+        renewal = decision(9)
+        self.assertRegex(
+            decision(4),
+            r"prepared readiness.*loaded route.*Check TLS under D9.*admission stays closed"
+            r".*explicitly reopen",
+        )
+        self.assertRegex(
+            renewal, r"presented leaf fingerprint.*verification fails.*expired"
+        )
+        self.assertRegex(
+            renewal,
+            r"rollout lock.*confirm the loaded generation and activation.*D7 probe.*on-disk route"
+            r".*[Dd]efer.*activation is unresolved.*unconfirmed or mismatched",
+        )
+        self.assertRegex(
+            renewal,
+            r"pending switch or restart also defers a standalone reload.*hand off.*D4 restart reconciliation",
+        )
+        self.assertRegex(
+            renewal,
+            r"pending restart intent authorizes a route-preserving TLS reload with admission closed"
+            r".*generation, slot and release recorded in the restart intent.*[Dd]efer.*unresolved switch",
+        )
+        self.assertRegex(
+            renewal, r"fresh activation ID.*same application route generation.*nginx -t"
+        )
+        self.assertRegex(
+            renewal,
+            r"loaded activation and route.*installed leaf.*chain and expiry on every published endpoint",
+        )
+        self.assertRegex(
+            table_row(ADR, "Expired served leaf with a valid installed replacement and pending restart intent"),
+            r"rollout lock.*admission closed.*unchanged route.*fresh activation.*all published addresses"
+            r".*restart intent.*public HTTPS and WSS.*admitting readiness"
+            r".*WSS fails.*close admission again.*restart intent pending",
+        )
+        self.assertRegex(
+            table_row(ADR, "TLS activation during restart reconciliation is unsafe or unverified"),
+            r"Defer the reload.*switch or activation.*route.*old activation ID"
+            r".*admission closed.*restart intent pending",
+        )
+
+    def test_switch_recovery_can_activate_tls_after_reconciling_the_route(self):
+        self.assertRegex(
+            decision(6),
+            r"serving-path verification.*D9.*verify the loaded route required by the recorded"
+            r" switch or recovery action"
+            r".*resolve any pending route configuration and activation.*switch intent open",
+        )
+        self.assertRegex(
+            decision(4), r"restart interrupts a pending switch.*existing switch intent.*D6 path for TLS"
+        )
+        self.assertRegex(
+            table_row(ADR, "Expired served leaf after the switch route is reconciled"),
+            r"guarded reload.*confirmed route.*recovery checks.*before resolving the switch intent",
+        )
+
+    def test_tls_key_permissions_protect_files_but_workers_inherit_loaded_key(self):
+        security = decision(9).split("**Security.**", 1)[1]
+        self.assertRegex(security, r"[Rr]oot-only permissions.*key files.*workers.*opening those files directly")
+        self.assertRegex(security, r"master loads the key.*before forking.*inherit the loaded key in memory")
+        self.assertIn("A compromised TLS worker can expose that key", security)
+
     def test_http_host_is_checked_separately_from_tls_sni(self):
         network = decision(8)
         self.assertRegex(network, r"default HTTP server.*both ports.*reject")
