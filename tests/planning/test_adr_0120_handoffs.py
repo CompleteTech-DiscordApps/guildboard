@@ -77,6 +77,21 @@ class Adr0120Handoffs(unittest.TestCase):
         self.assertIn("upgrade-authentication candidates", text)
         self.assertNotIn("WebSocket upgrade session authenticator", text)
 
+    def test_realtime_handoff_requires_auth_before_resume(self):
+        realtime = (INDEX.parent / "0200-realtime-protocol-and-contracts.md").read_text(encoding="utf-8")
+        binding = realtime.split("**Session and room binding**", 1)[1].split("**Pre-parse", 1)[0]
+        for term in ("0120-api-and-bot.md", "Origin", "every reconnect", "10 seconds",
+                     "4 KiB", "fragments", "1008", "1009", "scoped read authority"):
+            self.assertIn(term, binding)
+        self.assertLess(binding.index("`AuthV1`"), binding.index("binds the socket"))
+        self.assertNotIn("upgrade-time", realtime)
+        self.assertNotIn("At upgrade, the server resolves", realtime)
+        resume = next(line for line in realtime.splitlines() if line.startswith("| Client -> Server | `ReconnectResumeV1`"))
+        self.assertIn("after `AuthV1`", resume)
+        self.assertIn("only after binding", resume)
+        workstream = (ROOT / "docs/workstreams/T4.md").read_text(encoding="utf-8")
+        self.assertIn("`AuthV1` first message", workstream)
+
     def test_adr_index_has_four_cells_per_decision(self):
         index = INDEX.read_text(encoding="utf-8")
         table = index.split("## ADR index", 1)[1].split("| --- | --- | --- | --- |", 1)[1]
