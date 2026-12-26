@@ -1,5 +1,6 @@
 """Regression checks for the T12 harness decision and handoff."""
 import json
+import runpy
 import unittest
 from pathlib import Path
 
@@ -39,6 +40,15 @@ class TestHarnessDecision(unittest.TestCase):
         self.assertIn("controlled local proxy for mapped HTTP/WSS and safe unmapped failures", ADR)
         self.assertIn("real Discord proxy verification remains in Lane 5", ADR)
 
+    def test_browser_pr_gate_covers_workspace_dependencies_and_lane_inputs(self):
+        lane = next(line for line in ADR.splitlines() if line.startswith("| 4. Browser"))
+        trigger = lane.split("|")[3]
+        for text in (trigger, " ".join(HANDOFF.split())):
+            self.assertIn("tested apps", text)
+            self.assertIn("direct or transitive workspace dependencies", text)
+            self.assertIn("harness, build and lockfile inputs", text)
+        self.assertIn("`packages/auth`-only change", ADR)
+
     def test_uncertain_commit_is_reconciled(self):
         self.assertIn("proven pre-commit rollback", ADR)
         self.assertIn("independently observe durable state and reconcile using the original operation identity, digest and preconditions", ADR)
@@ -48,6 +58,21 @@ class TestHarnessDecision(unittest.TestCase):
         self.assertIn("bounded read-only version and session identification queries", ADR)
         self.assertIn("`SqlFixtureError` (`preflight:blocked`)", ADR)
         self.assertIn("zero setup mutations or workload queries", ADR)
+
+    def test_sql_lane_and_handoff_require_manifest_pins_and_socket_only_engines(self):
+        schema_tool = runpy.run_path(str(ROOT / "database/verify_initial_schema.py"))
+        sql = ADR.split("### 3. ", 1)[1].split("### 4. ", 1)[0]
+        lane = next(line for line in ADR.splitlines() if line.startswith("| 3. Real database"))
+        handoff = HANDOFF.split("- **Real database engines in CI**", 1)[1].split("\n- **", 1)[0]
+        consumer = next(line for line in ADR.splitlines() if line.startswith("  - Branch `gb/ci-database-engines`"))
+        for text in (sql, lane, handoff, consumer):
+            text = " ".join(text.split())
+            for version in schema_tool["CATALOG"]:
+                self.assertIn(f"`{version}`", text)
+            self.assertIn("accepted catalog manifests", text)
+            self.assertIn("private Unix sockets", text)
+            self.assertIn("TCP disabled (`skip_networking=1`)", text)
+        self.assertNotIn("loopback", sql)
 
     def test_bot_ingress_exercises_the_production_verifier(self):
         discord = ADR.split("### 4. ", 1)[1].split("### 5. ", 1)[0]
@@ -108,13 +133,37 @@ class TestHarnessDecision(unittest.TestCase):
         baseline = next(profile for profile in matrix["load_profiles"] if profile["id"] == "baseline")
         rate = baseline["operations_per_editor_second"]
         viewers = baseline["viewers_per_board"]
+        payload = baseline["operation_payload_bytes"]
         load = ADR.split("### 7. ", 1)[1].split("## Contracts", 1)[0]
-        self.assertIn("`baseline` rate and viewer count", load)
+        handoff = " ".join(HANDOFF.split())
+        self.assertIn("`baseline` rate, viewer count and payload", load)
         self.assertIn(f"`{rate}` offered new writes per editor per second (`{25 * rate}` total)", load)
         self.assertIn(f"`{viewers}` concurrent read-only viewers", load)
+        exclusions = "excludes envelope, TLS/proxy, compression, retransmissions, presence, assets and stored-log growth"
+        self.assertIn(f"`{payload:,}` payload bytes per operation", load)
+        self.assertIn(exclusions, load)
         self.assertIn("`p95 < 500 ms`", load)
         self.assertIn("Evaluate this target on the hot-board profile", load)
-        self.assertIn(f"{25 * rate} offered writes/s and {viewers} read-only viewers", HANDOFF)
+        self.assertIn(f"{25 * rate} offered writes/s and {viewers} read-only viewers", handoff)
+        self.assertIn(f"`{payload:,}` payload bytes per operation", handoff)
+        self.assertIn(exclusions, handoff)
+
+    def test_peer_visibility_requires_each_eligible_delivery(self):
+        load = ADR.split("### 7. ", 1)[1].split("## Contracts", 1)[0]
+        self.assertIn("one candidate pair per distinct accepted edit and each other peer", load)
+        self.assertIn("connected to the same guild, board and lineage with read access at acceptance", load)
+        self.assertIn("independently verifies a read-authority denial ordered before release", load)
+        self.assertIn("A subsequent disconnect or a missing projection leaves the expectation in place", load)
+        self.assertIn("Count every remaining pair as one expected delivery", load)
+        self.assertIn("expected, observed, missing, late and policy-suppressed deliveries separately from command arrivals", load)
+        self.assertIn("first matching live accepted-state projection per expected pair", load)
+        self.assertIn("per-run nearest-rank percentiles across those pairs", load)
+        self.assertIn("Include slow samples beyond the latency targets in the percentiles", load)
+        self.assertIn("predeclared observation deadline", load)
+        self.assertIn("qualify only with at least one sample, zero missing deliveries and both percentile targets met", load)
+        handoff = " ".join(HANDOFF.split())
+        self.assertIn("one expected delivery per accepted edit and eligible peer", handoff)
+        self.assertIn("zero missing deliveries", handoff)
 
 
 if __name__ == "__main__":
