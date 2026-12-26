@@ -5,7 +5,24 @@
 
 Use a fresh Linux checkout, Git, Node.js 24 with npm, Python 3.11 or later, and writable checkout and temporary directories. Dependency installation needs access to the npm registry or a populated cache for the committed lockfile. The checks use local fixtures and require no `.env`, Discord credentials, database server or GoDaddy VPS. The root Node suite also needs Google Chrome for the local shell fixture.
 
-From the checkout root, confirm the toolchain and run the checks in order.
+From the checkout root, prepare the pinned SDK URL helper used by the research suite. The existing probe verifies the archive and selected module before extraction. Keep the temporary directory until the tests finish.
+
+```sh
+task_sdk_tmp=$(mktemp -d)
+npm pack @discord/embedded-app-sdk@2.5.0 --pack-destination "$task_sdk_tmp" --silent
+TASK_SDK_TMP="$task_sdk_tmp" python3 - <<'PYTHON'
+import os
+from pathlib import Path
+import runpy
+
+folder = Path(os.environ["TASK_SDK_TMP"])
+_, module = runpy.run_path("scripts/research/t1-sdk-probe.py")["inspect"](next(folder.glob("*.tgz")))
+(folder / "url.mjs").write_bytes(module)
+PYTHON
+export T1_SDK_URL_MODULE="$task_sdk_tmp/url.mjs"
+```
+
+Confirm the toolchain and run the checks in order.
 
 ```sh
 git rev-parse HEAD
