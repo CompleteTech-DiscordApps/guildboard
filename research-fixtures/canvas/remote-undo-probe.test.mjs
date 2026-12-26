@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {focusEditor, pressUndo, validateEvidence} from './remote-undo-probe.mjs';
+import {collectUndoCallbacks, focusEditor, pressUndo, validateEvidence} from './remote-undo-probe.mjs';
 
 const element = (id, x, isDeleted = false) => ({id, type: 'rectangle', x, y: 1, width: 20, height: 20, version: 1, versionNonce: 10, isDeleted});
 function evidence() {
@@ -12,13 +12,14 @@ function evidence() {
     if (name === 'same') { remote[2].x = 73; remote[2].version++; remote[2].versionNonce++; }
     const after = structuredClone(remote); after[2].isDeleted = true;
     const callbacks = [{phase: 'local', elements: structuredClone(local)}];
-    if (name === 'control') callbacks.push({phase: 'undo', elements: structuredClone(after)});
-    else callbacks.push({phase: 'remote', elements: structuredClone(remote)});
+    if (name !== 'control') callbacks.push({phase: 'remote', elements: structuredClone(remote)});
+    callbacks.push({phase: 'undo', elements: structuredClone(after)});
     return {name, localId: 'local', snapshots: {beforeLocal: structuredClone(base), beforeRemote: structuredClone(local), beforeUndo: remote, afterUndo: after}, callbacks, overflow: false};
   }), blockedRequests: [], pageErrors: []};
 }
 test('complete observations and divergent remote outcomes are retained', () => {
   const data = evidence(); data.trials[1].snapshots.afterUndo[0].x = 1;
+  data.trials[1].callbacks.at(-1).elements = structuredClone(data.trials[1].snapshots.afterUndo);
   assert.doesNotThrow(() => validateEvidence(data));
 });
 test('hydration changes nonce only on its target in both trials', () => {
@@ -35,12 +36,67 @@ test('hydration changes nonce only on its target in both trials', () => {
 });
 test('hydration and successful control undo require matching callbacks', () => {
   for (const trial of [0, 1, 2]) {
-    const data = evidence(); data.trials[trial].callbacks.pop();
+    const data = evidence(); data.trials[trial].callbacks.splice(trial === 0 ? -1 : 1, 1);
     assert.throws(() => validateEvidence(data));
   }
+});
+test('changed remote undo requires a matching ordered scene from the undo phase', () => {
+  for (const trial of [1, 2]) {
+    for (const mutate of [
+      t => t.callbacks.pop(),
+      t => { t.callbacks.at(-1).elements = structuredClone(t.snapshots.beforeUndo); },
+      t => t.callbacks.at(-1).elements.reverse(),
+      t => { t.callbacks.at(-1).phase = 'remote'; },
+    ]) {
+      const data = evidence(); mutate(data.trials[trial]);
+      assert.throws(() => validateEvidence(data), /undo callback must capture the scene/);
+    }
+  }
+});
+test('unchanged remote undo is valid without an undo callback', () => {
   const data = evidence();
-  data.trials[1].snapshots.afterUndo = structuredClone(data.trials[1].snapshots.beforeUndo);
+  for (const trial of data.trials.slice(1)) {
+    trial.snapshots.afterUndo = structuredClone(trial.snapshots.beforeUndo);
+    trial.callbacks.pop();
+  }
   assert.doesNotThrow(() => validateEvidence(data));
+});
+test('collection waits for a delayed matching undo callback', async () => {
+  const data = evidence();
+  const trial = data.trials[1];
+  const {beforeUndo, afterUndo} = trial.snapshots;
+  const match = trial.callbacks.pop();
+  const stale = {phase: 'undo', elements: beforeUndo};
+  const reads = [
+    [...trial.callbacks],
+    [...trial.callbacks, stale],
+    [...trial.callbacks, stale, match],
+  ];
+  let polls = 0;
+  const page = {evaluate: async () => ({callbacks: reads[polls++], overflow: false})};
+  Object.assign(trial, await collectUndoCallbacks(page, beforeUndo, afterUndo));
+  assert.equal(polls, reads.length);
+  assert.deepEqual(trial.callbacks, reads.at(-1));
+  assert.doesNotThrow(() => validateEvidence(data));
+});
+test('collection retains incomplete observations for validation when the wait expires', async () => {
+  const data = evidence();
+  const trial = data.trials[2];
+  const {beforeUndo, afterUndo} = trial.snapshots;
+  trial.callbacks.at(-1).elements = beforeUndo;
+  const page = {evaluate: async () => ({callbacks: trial.callbacks, overflow: false})};
+  Object.assign(trial, await collectUndoCallbacks(page, beforeUndo, afterUndo, 0));
+  assert.throws(() => validateEvidence(data), /same undo callback must capture the scene/);
+});
+test('collection reads the callback log once when undo leaves the scene unchanged', async () => {
+  const trial = evidence().trials[2];
+  const {beforeUndo} = trial.snapshots;
+  trial.callbacks.pop();
+  let polls = 0;
+  const observations = {callbacks: trial.callbacks, overflow: false};
+  const page = {evaluate: async () => { polls++; return observations; }};
+  assert.deepEqual(await collectUndoCallbacks(page, beforeUndo, structuredClone(beforeUndo)), observations);
+  assert.equal(polls, 1);
 });
 test('missing trials, checkpoints, tombstones, callbacks or overflow are rejected', () => {
   for (const mutate of [
@@ -87,6 +143,7 @@ test('setup, callback, hydration and positive control must preserve the scene', 
 test('remote undo may resurrect or remove the tombstone', () => {
   for (const mutate of [scene => { scene[1].isDeleted = false; }, scene => scene.splice(1, 1)]) {
     const data = evidence(); mutate(data.trials[2].snapshots.afterUndo);
+    data.trials[2].callbacks.at(-1).elements = structuredClone(data.trials[2].snapshots.afterUndo);
     assert.doesNotThrow(() => validateEvidence(data));
   }
 });

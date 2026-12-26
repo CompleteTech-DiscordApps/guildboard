@@ -1,5 +1,6 @@
 // Standalone synthetic research: full editor scenes, not canonical operations.
 import assert from 'node:assert/strict';
+import {setTimeout as delay} from 'node:timers/promises';
 import {isDeepStrictEqual} from 'node:util';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {browserLaunchOptions, isFixtureNetworkRequest, startFixtureServer} from './fixture-runtime.mjs';
@@ -8,6 +9,10 @@ import {assertLocalBrowserEnvironment} from './clipboard-probe.mjs';
 const names = ['control', 'separate', 'same'];
 const checkpoints = ['beforeLocal', 'beforeRemote', 'beforeUndo', 'afterUndo'];
 const find = (scene, id) => scene.find(element => element.id === id);
+
+function hasUndoCallback(callbacks, scene) {
+  return callbacks.some(({phase, elements}) => phase === 'undo' && isDeepStrictEqual(elements, scene));
+}
 
 function sceneValid(scene) {
   assert.ok(Array.isArray(scene));
@@ -52,7 +57,6 @@ export function validateEvidence(evidence) {
       assert.ok(isDeepStrictEqual(beforeRemote, beforeUndo));
       assert.notEqual(find(afterUndo, t.localId)?.isDeleted, false, 'control must undo local edit');
       assert.deepEqual(afterUndo.filter(e => e.id !== t.localId), beforeLocal, 'control must restore the ordered seed');
-      assert.ok(t.callbacks.some(c => c.phase === 'undo' && isDeepStrictEqual(c.elements, afterUndo)), 'control undo callback must capture the scene');
     } else {
       const target = t.name === 'same' ? t.localId : 'remote';
       const oldTarget = find(beforeRemote, target);
@@ -62,6 +66,9 @@ export function validateEvidence(evidence) {
       const expected = beforeRemote.map(e => e.id === target ? {...e, x: e.x + 70, version: e.version + 1, versionNonce: newTarget.versionNonce} : e);
       assert.deepEqual(beforeUndo, expected, 'hydration must change only the target position, version and nonce');
       assert.ok(t.callbacks.some(c => c.phase === 'remote' && isDeepStrictEqual(c.elements, beforeUndo)), 'remote callback must capture the hydrated scene');
+    }
+    if (!isDeepStrictEqual(beforeUndo, afterUndo)) {
+      assert.ok(hasUndoCallback(t.callbacks, afterUndo), `${t.name} undo callback must capture the scene`);
     }
   }
   return evidence;
@@ -80,6 +87,20 @@ export async function pressUndo(page, platform = process.platform) {
 
 async function frame(page) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+export async function collectUndoCallbacks(page, beforeUndo, afterUndo, timeoutMs = 5000) {
+  const changed = !isDeepStrictEqual(beforeUndo, afterUndo);
+  const deadline = performance.now() + timeoutMs;
+  while (true) {
+    const observations = await page.evaluate(() => ({callbacks: window.probeCallbacks, overflow: window.probeOverflow}));
+    const remaining = deadline - performance.now();
+    if (!changed || observations.overflow || hasUndoCallback(observations.callbacks, afterUndo) || remaining <= 0) {
+      // Keep incomplete observations for the JSON output before validation rejects them.
+      return observations;
+    }
+    await delay(Math.min(25, remaining));
+  }
 }
 
 export async function runRemoteUndo() {
@@ -144,7 +165,7 @@ export async function runRemoteUndo() {
         evidence.undoShortcut = await pressUndo(page);
         await frame(page);
         const afterUndo = await snapshot();
-        const {callbacks, overflow} = await page.evaluate(() => ({callbacks: window.probeCallbacks, overflow: window.probeOverflow}));
+        const {callbacks, overflow} = await collectUndoCallbacks(page, beforeUndo, afterUndo);
         evidence.trials.push({name, localId: local.id, snapshots: {beforeLocal, beforeRemote, beforeUndo, afterUndo}, callbacks, overflow});
       } finally { await page.close(); }
     }
