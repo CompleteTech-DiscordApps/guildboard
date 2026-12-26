@@ -12,6 +12,17 @@ HANDOFF = WORKSTREAM.split("### ADR 0401", 1)[1].split("\n### ", 1)[0]
 
 
 class TestHarnessDecision(unittest.TestCase):
+    def test_t12_handoff_preserves_single_row_qualification_and_adr(self):
+        heading = "### Offline single-row qualification"
+        self.assertEqual(WORKSTREAM.count(heading), 1)
+        section = WORKSTREAM.split(heading, 1)[1].split("\n### ", 1)[0]
+        self.assertIn("scripts.verification.t12_row_audit", section)
+        self.assertIn("test_t12_verification_evidence_contract", section)
+        self.assertIn("DEPENDENCY_UNAVAILABLE", section)
+        self.assertIn("[ADR 0401](../adr/0401-test-harness.md)", HANDOFF)
+        self.assertNotIn("<<<<<<<", WORKSTREAM)
+        self.assertNotIn(">>>>>>>", WORKSTREAM)
+
     def test_t12_handoff_preserves_snapshot_fixture_and_adr(self):
         snapshot_heading = "### Offline snapshot observation fixture (GB-T12.03.02.T1)"
         self.assertEqual(WORKSTREAM.count(snapshot_heading), 1)
