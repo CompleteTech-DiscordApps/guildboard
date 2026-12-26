@@ -524,7 +524,7 @@
       "revision": 1,
       "boundary": "apps/api/src/telemetry.ts",
       "old_sha256": null,
-      "new_sha256": "225715f85643439d856d51a257d77c9530262d60d37d2712e95d75ab8f46f5b6",
+      "new_sha256": "5fd02e709344aa2228b0062425d0aaf246130f5d3de9007cfb1df676eea54184",
       "rationale": "Compose restricted operational logging, authenticated loopback metrics and bounded shutdown through trusted deployment ports under ADR 0302.",
       "alternatives": [
         "Defer composition until the runtime and deployment integrations exist."

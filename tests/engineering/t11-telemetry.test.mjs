@@ -417,3 +417,59 @@ test("stalled access checks time out, stay counted, and are aborted on shutdown"
   await next.catch(() => {});
   pending.forEach(({ resolve }) => resolve());
 });
+
+test("mutating options.flushMs after construction preserves the shared shutdown deadline", async () => {
+  let aborted = false;
+  const f = fixture({
+    flushMs: 500,
+    journal: (line, signal) =>
+      new Promise((resolve) => {
+        signal.addEventListener("abort", () => {
+          aborted = true;
+        });
+        setTimeout(() => {
+          f.lines.push(line);
+          resolve();
+        }, 50);
+      }),
+  });
+  const service = createTelemetry(f.options);
+  f.options.flushMs = 5;
+  const log = {
+    schema_version: 1,
+    utc: "2026-12-26T00:00:00Z",
+    component: "api",
+    event: "journey",
+    outcome: "success",
+  };
+  assert.equal(service.logs.report(log), "queued");
+  const result = await service.shutdown();
+  assert.equal(result.telemetry, "completed");
+  assert.equal(aborted, false);
+  assert.equal(f.lines.length, 1);
+  assert.equal(service.logs.snapshot().counts.delivered, 1);
+  assert.equal(service.logs.snapshot().counts.lost, 0);
+  assert.equal(service.logs.snapshot().coverage, "no_loss_observed");
+
+  let reads = 0;
+  const g = fixture({
+    journal: (line) =>
+      new Promise((resolve) => {
+        setTimeout(() => {
+          g.lines.push(line);
+          resolve();
+        }, 50);
+      }),
+  });
+  Object.defineProperty(g.options, "flushMs", {
+    configurable: true,
+    enumerable: true,
+    get: () => (++reads === 1 ? 500 : Number.NaN),
+  });
+  const singleRead = createTelemetry(g.options);
+  assert.equal(reads, 1);
+  assert.equal(singleRead.logs.report(log), "queued");
+  assert.equal((await singleRead.shutdown()).telemetry, "completed");
+  assert.equal(reads, 1);
+  assert.equal(g.lines.length, 1);
+});

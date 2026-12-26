@@ -56,7 +56,7 @@ type Options = Readonly<{
 
 /** The deployment owns restricted transports, credentials, window evidence and signal wiring. */
 export function createTelemetry(options: Options) {
-  const { port, journal, authenticate, access, finalWindow } = options;
+  const { port, flushMs, journal, authenticate, access, finalWindow } = options;
   if (
     !Number.isInteger(port) ||
     port < 0 ||
@@ -174,10 +174,10 @@ export function createTelemetry(options: Options) {
   const shutdownCoordinator = createGracefulShutdownCoordinator({
     drainMs: options.drainMs,
     reconnectMs: options.reconnectMs,
-    flushMs: options.flushMs,
+    flushMs,
     closeSocketsWithReconnectGuidance: options.closeSocketsWithReconnectGuidance,
     flushTelemetry: async (signal) => {
-      const deadline = performance.now() + options.flushMs;
+      const deadline = performance.now() + flushMs;
       signal.addEventListener("abort", closeListener, { once: true });
       try {
         sealed = true;
