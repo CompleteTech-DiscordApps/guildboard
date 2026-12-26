@@ -51,6 +51,34 @@ class RolesDecisionGuards(unittest.TestCase):
         self.assertEqual(row(cases, '21')[-1], '`INVALID_MESSAGE`')
         self.assertIn('`PAYLOAD_TOO_LARGE` before parsing', row(cases, '48')[-1])
 
+    def test_retained_board_commands_stop_before_write_checks(self):
+        order = section('### D2. Order of checks and public outcomes')
+        steps = re.findall(r'^\| (\d+[ab]?) \|', order, re.M)
+        self.assertEqual(steps[steps.index('6'):steps.index('8') + 1], ['6', '7', '7a', '7b', '8'])
+        _, lookup, result = row(order, '7a')
+        self.assertIn('(guildId, boardId, lineageId, actorUserId, operationId)', lookup)
+        self.assertIn('even for a retired lineage', lookup)
+        self.assertIn('original receipt on a match', result)
+        self.assertIn('`IDEMPOTENCY_CONFLICT` on a mismatch', result)
+        self.assertIn('Stop without checking write permission', result)
+        self.assertIn('Recheck current read authority at the serialized release fence', order)
+        cases = section('### Abuse cases and expected outcomes')
+        self.assertIn('lockdown', row(cases, '52')[1])
+        self.assertIn('`IDEMPOTENCY_CONFLICT`', row(cases, '52')[-1])
+        self.assertIn('neither receipt nor digest result', row(cases, '53')[-1])
+
+    def test_board_receipt_miss_requires_coverage_before_lineage_rejection(self):
+        order = section('### D2. Order of checks and public outcomes')
+        _, check, result = row(order, '7b')
+        self.assertIn('persisted receipt coverage', check)
+        self.assertIn('unknown (`DEPENDENCY_UNAVAILABLE`)', result)
+        self.assertIn('proven absence in an inactive lineage gives `LINEAGE_CHANGED`', result)
+        self.assertIn('Only a new command in the active lineage proceeds to steps 8–14', result)
+        case = row(section('### Abuse cases and expected outcomes'), '54')
+        self.assertIn('unrecognized lineage', case[1])
+        self.assertIn('`DEPENDENCY_UNAVAILABLE`', case[-1])
+        self.assertIn('`LINEAGE_CHANGED`', case[-1])
+
     def test_grant_times_are_server_only(self):
         cases = section('### Abuse cases and expected outcomes')
         grants = section('### D5. Temporary grants and request-to-draw')

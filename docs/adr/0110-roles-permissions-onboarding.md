@@ -101,9 +101,9 @@ Alternatives:
 
 Each decision is evaluated once, inside the transaction at the commit fence (or at the protected read release), using facts read under the documented lock order. Any earlier check outside the fence is only an early rejection and never grants anything. Deny is the result of every missing, unknown, stale or unavailable fact.
 
-Board-scoped actions run these steps in order and stop at the first failure:
+Board-scoped actions run the applicable steps in order and stop at the first failure or settled outcome. For every board command, apply GB-T0.S1 §5 and GB-T5.S1 §§3 and 5 under the shared board and policy fence after current read authorization. No early rejection may skip receipt reconciliation on the basis of a new-write rule.
 
-| # | Check | Outcome on failure |
+| # | Check | Outcome |
 | --- | --- | --- |
 | 1 | Check the encoded byte limit before parsing. Then validate version, message shape, field names and bounds (including grant lifetime). Reject unknown fields and client-supplied authority claims (roles, admin flags, user or guild claims). | `PAYLOAD_TOO_LARGE` for excess bytes, `UNSUPPORTED_VERSION` for an unsupported version, `INVALID_MESSAGE` for invalid schema or out-of-range fields |
 | 2 | Session is live and not expired, using trusted server time. | `UNAUTHENTICATED`; `DEPENDENCY_UNAVAILABLE` if time or the session deadline is missing |
@@ -111,7 +111,9 @@ Board-scoped actions run these steps in order and stop at the first failure:
 | 4 | Current policy, its generation components, restrictions, lockdown state and fresh member evidence are all known. | `DEPENDENCY_UNAVAILABLE` |
 | 5 | The actor is a current member and the board is visible to them. | `NOT_FOUND` |
 | 6 | No read restriction. The union contains `read`. | `FORBIDDEN` |
-| 7 | If the action is `read`: allowed, and the read-release fence applies at each release. | |
+| 7 | For reads, enforce any additional registry and T9 access rules before release. Only board mutations continue to 7a. | `FORBIDDEN` for missing capability |
+| 7a | Look up the committed receipt by `(guildId, boardId, lineageId, actorUserId, operationId)`, even for a retired lineage. Compare the canonical digest of kind, payload and semantic preconditions (lineage, base revision and expected policy generation), excluding the transport request ID. | If retained, prepare the original receipt on a match or `IDEMPOTENCY_CONFLICT` on a mismatch. Stop without checking write permission or repeating any effects. |
+| 7b | On a miss, check persisted receipt coverage for that history before deciding absence and testing the command lineage. | Without proof of coverage the outcome stays unknown (`DEPENDENCY_UNAVAILABLE`). A proven absence in an inactive lineage gives `LINEAGE_CHANGED`. Only a new command in the active lineage proceeds to steps 8–14. |
 | 8 | No explicit restriction of this action. No emergency lockdown for `edit`, `request.submit`, `request.approve` or `grant.issue`. | `FORBIDDEN` |
 | 9 | For a control action: the capability required by the registry below. For `edit`: nothing yet, because a grant can supply it. | `FORBIDDEN` |
 | 10 | Resolve the target (object, member, request, grant, role, mapping row) inside the verified scope. Unknown, foreign and unreadable targets look the same. | `NOT_FOUND` |
@@ -120,7 +122,9 @@ Board-scoped actions run these steps in order and stop at the first failure:
 | 13 | Action rules. For `edit`: board not locked and `modeAllowsEdit` (T6), object edit permission, then the mapped `edit` capability or a valid grant (D5). For control: state rules such as "request is still pending" or "last administrator mapping". | `FORBIDDEN`; `CONFLICT` for a state conflict |
 | 14 | Commit the change, receipt, event, audit record and any generation advance required by D7 in one transaction. A missing audit path fails the action. | `DEPENDENCY_UNAVAILABLE` |
 
-Guild-scoped control actions (mapping changes, guild lockdown, recovery cancel) use the same order with these changes: step 3 compares the guild only, step 5 needs a current guild member and no board, step 6 is skipped, and the generation in step 12 has no board component.
+Recheck current read authority at the serialized release fence for every protected result, including both outcomes of 7a, absence results and new acknowledgements. If read access fails, return the same denial regardless of receipt existence or digest match. A historical receipt proves acceptance only in its original lineage. Release a new acknowledgement only after durable commit. On a uniqueness or serialization race, roll back and retry from step 1 within T5 bounds using the original identity, digest and preconditions.
+
+Guild-scoped control actions (mapping changes, guild lockdown, recovery cancel) use the same order with these changes: step 3 compares the guild only, step 5 needs a current guild member and no board, skip the board read and lineage checks in steps 6–7b and retain the applicable registry and interaction rules, and the generation in step 12 has no board component.
 
 `recovery.cancel` checks either form of eligibility at step 9 before resolving the proposal. For a caller who relies on Discord eligibility, it checks the proposer at step 11. Initial setup creates policy and generation as specified in D3.
 
@@ -266,7 +270,7 @@ Alternatives:
 - A restriction denies one atom to one member on one board: `read`, `edit` or `moderate`. It has an optional server-time expiry and a reason from a bounded list. It beats every mapping and every grant. A read restriction denies every board action for that member on that board (T2.S1). Restrictions on `configure` do not exist in v1. Administrators are changed by mapping changes only.
 - Applying a restriction voids the member's grants on that board in the same commit (D5).
 - For applying or lifting a `read` or `edit` restriction, the caller needs `moderate` and the target's mapped union must lack both `moderate` and `configure`. For applying or lifting a `moderate` restriction, the caller needs `configure` and the target's mapped union must lack `configure`. Both rules require distinct actors. Compute the target's mapped union from current role evidence before restrictions and grants (D1). A `moderate` restriction therefore cannot make a mapped moderator eligible for a `read` or `edit` restriction. The caller's authority still passes the effective checks in D2.
-- Emergency lockdown is a persisted state, per board or per guild, separate from the T6 board mode `locked`. While it is on, `edit`, `request.submit`, `request.approve` and `grant.issue` are denied for everyone, including writers, moderators and administrators. It is checked early (step 8), before target resolution. Reading continues. Revoking, restricting, lifting and mapping changes continue. Engaging lockdown voids all active grants in its scope in the same commit. Lifting it restores none.
+- Emergency lockdown is a persisted state, per board or per guild, separate from the T6 board mode `locked`. While it is on, new commands for `edit`, `request.submit`, `request.approve` and `grant.issue` are denied for everyone, including writers, moderators and administrators. Check lockdown at step 8, after receipt reconciliation and before target resolution. Reading continues. Revoking, restricting, lifting and mapping changes continue. Engaging lockdown voids all active grants in its scope in the same commit. Lifting it restores none.
 - A moderator or administrator can engage a board lockdown. A guild lockdown needs `configure`. Only `configure` lifts either. If a moderator engaged a lockdown in a guild with no working administrator, the board stays locked until recovery (D4). That is accepted: the choice is between this and an easy unlock.
 - T6's board mode `locked` stays a T6 input to step 13.
 
@@ -362,10 +366,13 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 49 | Setup or recovery proposal includes a malformed role ID | `INVALID_MESSAGE` at step 1 |
 | 50 | Role evidence is unavailable during setup, recovery proposal or confirmation | `DEPENDENCY_UNAVAILABLE` |
 | 51 | An authorized moderator sends a valid `grant.issue` with a 10-minute lifetime | Grant issued with `issuedAt` from server transaction time and `expiresAt = issuedAt + 10 minutes` |
+| 52 | A reader retries a committed edit after lockdown with the original identity, first unchanged and then with a different payload. Repeat after the lineage retires | Original receipt for the unchanged edit and `IDEMPOTENCY_CONFLICT` for the changed payload. No new revision or command effects |
+| 53 | Revoke read access before lookup or between preparation and release in both variants of case 52 | Same read denial as for an absent receipt. Reveal neither receipt nor digest result |
+| 54 | After disaster recovery a reader retries a missing historical operation during lockdown, including an unrecognized lineage | `DEPENDENCY_UNAVAILABLE` while coverage is uncertain. With complete coverage for the inactive history, `LINEAGE_CHANGED`. Never replay the edit |
 
 ### Failure behaviour
 
-Unknown action, unknown level, unknown field, missing or stale evidence, missing time, missing generation, unavailable audit path and unverifiable interaction all deny without command effects. Apply the D2 admission rule only after verifying the interaction. Use the T0 receipt rules for the unknown outcome of a timeout or interruption after a possible commit. A committed write stays durable when its acknowledgement is denied.
+Unknown action, unknown level, unknown field, missing or stale evidence, missing time, missing generation, unavailable audit path and unverifiable interaction all deny without command effects. Apply the D2 admission rule only after verifying the interaction. After a timeout or interruption with an unknown commit outcome, rerun D2 with the original identity, digest and preconditions. A committed write stays durable when its acknowledgement is denied.
 
 ### Security effects
 
