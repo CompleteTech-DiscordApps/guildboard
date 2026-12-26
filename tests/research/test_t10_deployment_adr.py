@@ -78,6 +78,27 @@ class DeploymentAdrTests(unittest.TestCase):
         self.assertRegex(by_title["Open candidate admission."], r"only after.*quiescen")
         self.assertRegex(decision(6), r"protocol and asset compatibility.*rollback window")
 
+    def test_each_migration_phase_guards_live_writes_and_rechecks_after_interruption(self):
+        steps = dict(rollout_steps())
+        migration = steps["Expand and verify the schema."]
+        self.assertRegex(
+            migration,
+            r"Before each phase.*running readers and writers.*both versions' invariants.*backfill progress",
+        )
+        self.assertRegex(
+            migration, r"[Ff]ence and drain.*before running the phase.*work accounting"
+        )
+        self.assertRegex(
+            decision(6),
+            r"(?m)^After a migration interruption.*[Ff]ence.*actual effects.*repeat the phase gate",
+        )
+        self.assertRegex(steps["Fence the previous slot."], r"verify read/write.*compatibility")
+        self.assertRegex(
+            table_row(ADR, "Backfill is interrupted while a previous-slot writer is active"),
+            r"already backfilled.*both representations.*progress.*without divergence"
+            r".*fenced and drained before.*phase starts.*retry",
+        )
+
     def test_loaded_route_is_readable_without_a_live_upstream(self):
         route = table_row(decision(7), "Loaded edge route")
         self.assertRegex(route, r"protected Unix socket.*Nginx.*without contacting.*upstream")
@@ -101,6 +122,28 @@ class DeploymentAdrTests(unittest.TestCase):
         self.assertIn(
             "rollout cannot write a new include",
             table_row(ADR, "Renewal has signaled Nginx but only the old activation ID is visible"),
+        )
+
+    def test_unresolved_reload_can_recover_even_after_master_rejects_it(self):
+        rollout = decision(6)
+        self.assertRegex(
+            rollout, r"(?m)^\d+\. Under the rollout lock.*record durable.*fence affected admission"
+        )
+        self.assertRegex(
+            rollout,
+            r"(?m)^\d+\. Stop Nginx.*Verify.*systemd cgroup is empty.*listeners are closed"
+            r".*before.*edit",
+        )
+        self.assertRegex(
+            rollout,
+            r"(?m)^\d+\. Restore.*last verified.*fresh activation ID.*nginx -t.*readback",
+        )
+        self.assertRegex(
+            rollout, r"(?m)^\d+\. Keep the parent intent open.*serving.*recovery checks"
+        )
+        self.assertRegex(
+            table_row(ADR, "Nginx master rejects the new configuration after signal delivery"),
+            r"old activation ID.*fenced stop.*cgroup.*restore.*fresh activation.*recovery.*raw error",
         )
 
     def test_serving_slot_rotation_reopens_only_after_restart_checks(self):
@@ -154,6 +197,34 @@ class DeploymentAdrTests(unittest.TestCase):
         self.assertRegex(
             table_row(ADR, "Certbot installs a certificate but the hook never records a marker"),
             r"even when Certbot skips renewal.*guarded reload.*all published addresses",
+        )
+
+    def test_first_tls_activation_bootstraps_an_empty_edge_before_promotion(self):
+        tls = decision(9)
+        self.assertIn("**First issuance and HTTPS activation.**", tls)
+        bootstrap = tls.split("**First issuance and HTTPS activation.**", 1)[1]
+        bootstrap = bootstrap.split("**Renewal and reconciliation.**", 1)[0]
+        steps = re.findall(r"^\d+\. (.+)$", bootstrap, re.M)
+        self.assertEqual(len(steps), 5)
+        for step, required in zip(
+            steps,
+            (
+                r"rollout lock.*durable bootstrap intent.*admission closed.*approved.*published addresses",
+                r"HTTP-only.*challenge path for approved.*Verify.*empty application route.*every published address",
+                r"Certbot.*certonly.*webroot.*Verify.*name.*chain",
+                r"authorizes the first HTTPS activation.*empty application route.*fresh activation ID.*nginx -t",
+                r"every published address.*hostname.*chain.*expiry.*empty application route.*before.*promotion",
+            ),
+        ):
+            self.assertRegex(step, required)
+        self.assertRegex(
+            dict(rollout_steps())["Check prerequisites."],
+            r"first release.*completed D9 bootstrap.*empty HTTPS",
+        )
+        self.assertRegex(
+            table_row(ADR, "Fresh host has no certificate or HTTPS listener"),
+            r"HTTP-only.*unapproved.*first HTTPS activation.*all published addresses.*before.*promotion"
+            r".*failure.*pending.*admission closed",
         )
 
     def test_expired_served_certificate_can_be_replaced_during_fenced_restart(self):
