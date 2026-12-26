@@ -522,17 +522,64 @@ test("snapshot capture protects the cut and assets before writers resume", () =>
 });
 
 test("evidence expiry retries only the affected fence and distinguishes loss from outage", () => {
+  const adr0100 = readFileSync("docs/adr/0100-identity-membership-sessions.md", "utf8");
+  assert.match(
+    adr0100,
+    /member gone, or channel access gone, the session is \*\*invalidated\*\*.*get `UNAUTHENTICATED`.*open WebSockets for it are closed/,
+  );
+
   const rule = adr.split("\n").find((line) => line.includes("ADR 0100 §3"));
   assert.match(
     rule,
     /roll back.*one single-flight refresh outside.*repeat only the affected fence once/,
   );
   assert.match(rule, /release.*witness.*never repeat the committed write/);
+  assert.match(
+    rule,
+    /Confirmed membership or channel loss.*invalidates the session.*`UNAUTHENTICATED`.*discovering request.*later uses.*closes its open sockets.*`NOT_FOUND` for concealed board lookups/,
+  );
+  assert.doesNotMatch(rule, /Confirmed membership or channel loss.*`NOT_FOUND`\./);
+
+  const resolveLine = adr
+    .split("\n")
+    .find((line) => line.includes("`resolveSession(handle, nowMs)`"));
+  assert.match(resolveLine, /\(`UNAUTHENTICATED` or `DEPENDENCY_UNAVAILABLE`\)/);
+  assert.doesNotMatch(resolveLine, /`NOT_FOUND`/);
+  assert.match(
+    resolveLine,
+    /invalidating the session with `UNAUTHENTICATED` and closing its open sockets on confirmed membership or channel loss/,
+  );
+
+  const expiryRow = adr
+    .split("\n")
+    .find((line) => line.includes("| Membership evidence expires at commit or release |"));
+  assert.match(
+    expiryRow,
+    /Confirmed membership or channel loss invalidates the session.*`UNAUTHENTICATED`.*discovering request.*later uses.*suppresses protected output.*closes its open sockets/,
+  );
+  assert.match(expiryRow, /keep `NOT_FOUND` for concealed board lookups/);
+  assert.match(expiryRow, /committed revision, receipt, and outbox event survive/);
+  assert.doesNotMatch(expiryRow, /Confirmed membership.*ends the session with `NOT_FOUND`/);
+
   assert.match(adr, /membership evidence after the §4 refresh attempt.*before SQL `COMMIT`/);
   assert.match(adr, /membership evidence after the §4 refresh attempt.*after SQL `COMMIT`/);
+
   const scenario = adr.split("\n").find((line) => line.includes("`TC-T4-08`"));
-  assert.match(scenario, /before commit.*refresh.*zero writes/);
+  assert.match(scenario, /Read revocation after commit.*`NOT_FOUND`.*`F36`/);
+  assert.match(
+    scenario,
+    /before commit.*refresh.*`UNAUTHENTICATED`.*open sockets closed.*zero writes/,
+  );
   assert.match(scenario, /after commit.*refresh succeeds.*release the original receipt/);
-  assert.match(scenario, /confirmed membership loss.*NOT_FOUND.*no receipt disclosure/);
+  assert.match(
+    scenario,
+    /confirmed membership or channel loss.*`UNAUTHENTICATED`.*discovering request.*later uses.*session invalidation.*closure of its open sockets.*no receipt disclosure.*concealed board lookups.*`NOT_FOUND`/,
+  );
+  assert.doesNotMatch(scenario, /confirmed membership loss.*`NOT_FOUND`/);
   assert.match(scenario, /refresh fails.*DEPENDENCY_UNAVAILABLE.*pending.*no additional writes/);
+
+  assert.match(
+    t4,
+    /confirmed\s+membership or channel loss invalidates the session with\s+`UNAUTHENTICATED` and\s+closes its open sockets while concealed board lookups keep `NOT_FOUND`/,
+  );
 });
