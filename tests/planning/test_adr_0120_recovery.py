@@ -11,7 +11,16 @@ class Adr0120Recovery(unittest.TestCase):
         cls.text = ADR.read_text(encoding="utf-8")
 
     def section(self, start, end):
-        return self.text.split(start, 1)[1].split(end, 1)[0]
+        _, marker, rest = self.text.partition(start)
+        self.assertTrue(marker, f"Missing ADR section start: {start}")
+        part, marker, _ = rest.partition(end)
+        self.assertTrue(marker, f"Missing ADR section end: {end}")
+        return part
+
+    def assert_in_order(self, part, *terms):
+        for term in terms:
+            self.assertIn(term, part)
+            part = part.split(term, 1)[1]
 
     def test_live_diagnostics_are_redacted(self):
         row = next(x for x in self.text.splitlines() if x.startswith('| Discord webhook retry'))
@@ -30,7 +39,7 @@ class Adr0120Recovery(unittest.TestCase):
             self.assertIn(term, part)
 
     def test_missing_receipt_uses_coverage(self):
-        part = self.section('4. When current scoped read holds', '**Discord 3-second deadline')
+        part = self.section('3. Apply the shared service', '**Discord 3-second deadline')
         for term in ('current serving receipt inventory', 'persisted `GB-T5.S1` §5 coverage', 'Unknown historical coverage', 'DEPENDENCY_UNAVAILABLE', 'affirmative complete coverage', 'LINEAGE_CHANGED'):
             self.assertIn(term, part)
 
@@ -44,7 +53,7 @@ class Adr0120Recovery(unittest.TestCase):
         part = self.section('1. Upon first authenticated', '2. On any **repeated')
         for term in ('`/board create`', 'intended new board ID', 'guild configuration and policy preconditions', 'without a lineage or base revision'):
             self.assertIn(term, part)
-        self.assertIn('Guild-scoped creation uses its frozen guild binding and receipt', self.text)
+        self.assertIn('For creation, use the frozen target under the guild capacity and target policy fences', self.text)
         self.assertIn('nullable `observed_lineage_id` and `observed_base_revision` for both boardless cases', self.text)
 
     def test_deferred_completions_and_authority(self):
@@ -63,6 +72,89 @@ class Adr0120Recovery(unittest.TestCase):
         self.assertIn('extra fields in Guildboard-owned messages', part)
         self.assertIn('unsupported command options', part)
         self.assertIn('permit additional Discord-owned fields at every nesting level', part)
+
+    def test_first_delivery_requires_invocation_context_across_ordinary_restore(self):
+        first = self.section('1. Upon first authenticated', '2. On any **repeated')
+        self.assert_in_order(
+            first, 'Under the same scope fence', 'earliest plausible creation time through admission',
+            'channel-default mapping', 'guild/board/member policy components',
+            'ordinary document restore', 'no admission, receipt lookup or command execution',
+            'Once proven', 'durably freeze',
+        )
+        retry = self.section('2. On any **repeated', '3. Apply the shared service')
+        self.assertIn('uses the frozen target for current authorization and original receipt reconciliation', retry)
+
+    def test_creation_retries_require_current_board_read(self):
+        part = self.section('3. Apply the shared service', '4. For HTTP, WebSocket and Discord')
+        self.assert_in_order(
+            part, 'use the frozen target', 'Before looking up or releasing any creation receipt',
+            'require current scoped board read', 'same receipt-independent denial on matching and conflicting retries',
+            'No guild-only creation acknowledgment', 'current `board.create` authority',
+            'evidence independent of receipts', 'A missing board row alone cannot prove this',
+            'Only the boardless `/setup` bootstrap/recovery result uses a guild-only gate',
+        )
+        self.assertIn('whether through `/board create` or `/v1`', self.text)
+
+    def test_authority_is_rechecked_after_waiting_for_fence_before_lookup(self):
+        part = self.section('4. **Handler / Shared Command Service Commit Fence', '### 2.')
+        self.assert_in_order(
+            part, 'acquire the scoped board/policy SQL serialization fence',
+            'recheck current caller identity (session or verified interaction), membership freshness and scoped read',
+            'before accessing any receipt inventory or comparing digests',
+            'receipt-independent denial without a lookup',
+            'decide the retained receipt', '5. **`onSend`', 'Serialize every release',
+        )
+
+    def test_discord_uses_verified_inventory_for_hits_conflicts_and_misses(self):
+        part = self.section('2. On any **repeated', '**Discord 3-second deadline')
+        self.assert_in_order(
+            part, 'For HTTP, WebSocket and Discord',
+            'same fenced verification of the current serving receipt inventory against independent authority',
+            'before deciding a hit, conflict or miss', 'With current read and verified inventory',
+            'IDEMPOTENCY_CONFLICT', 'matching retained receipt', 'coverage after a verified miss',
+        )
+
+    def test_registration_and_rollback_preserve_guild_overwrites(self):
+        part = self.section('**Command registration and rollback**', '### 3.')
+        self.assert_in_order(
+            part, 'in-place updates by ID for compatible definitions',
+            'Before either rollout or rollback', 'for each affected guild and scope',
+            'including guilds using affected global IDs', 'before any destructive step',
+            'block that replacement or removal', 'authorized guild administrators restore',
+            'verify readback and effective Discord invocation permissions',
+            "registration credentials cannot restore", 'restored guild overwrites before enabling',
+        )
+
+    def test_activity_handler_is_verified_at_activation_and_registration(self):
+        ingress = self.section('**Signed HTTP interactions only', '**Slash command surface')
+        self.assert_in_order(
+            ingress, 'Before enabling the interaction endpoint', 'global command `GET` readback',
+            '`DISCORD_LAUNCH_ACTIVITY` (handler `2`', '`APP_HANDLER` (handler `1`) blocks activation',
+        )
+        registration = self.section('**Command registration and rollback**', '### 3.')
+        self.assertIn('entry point and handler in global readback during staged rollout, promotion and rollback', registration)
+
+    def test_deferral_persists_resumable_work_and_expiring_reply_reference(self):
+        part = self.section('**Discord 3-second deadline', '### Alternatives evaluated')
+        self.assert_in_order(
+            part, 'durable commit of the admission binding and one bounded pending work item',
+            'protected, expiring reply reference', 'Persist this atomically before returning',
+            'Store the token encrypted', 'reply expiry no later than 15 minutes',
+            'fenced reclaim after a crash', 'resume without Discord redelivery',
+            'original-identity receipt reconciliation on every resume', 'read-delivery check',
+            'Purge reply credentials and queued reply data on completion or expiry',
+        )
+
+    def test_upload_and_command_limits_are_selected_at_ingress(self):
+        part = self.section('1. **`onRequest`', '3. **`preHandler`')
+        self.assert_in_order(
+            part, 'Select the byte limit by registered route before checking declared `Content-Length`',
+            'JSON commands use `64 KiB`', 'binary uploads use the approved T5/T9 streaming byte limit',
+            'Reject declared lengths above the selected limit', 'Count actual encoded bytes at ingress',
+            'matching route limits at Nginx and in the application', 'bypass the JSON parser',
+        )
+        failures = self.section('**Oversized, compressed, or malformed payloads**', '**Missing or stale authority**')
+        self.assertIn('discard partial upload quarantine data on size failure', failures)
 
 
 if __name__ == '__main__':
