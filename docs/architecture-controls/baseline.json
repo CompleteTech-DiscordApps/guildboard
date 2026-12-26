@@ -38,7 +38,7 @@
     "docs/specifications/fixtures/GB-T0-S1-scenarios.json": "d28f682ad3bcd0d82dc6c00a9595e0d7e5d5c87763a61cffbadb882c5ed1a470",
     "infra/godaddy/README.md": "5ca15c3f8873bc1cfd317d362fc159c6feefbc5f7ecd29d8af6ed42f99e3e750",
     "infra/godaddy/nginx/README.md": "1dcedadea8c5529bcc5dcd327e800494dd0ebf66b6a96bc3b3dc746eb4c52309",
-    "infra/godaddy/services/README.md": "485b9ab42d86baf0072cbaf5424f8bf686f9174e32389c637322f1a90b74d098",
+    "infra/godaddy/services/README.md": "9e3251638fa6ffd7f009c6c80b592ff2aa8c0dc164a4652c072aee2c3900fe4f",
     "packages/auth/README.md": "47fe83bc4d21274a0a7221d7e1baba3b59010abca489b6c68bb963135eb99f54",
     "packages/auth/package.json": "6231e40c27900f9c77ba9faaf1a9a351c15464bb506bd79cce77c8e87044f3c3",
     "packages/auth/src/index.ts": "9bc09c5598267291cd1ee9db2c66e83c50d173f82cd3ae08753478ad1f68e67d",
@@ -65,7 +65,10 @@
     "packages/contracts/package.json": "d71f6d03b66ca82470aa423562fa05c9d9ccff0287a206e7632f8ec87b3eb2da",
     "packages/contracts/src/index.ts": "4dfcc050c092af72f214f083b59f40c4e540c802d7a1598a86e82511a6d8c192",
     "packages/contracts/tsconfig.json": "af814ce87fe9582d3bec5140eab3576e3e58bd9530f8e1b537e229c530c3438d",
+    "infra/godaddy/services/guildboard-api@.service": "6a6061325ef04996730abca78b02df8c85557beb39542ae3fc8680c728c8c21b",
+    "infra/godaddy/services/guildboard-backup@.service": "33b3808ec5ff28e07aba1740cea165d682ded3b278081e6e7a6812909e2529ec",
+    "infra/godaddy/services/guildboard-migrate@.service": "c99c8b496fb9cdee933e12294d84906ef90d13ff6478033b727f6530848db2d6",
     "apps/api/src/limits-profile.ts": "4efdcd8385460ada0b77c6189d1a24bc5f3d2a31ddded705b1e4527fb0edc646",
-    "apps/api/src/operation-rate-limit.ts": "9cf1f1292533b67c6e06f3c140e8fc0a4ab136702b9554d1647e948c8d4aa150"
+    "apps/api/src/operation-rate-limit.ts": "a1b2766114b54aa2372cf7d48a0695c2637206dba01768f30262464b999031ed"
   }
 }

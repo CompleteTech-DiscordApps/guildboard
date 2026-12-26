@@ -13,18 +13,26 @@ class LimitsMergeRecordTests(unittest.TestCase):
         baseline = json.loads((controls / 'baseline.json').read_text())['boundaries']
         identities = [(r['id'], r['revision']) for r in records]
         self.assertEqual(len(identities), len(set(identities)))
-        for identity, path, evidence in [
-            ('DEC-0030', 'apps/api/src/telemetry.ts', 'tests/engineering/t11-telemetry.test.mjs'),
-            ('DEC-0031', 'apps/api/src/limits-profile.ts', 'tests/engineering/t9-limits-profile.test.mjs'),
-            ('DEC-0032', 'apps/api/src/operation-rate-limit.ts', 'tests/engineering/t9-limits-profile.test.mjs'),
+        for identity, path, evidence, expects_new in [
+            ('DEC-0030', 'apps/api/src/telemetry.ts', 'tests/engineering/t11-telemetry.test.mjs', True),
+            ('DEC-0031', 'infra/godaddy/services/guildboard-api@.service', 'tests/verification/test_t10_service_units.py', True),
+            ('DEC-0032', 'infra/godaddy/services/guildboard-backup@.service', 'tests/verification/test_t10_service_units.py', True),
+            ('DEC-0033', 'infra/godaddy/services/guildboard-migrate@.service', 'tests/verification/test_t10_service_units.py', True),
+            ('DEC-0034', 'infra/godaddy/services/README.md', 'tests/verification/test_t10_service_units.py', False),
+            ('DEC-0035', 'apps/api/src/limits-profile.ts', 'tests/engineering/t9-limits-profile.test.mjs', True),
+            ('DEC-0036', 'apps/api/src/operation-rate-limit.ts', 'tests/engineering/t9-limits-profile.test.mjs', True),
         ]:
-            with self.subTest(path=path):
+            with self.subTest(identity=identity, path=path):
                 record = next(r for r in records if (r['id'], r['revision']) == (identity, 1))
                 self.assertEqual(record['boundary'], path)
-                self.assertIsNone(record['old_sha256'])
+                if expects_new:
+                    self.assertIsNone(record['old_sha256'])
+                else:
+                    self.assertIsNotNone(record['old_sha256'])
                 self.assertIn(evidence, record['test_evidence'])
-                digest = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
-                self.assertEqual(baseline[path], digest)
+                target = ROOT / path
+                digest = hashlib.sha256(target.read_bytes()).hexdigest() if target.exists() else None
+                self.assertEqual(baseline.get(path), digest)
                 self.assertTrue(any(r['boundary'] == path and r['new_sha256'] == digest
                                     for r in records))
 

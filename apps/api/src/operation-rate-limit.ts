@@ -23,6 +23,7 @@ export interface SharedBucketPort {
 }
 
 const unavailable: RateDecision = { ok: false, code: "DEPENDENCY_UNAVAILABLE" };
+const burstCapacity = LIMITS_V1.operationBurst * 1000;
 const ref = (value: unknown): value is string =>
   typeof value === "string" && value.length <= 128 && /^[A-Za-z0-9_-]+$/.test(value);
 
@@ -45,16 +46,13 @@ export async function consumeOperationToken(
           state.timestampMs > now ||
           !Number.isSafeInteger(state.milliTokens) ||
           state.milliTokens < 0 ||
-          state.milliTokens > LIMITS_V1.operationBurst * 1000)
+          state.milliTokens > burstCapacity)
       )
         return { decision: unavailable };
       const elapsed = state ? Math.min(now - state.timestampMs, 2000) : 0;
       const tokens = state
-        ? Math.min(
-            LIMITS_V1.operationBurst * 1000,
-            state.milliTokens + elapsed * LIMITS_V1.operationsPerSecond,
-          )
-        : LIMITS_V1.operationBurst * 1000;
+        ? Math.min(burstCapacity, state.milliTokens + elapsed * LIMITS_V1.operationsPerSecond)
+        : burstCapacity;
       if (tokens < 1000)
         return {
           decision: {

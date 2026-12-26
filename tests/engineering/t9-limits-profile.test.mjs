@@ -104,6 +104,20 @@ test("bad scope, clock, store failure and clock regression fail closed", async (
   const before = structuredClone([...shared.states]);
   assert.deepEqual(await consumeOperationToken(shared, () => 9, "g", "u"), unavailable);
   assert.deepEqual([...shared.states], before);
+  const key = JSON.stringify(["g", "u"]);
+  const burstCapacity = LIMITS_V1.operationBurst * 1000;
+  shared.states.set(key, { milliTokens: burstCapacity + 1, timestampMs: 10 });
+  assert.deepEqual(await consumeOperationToken(shared, () => 10, "g", "u"), unavailable);
+  assert.deepEqual(shared.states.get(key), {
+    milliTokens: burstCapacity + 1,
+    timestampMs: 10,
+  });
+  shared.states.set(key, { milliTokens: burstCapacity, timestampMs: 10 });
+  assert.deepEqual(await consumeOperationToken(shared, () => 10, "g", "u"), { ok: true });
+  assert.deepEqual(shared.states.get(key), {
+    milliTokens: burstCapacity - 1000,
+    timestampMs: 10,
+  });
 });
 
 test("clock is read in serialized order even when overlapping calls execute in reverse", async () => {
