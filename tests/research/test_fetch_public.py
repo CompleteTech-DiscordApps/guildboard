@@ -6,6 +6,7 @@ import http.server
 import importlib.util
 import io
 import json
+import os
 import pathlib
 import socketserver
 import sys
@@ -641,6 +642,8 @@ class Editor14FetchRetryTests(unittest.TestCase):
 class LoopbackTransportRetryTests(unittest.TestCase):
     """Exercise real urllib.request + NoRedirect + TCP socket retry behavior on 127.0.0.1."""
 
+    RESPONSE_TIMEOUT = 10.0
+
     def setUp(self):
         self.routes = {}
         self.requests = []
@@ -649,8 +652,11 @@ class LoopbackTransportRetryTests(unittest.TestCase):
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 outer.requests.append(self.path)
-                action = outer.routes[self.path].pop(0)
-                action(self)
+                actions = outer.routes.get(self.path)
+                if not actions:
+                    self.send_error(400, 'Unexpected request')
+                    return
+                actions.pop(0)(self)
 
             def log_message(self, fmt, *args):
                 return
@@ -664,6 +670,14 @@ class LoopbackTransportRetryTests(unittest.TestCase):
         self.thread.start()
         self.addCleanup(self._stop_server)
 
+        # The default opener sees this proxy and would send absolute request URLs
+        # to the fixture. The test client must send origin-form requests directly.
+        self.enterContext(patch.dict(os.environ, {'http_proxy': self.url(''), 'no_proxy': 'example.invalid'}))
+        self.enterContext(patch.object(
+            editor13_fetch, 'opener', urllib.request.build_opener(editor13_fetch.NoRedirect()),
+        ))
+        self.client = urllib.request.build_opener(urllib.request.ProxyHandler({}), editor13_fetch.NoRedirect())
+
     def _stop_server(self):
         self.server.shutdown()
         self.server.server_close()
@@ -672,54 +686,74 @@ class LoopbackTransportRetryTests(unittest.TestCase):
     def url(self, path):
         return f'http://127.0.0.1:{self.port}{path}'
 
-    def test_real_http_503_and_timeout_retry_then_succeed_and_redirect_or_oversize_fail_at_once(self):
-        def respond(status, body=b'', headers=None):
-            def _action(handler):
-                handler.send_response(status)
-                for k, v in (headers or {}).items():
-                    handler.send_header(k, v)
-                if 'Content-Length' not in (headers or {}):
-                    handler.send_header('Content-Length', str(len(body)))
-                handler.end_headers()
-                if body:
-                    handler.wfile.write(body)
-            return _action
+    @staticmethod
+    def respond(status, body=b'', headers=None):
+        def action(handler):
+            handler.send_response(status)
+            handler.send_header('Content-Length', str(len(body)))
+            for name, value in (headers or {}).items():
+                handler.send_header(name, value)
+            handler.end_headers()
+            if body:
+                handler.wfile.write(body)
+        return action
 
-        def stall(delay):
-            def _action(handler):
-                time.sleep(delay)
-            return _action
+    def test_real_http_503_and_timeout_retry_then_succeed(self):
+        stalled = threading.Event()
+        release_stall = threading.Event()
+        self.addCleanup(release_stall.set)
+
+        def stall(_handler):
+            stalled.set()
+            release_stall.wait()
+
+        def slow_success(handler):
+            # Regression check for applying the stall's deadline to a healthy response.
+            time.sleep(0.1)
+            self.respond(200, b'pinned-bytes')(handler)
 
         self.routes['/transient'] = [
-            respond(503, b'unavailable'),
-            stall(0.15),
-            respond(200, b'pinned-bytes'),
+            self.respond(503, b'unavailable'),
+            stall,
+            slow_success,
         ]
         sleeps = []
-        data = editor13_fetch.fetch_bytes(
-            self.url('/transient'),
-            64,
-            timeout=0.05,
-            max_attempts=4,
-            base_backoff=0.25,
-            max_backoff=2.0,
-            sleep_fn=sleeps.append,
-        )
+        open_request = self.client.open
+
+        def open_attempt(request, timeout):
+            return open_request(request, timeout=0.05 if len(sleeps) == 1 else timeout)
+
+        def record_retry(delay):
+            sleeps.append(delay)
+            if len(sleeps) == 2:
+                # Ensure the stalled handler has consumed its route before retrying.
+                self.assertTrue(stalled.wait(self.RESPONSE_TIMEOUT), 'stall request never reached the fixture')
+
+        with patch.object(self.client, 'open', side_effect=open_attempt):
+            data = editor13_fetch.fetch_bytes(
+                self.url('/transient'),
+                64,
+                client=self.client,
+                timeout=self.RESPONSE_TIMEOUT,
+                max_attempts=4,
+                base_backoff=0.25,
+                max_backoff=2.0,
+                sleep_fn=record_retry,
+            )
         self.assertEqual(data, b'pinned-bytes')
-        self.assertEqual(self.requests.count('/transient'), 3)
+        self.assertEqual(self.requests, ['/transient'] * 3)
         self.assertEqual(sleeps, [0.25, 0.5])
 
-        self.routes['/redirect'] = [respond(302, b'', headers={'Location': self.url('/transient')})]
-        sleeps.clear()
-        with self.assertRaisesRegex(ValueError, 'redirect rejected'):
-            editor13_fetch.fetch_bytes(self.url('/redirect'), 64, timeout=1.0, sleep_fn=sleeps.append)
-        self.assertEqual(self.requests.count('/redirect'), 1)
-        self.assertEqual(sleeps, [])
-
-        self.routes['/oversize'] = [respond(200, b'0123456789')]
-        with self.assertRaisesRegex(ValueError, 'exceeds byte limit'):
-            editor13_fetch.fetch_bytes(self.url('/oversize'), 4, timeout=1.0, sleep_fn=sleeps.append)
-        self.assertEqual(self.requests.count('/oversize'), 1)
+    def test_redirect_and_oversize_fail_at_once_with_proxy_configured(self):
+        self.routes['/redirect'] = [self.respond(302, headers={'Location': self.url('/oversize')})]
+        self.routes['/oversize'] = [self.respond(200, b'0123456789')]
+        sleeps = []
+        for path, message in [('/redirect', 'redirect rejected'), ('/oversize', 'exceeds byte limit')]:
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, message):
+                editor13_fetch.fetch_bytes(
+                    self.url(path), 4, client=self.client, timeout=self.RESPONSE_TIMEOUT, sleep_fn=sleeps.append,
+                )
+        self.assertEqual(self.requests, ['/redirect', '/oversize'])
         self.assertEqual(sleeps, [])
 
 
