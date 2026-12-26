@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add offline systemd service profiles and validation for the planned VPS deployment.
+
 - Add dependency-free deterministic test clock, timer queue and repeatable ID
   helpers in [`tests/support/`](tests/support/README.md) for `node:test` suites.
 - Exercise synthetic access loss and late receipts in the standalone T7 shell.
