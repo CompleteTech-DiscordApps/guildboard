@@ -165,6 +165,8 @@ class AuditInventory:
     accepted_head: int = 6
     # Ordered sequence IDs across all retained segments, including restricted custody.
     retained_records: tuple[int, ...] = (5, 6)
+    # Includes records in overdue segments that are no longer retained live.
+    overdue_records: tuple[int, ...] | None = ()
 
 
 FIXTURE_AUDIT_INVENTORY = AuditInventory()
@@ -198,6 +200,9 @@ class Disaster:
     audit_custody_only: tuple = ()
     audit_history: tuple = (5, 6)
     audit_export: tuple = (5, 6)
+    # Verified storage and backup-input observations at the exposure fence.
+    audit_serving_records: tuple[int, ...] | None = (5, 6)
+    audit_backup_input_records: tuple[int, ...] | None = (5, 6)
     generation_fenced: bool = True
     lineage_receipts_verified: bool = True
 
@@ -344,9 +349,11 @@ DISASTER_DELETION_PROOF = ("generation-a", "sql-cut-a", "objects-a", "references
 
 
 def audit_recovery_verified(case, inventory):
-    if inventory is None:
+    if (inventory is None or inventory.overdue_records is None
+            or case.audit_serving_records is None or case.audit_backup_input_records is None):
         return False
     retained = inventory.retained_records
+    overdue = set(inventory.overdue_records)
     before_checkpoint = tuple(record for record in retained if record <= case.checkpoint)
     after_checkpoint = tuple(record for record in retained if record > case.checkpoint)
     continuous_tail = tuple(range(case.checkpoint + 1, inventory.accepted_head + 1))
@@ -360,6 +367,9 @@ def audit_recovery_verified(case, inventory):
         case.audit_before_checkpoint == before_checkpoint,
         case.audit_tail == after_checkpoint == continuous_tail,
         case.audit_retention_current, case.audit_hold_custody_verified,
+        overdue.isdisjoint(case.audit_serving_records),
+        overdue.isdisjoint(case.audit_backup_input_records),
+        overdue.intersection(retained).issubset(case.audit_custody_only),
         case.audit_history == publishable, case.audit_export == publishable,
     ))
 
@@ -667,31 +677,54 @@ class ContractScenarios(unittest.TestCase):
     def test_disaster_excludes_audit_segment_purged_after_backup(self):
         backup_tail = (4, 5, 6)
         backup = Disaster(checkpoint=3, audit_tail=backup_tail,
-                          audit_history=backup_tail, audit_export=backup_tail)
+                          audit_history=backup_tail, audit_export=backup_tail,
+                          audit_serving_records=backup_tail, audit_backup_input_records=backup_tail)
         before_purge = AuditInventory(retained_records=(4, 5, 6))
         self.assertEqual(disaster_result(backup, audit_inventory=before_purge), ("EXPOSED", ["exposure"]))
 
         # The eligible backup still has segment 4. The current checkpoint is 4
         # after expiry, and the retained tail still verifies to live head 6.
         retained_tail = (5, 6)
+        after_purge = AuditInventory(overdue_records=(4,))
         recovered = replace(backup, checkpoint=4, audit_tail=retained_tail, audit_expired=(4,))
-        self.assertEqual(disaster_result(recovered), ("ISOLATED", []))
+        self.assertEqual(disaster_result(recovered, audit_inventory=after_purge), ("ISOLATED", []))
+
+        reconciled = replace(recovered, audit_history=retained_tail, audit_export=retained_tail,
+                             audit_serving_records=retained_tail, audit_backup_input_records=retained_tail)
         for stale_projection in ("audit_history", "audit_export"):
             with self.subTest(stale_projection=stale_projection):
-                projections = dict.fromkeys(("audit_history", "audit_export"), retained_tail)
-                projections[stale_projection] = backup_tail
-                self.assertEqual(disaster_result(replace(recovered, **projections)), ("ISOLATED", []))
+                projected = replace(reconciled, **{stale_projection: backup_tail})
+                self.assertEqual(disaster_result(projected, audit_inventory=after_purge), ("ISOLATED", []))
 
-        reconciled = replace(recovered, audit_history=retained_tail, audit_export=retained_tail)
-        self.assertEqual(disaster_result(reconciled), ("EXPOSED", ["exposure"]))
+        for location in ("audit_serving_records", "audit_backup_input_records"):
+            for records in (backup_tail, None):
+                with self.subTest(location=location, records=records):
+                    self.assertEqual(disaster_result(replace(reconciled, **{location: records}),
+                                                     audit_inventory=after_purge), ("ISOLATED", []))
+
+        self.assertEqual(disaster_result(reconciled, audit_inventory=after_purge), ("EXPOSED", ["exposure"]))
+        self.assertEqual(disaster_result(reconciled, audit_inventory=replace(after_purge, overdue_records=None)),
+                         ("ISOLATED", []))
         for missing_proof in ("audit_retention_current", "audit_hold_custody_verified"):
             with self.subTest(missing_proof=missing_proof):
-                self.assertEqual(disaster_result(replace(reconciled, **{missing_proof: False})),
+                self.assertEqual(disaster_result(replace(reconciled, **{missing_proof: False}),
+                                                 audit_inventory=after_purge), ("ISOLATED", []))
+
+    def test_disaster_allows_overdue_audit_evidence_only_in_verified_custody(self):
+        inventory = AuditInventory(overdue_records=(5,))
+        recovered = Disaster(audit_expired=(5,), audit_custody_only=(5,),
+                             audit_history=(6,), audit_export=(6,),
+                             audit_serving_records=(6,), audit_backup_input_records=(6,))
+        self.assertEqual(disaster_result(recovered, audit_inventory=inventory), ("EXPOSED", ["exposure"]))
+        for invalid in ({"audit_custody_only": ()}, {"audit_hold_custody_verified": False},
+                        {"audit_serving_records": (5, 6)}, {"audit_backup_input_records": (5, 6)}):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(disaster_result(replace(recovered, **invalid), audit_inventory=inventory),
                                  ("ISOLATED", []))
 
     def test_disaster_verifies_custody_only_audit_evidence_without_publishing_it(self):
         # A hold placed after backup restricts record 5 even before it expires.
-        recovered = replace(Disaster(), audit_custody_only=(5,))
+        recovered = Disaster(audit_custody_only=(5,), audit_serving_records=(6,), audit_backup_input_records=(6,))
         reconciled = replace(recovered, audit_history=(6,), audit_export=(6,))
         self.assertEqual(disaster_result(reconciled), ("EXPOSED", ["exposure"]))
         for projection in ("audit_history", "audit_export"):
@@ -736,18 +769,20 @@ class ContractScenarios(unittest.TestCase):
     def test_disaster_requires_older_custody_evidence_until_independent_retirement(self):
         recovered = Disaster(checkpoint=6, audit_before_checkpoint=(5, 6), audit_tail=(),
                              audit_expired=(5, 6), audit_custody_only=(5,),
-                             audit_history=(), audit_export=())
+                             audit_history=(), audit_export=(),
+                             audit_serving_records=(6,), audit_backup_input_records=(6,))
         self.assertEqual(disaster_result(recovered), ("EXPOSED", ["exposure"]))
         self.assertEqual(disaster_result(replace(recovered, audit_integrity=False)), ("ISOLATED", []))
         self.assertEqual(disaster_result(recovered, audit_inventory=None), ("ISOLATED", []))
         missing = replace(recovered, audit_before_checkpoint=())
         self.assertEqual(disaster_result(missing), ("ISOLATED", []))
 
-        retired = AuditInventory(retained_records=())
-        self.assertEqual(disaster_result(replace(missing, audit_custody_only=()), audit_inventory=retired),
+        retired = AuditInventory(retained_records=(), overdue_records=(5, 6))
+        reconciled = replace(missing, audit_custody_only=(), audit_serving_records=(), audit_backup_input_records=())
+        self.assertEqual(disaster_result(reconciled, audit_inventory=retired),
                          ("EXPOSED", ["exposure"]))
         stale_head = replace(retired, accepted_head=7, retained_records=(7,))
-        self.assertEqual(disaster_result(missing, audit_inventory=stale_head), ("ISOLATED", []))
+        self.assertEqual(disaster_result(reconciled, audit_inventory=stale_head), ("ISOLATED", []))
 
     def test_disaster_promotion_stays_isolated_for_previously_used_lineages(self):
         allocator = AllocatorAuthority()

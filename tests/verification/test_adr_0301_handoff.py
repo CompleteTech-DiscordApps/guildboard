@@ -197,6 +197,20 @@ class Adr0301HandoffTest(unittest.TestCase):
                        'keep recovery isolated'):
             self.assertIn(phrase, acceptance)
 
+    def test_audit_restore_verifies_physical_purge_at_exposure(self):
+        gate = next(line for line in ADR.splitlines() if line.startswith('- **Recovery reapplies'))
+        for phrase in ('independent evidence for recovered segments past their physical purge deadline',
+                       'including segments already purged from live storage',
+                       'verify at the exposure fence that overdue copies are absent from serving storage and new backup inputs',
+                       'only in approved restricted custody'):
+            self.assertIn(phrase, gate)
+        acceptance = next(line for line in ADR.splitlines() if line.startswith('| T12 audit restore |'))
+        for phrase in ('even when both projections are correct',
+                       'in serving storage or new backup inputs',
+                       'clearance cannot be verified',
+                       'approved restricted custody'):
+            self.assertIn(phrase, acceptance)
+
     def test_receipt_retry_precedes_new_write_quota(self):
         self.requires('separately bounded ingress path',
                       'After current read authorization and receipt lookup',
