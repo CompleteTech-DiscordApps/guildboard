@@ -462,6 +462,142 @@
       "test_evidence": [
         "tests/engineering/t1-activity-reconnect.test.mjs"
       ]
+    },
+    {
+      "id": "DEC-0027",
+      "revision": 1,
+      "boundary": "apps/activity/README.md",
+      "old_sha256": "c9d6de45d306b05b7a1cb1d3af3d18882152b02b0fd6d3650b4219d2b40b3e90",
+      "new_sha256": "9c197a9384095817868ef86e4c60d2047951293f1f319df84709dd12fa90fce9",
+      "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
+      "alternatives": [
+        "Defer the Activity shell until product integration is ready."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/activity-scaffold.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0028",
+      "revision": 1,
+      "boundary": "apps/activity/package.json",
+      "old_sha256": "339976ae187be69e7399dafe82f0806b6dd527320d73874bfdc051fb07a661cf",
+      "new_sha256": "b732fa55e8c00a7bbf68b0b255a5804028ba395c7fc3aa71aef202cdabc8adc6",
+      "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
+      "alternatives": [
+        "Defer the Activity shell until product integration is ready."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/activity-scaffold.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0029",
+      "revision": 1,
+      "boundary": "apps/activity/tsconfig.json",
+      "old_sha256": "af814ce87fe9582d3bec5140eab3576e3e58bd9530f8e1b537e229c530c3438d",
+      "new_sha256": "59d2fb0b93e43978bd03e2ce8a71b6ea6b5ca8519025538d1675aeb5bad054bc",
+      "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
+      "alternatives": [
+        "Defer the Activity shell until product integration is ready."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/activity-scaffold.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0030",
+      "revision": 1,
+      "boundary": "apps/activity/index.html",
+      "old_sha256": null,
+      "new_sha256": "631685c8d9633cf19039647143cae4dab7fd30efab08b2873c25f6307ea12106",
+      "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
+      "alternatives": [
+        "Defer the Activity shell until product integration is ready."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/activity-scaffold.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0031",
+      "revision": 1,
+      "boundary": "apps/activity/src/app.ts",
+      "old_sha256": null,
+      "new_sha256": "e9bcc67916e41acee9be013999a9eec46e9561998d736e32c47a942535d94b5c",
+      "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
+      "alternatives": [
+        "Defer the Activity shell until product integration is ready."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/activity-scaffold.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0032",
+      "revision": 1,
+      "boundary": "apps/activity/src/main.ts",
+      "old_sha256": null,
+      "new_sha256": "80b463f35269a5c3f183098f2bf9c4dfe4e1237dcfc863d7c1237418b3d23311",
+      "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
+      "alternatives": [
+        "Defer the Activity shell until product integration is ready."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/activity-scaffold.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0033",
+      "revision": 1,
+      "boundary": "apps/activity/src/style.css",
+      "old_sha256": null,
+      "new_sha256": "de5d0d927854c8bc569475f04d02e8639dabf630ada51eb469ce13139183740d",
+      "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
+      "alternatives": [
+        "Defer the Activity shell until product integration is ready."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/activity-scaffold.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0034",
+      "revision": 1,
+      "boundary": "apps/activity/vite.config.mjs",
+      "old_sha256": null,
+      "new_sha256": "6fb6be5f07a7b9e9eb27c295cf775bfb46a6c37d1e9429377a69ffac9dd7e5d3",
+      "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
+      "alternatives": [
+        "Defer the Activity shell until product integration is ready."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/activity-scaffold.test.mjs"
+      ]
     }
   ]
 }
