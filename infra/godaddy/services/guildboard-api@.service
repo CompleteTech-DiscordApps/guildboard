@@ -1,0 +1,40 @@
+[Unit]
+Description=Guildboard API and collaboration slot %i
+After=network-online.target mysql.service
+Wants=network-online.target mysql.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+StandardOutput=null
+StandardError=null
+Type=simple
+User=guildboard-api
+Group=guildboard-api
+SupplementaryGroups=guildboard-db guildboard-assets
+EnvironmentFile=/etc/guildboard/guildboard.env
+EnvironmentFile=/etc/guildboard/slot-%i.env
+LoadCredential=session-secret:/etc/guildboard/secrets/session-secret
+LoadCredential=discord-client-secret:/etc/guildboard/secrets/discord-client-secret
+ExecStart=/opt/guildboard/slots/%i/runtime/bin/node /opt/guildboard/slots/%i/app/main.mjs
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=35
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/guildboard/assets
+MemoryMax=1G
+TasksMax=512
+LimitNOFILE=8192
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+UMask=0077
