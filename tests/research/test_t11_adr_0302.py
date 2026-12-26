@@ -9,6 +9,9 @@ from pathlib import Path
 ADR_DIR = Path(__file__).resolve().parents[2] / 'docs/adr'
 ADR = (ADR_DIR / '0302-observability-backup-and-recovery.md').read_text()
 ADR_INDEX = (ADR_DIR / 'README.md').read_text()
+T11_PROPOSAL = (ADR_DIR.parent / 'workstreams/T11.md').read_text().split(
+    '### ADR 0302 observability, backup and recovery proposal', 1)[1]
+T11_PROPOSAL = ' '.join(T11_PROPOSAL.split())
 
 
 class ObservabilityRecoveryDecisionTests(unittest.TestCase):
@@ -282,6 +285,31 @@ class ObservabilityRecoveryDecisionTests(unittest.TestCase):
         self.assertIn('omit either authority or supply stale or gapped evidence', ADR)
         self.assertIn('no incomplete attempt was acknowledged or recovered as accepted', ADR)
 
+    def test_post_cut_board_policy_is_verified_before_restore_exposure(self):
+        custody = ADR.partition('*Independent policy custody*:')[2].split('*Backup dependency retention*:', 1)[0]
+        for requirement in ('current scoped read and write policy', 'outside the source VPS',
+                            'independent of the restored generation', 'verified policy baseline',
+                            'uninterrupted accepted policy changes', 'current authoritative policy high-water marks',
+                            'before authoritative acceptance becomes observable'):
+            self.assertIn(requirement, custody)
+
+        restore = ADR.split('4. **Automated restore', 1)[1].split('5. **Alerts', 1)[0]
+        isolated = restore.split('The drill remains isolated', 1)[1].split('activate the isolated route', 1)[0]
+        promotion = restore.split('A separate serving promotion', 1)[1].split('enables routing', 1)[0]
+        self.assertIn('same serialized exposure fence', isolated)
+        self.assertIn('fence shared with deletion and revocation commits and scoped policy changes', promotion)
+        for gate in (isolated, promotion):
+            self.assertIn('reconcile and verify current scoped read and write policy', gate)
+        self.assertIn('later policy changes are ordered against serving', restore)
+        self.assertIn('Missing, stale, gapped, wrong-scope or mismatched policy evidence blocks both routes', restore)
+
+        drill = next((line for line in ADR.splitlines() if 'post-cut lockdown' in line), '')
+        for requirement in ('all source disks unavailable', 'grant still valid', 'verified audit tail',
+                            'previously connected and reconnecting clients', 'no revision, receipt or broadcast',
+                            'post-cut read restriction', 'withhold policy proof', 'both routes stay disabled'):
+            self.assertIn(requirement, drill)
+        self.assertIn('current scoped read and write policy', T11_PROPOSAL)
+
     def test_conflicting_accepted_identities_escalate_without_an_eligible_cut(self):
         restore = ADR.split('4. **Automated restore', 1)[1].split('5. **Alerts', 1)[0]
         evidence = next((line for line in restore.splitlines() if 'Independently of cut selection' in line), '')
@@ -313,6 +341,24 @@ class ObservabilityRecoveryDecisionTests(unittest.TestCase):
         self.assertIn('A complete window resets the incomplete streak for that scope', decision)
         self.assertIn('incomplete, complete, incomplete', ADR)
         self.assertIn('does not open a coverage incident', ADR)
+
+    def test_coverage_incident_is_evaluated_and_dispatched_during_source_power_loss(self):
+        alerts = ADR.split('5. **Alerts', 1)[1].split('6. **Deferred', 1)[0]
+        coverage = next((line for line in alerts.splitlines() if 'coverage evaluator' in line), '')
+        for requirement in ('authenticated, bounded window evidence', 'approved scope and exact window',
+                            'outside the source VPS failure domain', 'independently approved schedule',
+                            'expected five-minute windows', 'missing at the approved evidence deadline',
+                            'coverage and notification state outside the source VPS',
+                            'dispatch coverage notifications off-host',
+                            'independently of the synthetic probe'):
+            self.assertIn(requirement, coverage)
+
+        drill = next((line for line in ADR.splitlines() if 'two full five-minute coverage windows' in line), '')
+        for requirement in ('Power off the source VPS', 'no coverage evidence arrives', 'outage alert',
+                            'separate telemetry coverage alert', 'deadline for the second window',
+                            'without waiting for the VPS to return'):
+            self.assertIn(requirement, drill)
+        self.assertIn('Evaluate coverage and dispatch coverage alerts off-VPS', T11_PROPOSAL)
 
     def assert_adr_index_entries(self, index):
         rows = [line.split('|') for line in index.splitlines()
