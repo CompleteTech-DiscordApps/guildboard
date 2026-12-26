@@ -570,7 +570,7 @@
       "revision": 1,
       "boundary": "apps/activity/src/style.css",
       "old_sha256": null,
-      "new_sha256": "537b4eaefc83a82760d0f3fc4762b46f437e63d1ea574e769c1e2b811792b139",
+      "new_sha256": "97fd4db947261e7f8c4b0027d8d0a8d7dfe6d6526db4bb2ba1225ed89ecb8548",
       "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
       "alternatives": [
         "Defer the Activity shell until product integration is ready."

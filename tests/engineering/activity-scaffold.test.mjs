@@ -38,3 +38,19 @@ test("Activity body uses T7 light, dark and forced system colors", () => {
   assert.match(css, /body\s*\{[^}]*background:\s*var\(--surface\);/);
   assert.match(css, /body\s*\{[^}]*color:\s*var\(--text\);/);
 });
+
+test("Activity padding adds each Discord inset before falling back to the browser or zero", () => {
+  const css = readFileSync("apps/activity/src/style.css", "utf8");
+  const main = css.match(/\bmain\s*\{([^}]*)\}/)?.[1];
+  assert.ok(main);
+  for (const edge of ["top", "right", "bottom", "left"]) {
+    const base = edge === "top" || edge === "bottom" ? "2rem" : "1rem";
+    const inset = `safe-area-inset-${edge}`;
+    assert.ok(
+      main.includes(
+        `padding-${edge}: calc(${base} + var(--discord-${inset}, env(${inset}, 0px)));`,
+      ),
+      edge,
+    );
+  }
+});

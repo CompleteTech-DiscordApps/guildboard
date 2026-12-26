@@ -8,7 +8,7 @@
     "apps/activity/src/index.ts": "eadb0f7accd03390e947e9497b214580f52884013ff3b46f0f1db90970013896",
     "apps/activity/src/main.ts": "80b463f35269a5c3f183098f2bf9c4dfe4e1237dcfc863d7c1237418b3d23311",
     "apps/activity/src/reconnect.ts": "26ba4ff6f45fd62d89e574bd3322bb3a0556d38f4dba5811335ef0f0c78b14dd",
-    "apps/activity/src/style.css": "537b4eaefc83a82760d0f3fc4762b46f437e63d1ea574e769c1e2b811792b139",
+    "apps/activity/src/style.css": "97fd4db947261e7f8c4b0027d8d0a8d7dfe6d6526db4bb2ba1225ed89ecb8548",
     "apps/activity/tsconfig.json": "59d2fb0b93e43978bd03e2ce8a71b6ea6b5ca8519025538d1675aeb5bad054bc",
     "apps/activity/vite.config.mjs": "6fb6be5f07a7b9e9eb27c295cf775bfb46a6c37d1e9429377a69ffac9dd7e5d3",
     "apps/api/README.md": "cf9cc97a56565e2bf39b01d69b13f85bb6610a248d61400527724df26eef1769",
