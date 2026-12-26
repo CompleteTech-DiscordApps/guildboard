@@ -62,6 +62,14 @@ class TestHarnessDecision(unittest.TestCase):
         self.assertGreaterEqual(ADR.count("no acceptance audit"), 4)
         self.assertNotIn("zero durable or broadcast side effects", ADR)
 
+    def test_browser_choice_credits_puppeteer_isolation_and_tracing(self):
+        comparison = ADR.split("*Puppeteer", 1)[1].split("\n  - ", 1)[0]
+        self.assertIn("https://pptr.dev/api/puppeteer.browser.createbrowsercontext", comparison)
+        self.assertIn("https://pptr.dev/api/puppeteer.tracing", comparison)
+        for term in ("isolated", "Chrome trace", "auto-retrying assertions", "Trace Viewer",
+                     "@axe-core/playwright", "research-fixtures/canvas"):
+            self.assertIn(term, comparison)
+
     def test_browser_evidence_and_qualification(self):
         self.assertIn("`ubuntu-22.04` fixture", ADR)
         self.assertIn("sandbox launch failed and network probes were skipped", ADR)
