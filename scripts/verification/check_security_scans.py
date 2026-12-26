@@ -182,19 +182,25 @@ def main():
             results.append(False)
         for kind, directory in [('audit-root', ROOT), ('audit-canvas', ROOT / 'research-fixtures/canvas')]:
             # Reject project settings rather than letting a checkout alter audit coverage.
-            configs = [ROOT / '.npmrc']
-            if directory != ROOT:
-                configs.extend([ROOT / 'research-fixtures/.npmrc', directory / '.npmrc'])
+            directories = [ROOT] if directory == ROOT else [ROOT, directory.parent, directory]
+            configs = [d / '.npmrc' for d in directories]
             # npm prefers shrinkwrap even with --package-lock=true.
             shrinkwrap = directory / 'npm-shrinkwrap.json'
-            if any(p.exists() or p.is_symlink() for p in configs):
+            inputs = [directory / 'package.json', directory / 'package-lock.json']
+            if any(d.is_symlink() for d in directories) or any(
+                    p.is_symlink() or not p.is_file() for p in inputs):
+                print(f'{kind}: local package.json and package-lock.json required')
+                results.append(False)
+            elif any(p.exists() or p.is_symlink() for p in configs):
                 print(f'{kind}: project npm configuration is forbidden')
                 results.append(False)
             elif shrinkwrap.exists() or shrinkwrap.is_symlink():
                 print(f'{kind}: npm-shrinkwrap.json is forbidden')
                 results.append(False)
             else:
-                results.append(run_scan(kind, ['npm', 'audit', *audit_flags], directory, audit_env))
+                # cwd alone lets npm select an ancestor workspace's lockfile.
+                command = ['npm', 'audit', '--prefix', str(directory), *audit_flags]
+                results.append(run_scan(kind, command, directory, audit_env))
         return 0 if all(results) else 1
 
 

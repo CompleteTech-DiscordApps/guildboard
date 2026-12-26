@@ -16,6 +16,71 @@ spec.loader.exec_module(scan)
 
 
 class SecurityScans(unittest.TestCase):
+    def make_projects(self):
+        projects = {'audit-root': scan.ROOT, 'audit-canvas': scan.ROOT / 'research-fixtures/canvas'}
+        for kind, project in projects.items():
+            project.mkdir(parents=True, exist_ok=True)
+            (project / 'package.json').write_text(json.dumps({'name': kind}))
+            (project / 'package-lock.json').write_text('{"lockfileVersion": 3, "packages": {}}')
+        return projects
+
+    def test_audit_requires_local_manifest_and_lockfile(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(scan, 'ROOT', Path(directory)), \
+             patch.object(scan, 'run_scan', return_value=True) as runner:
+            projects = self.make_projects()
+            for kind, project in projects.items():
+                for name in ('package.json', 'package-lock.json'):
+                    file = project / name
+                    for linked in (False, True):
+                        with self.subTest(kind=kind, name=name, linked=linked):
+                            backup = file.rename(project / 'backup')
+                            if linked:
+                                file.symlink_to(backup)
+                            runner.reset_mock()
+                            status = scan.main()
+                            backup.replace(file)
+                            self.assertEqual(status, 1)
+                            self.assertEqual([call.args[0] for call in runner.call_args_list],
+                                             ['secret', 'static', *(k for k in projects if k != kind)])
+
+    def test_audit_rejects_redirected_canvas_directory(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(scan, 'ROOT', Path(directory)), \
+             patch.object(scan, 'run_scan', return_value=True) as runner:
+            canvas = self.make_projects()['audit-canvas']
+            for project in (canvas, canvas.parent):
+                with self.subTest(project=project.name):
+                    target = project.rename(project.with_name('redirect'))
+                    project.symlink_to(target, target_is_directory=True)
+                    runner.reset_mock()
+                    self.assertEqual(scan.main(), 1)
+                    self.assertEqual([call.args[0] for call in runner.call_args_list],
+                                     ['secret', 'static', 'audit-root'])
+                    project.unlink()
+                    target.rename(project)
+
+    @unittest.skipUnless(shutil.which('npm'), 'npm not installed')
+    def test_audit_ignores_parent_workspace(self):
+        source = scan.ROOT / 'research-fixtures/canvas'
+        with tempfile.TemporaryDirectory() as directory, patch.object(scan, 'ROOT', Path(directory)):
+            projects = self.make_projects()
+            canvas = projects['audit-canvas']
+            for name in ('package.json', 'package-lock.json'):
+                shutil.copyfile(source / name, canvas / name)
+            (canvas.parent / 'package.json').write_text('{"private":true,"workspaces":["canvas"]}')
+            (canvas.parent / 'package-lock.json').write_text('{"lockfileVersion":3,"packages":{}}')
+            totals = {}
+
+            def audit(kind, command, cwd, env=None):
+                if kind.startswith('audit-'):
+                    result = subprocess.run([*command, '--offline'], cwd=cwd, env=env,
+                                            capture_output=True, text=True, timeout=60, check=True)
+                    totals[kind] = json.loads(result.stdout)['metadata']['dependencies']['total']
+                return True
+
+            with patch.object(scan, 'run_scan', side_effect=audit):
+                self.assertEqual(scan.main(), 0)
+            self.assertGreater(totals['audit-canvas'], 0)
+
     def test_clean_and_findings(self):
         self.assertEqual(scan.findings('secret', '[]', 0), [])
         self.assertEqual(len(scan.findings('secret', '[{"Secret":"sensitive"}]', 10)), 1)
@@ -50,6 +115,7 @@ class SecurityScans(unittest.TestCase):
 
     def test_secret_profile_and_suppressions(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(scan, 'ROOT', Path(directory)):
+            self.make_projects()
             def inspect(kind, command, cwd, *args):
                 if kind == 'secret':
                     self.assertEqual(Path(command[command.index('--config') + 1]).read_text(),
@@ -68,9 +134,11 @@ class SecurityScans(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.object(scan, 'ROOT', Path(directory)), \
              patch.dict(os.environ, {'npm_config_omit': 'dev', 'NODE_ENV': 'production'}), \
              patch.object(scan, 'run_scan', return_value=True) as runner:
+            self.make_projects()
             self.assertEqual(scan.main(), 0)
             for call in runner.call_args_list[2:]:
                 command, env = call.args[1], call.args[3]
+                self.assertEqual(command[command.index('--prefix') + 1], str(call.args[2].absolute()))
                 for flag in ['--include=dev', '--include=optional', '--include=peer',
                              '--package-lock=true', '--registry=https://registry.npmjs.org/']:
                     self.assertIn(flag, command)
@@ -83,7 +151,6 @@ class SecurityScans(unittest.TestCase):
             self.assertEqual(runner.call_count, 6)
             (Path(directory) / '.npmrc').unlink()
             canvas = Path(directory) / 'research-fixtures/canvas'
-            canvas.mkdir(parents=True)
             (canvas / '.npmrc').write_text('registry=https://example.invalid/')
             self.assertEqual(scan.main(), 1)
             self.assertEqual(runner.call_count, 9)
@@ -91,11 +158,7 @@ class SecurityScans(unittest.TestCase):
     def test_shrinkwrap_blocks_only_the_affected_audit(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(scan, 'ROOT', Path(directory)), \
              patch.object(scan, 'run_scan', return_value=True) as runner:
-            canvas = scan.ROOT / 'research-fixtures/canvas'
-            canvas.mkdir(parents=True)
-            projects = {'audit-root': scan.ROOT, 'audit-canvas': canvas}
-            for project in projects.values():
-                (project / 'package-lock.json').write_text('{"lockfileVersion": 3, "packages": {}}')
+            projects = self.make_projects()
             for kind, project in projects.items():
                 for target in (None, 'package-lock.json', 'missing'):
                     with self.subTest(kind=kind, target=target):
@@ -115,6 +178,7 @@ class SecurityScans(unittest.TestCase):
     def test_static_rejects_nested_ignore_files_and_symlinks(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(scan, 'ROOT', Path(directory)), \
              patch.object(scan, 'run_scan', return_value=True) as runner:
+            self.make_projects()
             nested = Path(directory) / 'nested'
             nested.mkdir()
             for symlink in (False, True):
@@ -132,6 +196,7 @@ class SecurityScans(unittest.TestCase):
     @unittest.skipUnless(shutil.which('semgrep'), 'pinned Semgrep not installed')
     def test_real_static_findings_are_stable_and_cannot_be_suppressed(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(scan, 'ROOT', Path(directory)):
+            self.make_projects()
             root = Path(directory)
             (root / 'named.js').write_text('import { exec, execSync } from "node:child_process";\nexec(x);\nexecSync(x);\n')
             (root / 'namespace.js').write_text('import * as cp from "node:child_process";\ncp.exec(x);\ncp.execSync(x);\n')
