@@ -160,7 +160,7 @@ def validate_metadata(evidence):
 
 def instant(value):
     require(type(value) is str)
-    require(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value))
+    require(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}Z", value))
     leap = value[17:19] == "60"
     if leap:
         require(value[:10] in LEAP_SECOND_DATES and value[11:17] == "23:59:")

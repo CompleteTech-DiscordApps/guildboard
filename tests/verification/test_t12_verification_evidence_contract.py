@@ -1511,6 +1511,18 @@ class VerificationEvidenceContractTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Ran 1 test", result.stderr)
 
+    def test_receipt_timestamp_separator_and_utc_suffix(self):
+        record, _ = self.receipt()
+        for timestamp in ("2026-11-17t00:00:00Z", "2016-12-31t23:59:60Z"):
+            with self.subTest(timestamp=timestamp):
+                record["evidence"]["executedAt"] = timestamp
+                decoded = validate_receipt(encode(record))
+                self.assertEqual(decoded["evidence"]["executedAt"], timestamp)
+        for timestamp in ("2026-11-17T00:00:00z", "2026-11-17t00:00:00z"):
+            with self.subTest(timestamp=timestamp), self.assertRaisesRegex(ValueError, "^INVALID_RECORD$"):
+                record["evidence"]["executedAt"] = timestamp
+                validate_receipt(encode(record))
+
     def test_receipt_leap_seconds_and_ordering(self):
         record, _ = self.receipt()
         for timestamp in ("1972-06-30T23:59:60Z", "2016-12-31T23:59:60Z"):
