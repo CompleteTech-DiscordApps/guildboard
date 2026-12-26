@@ -71,9 +71,9 @@ The package is a library used by the API (owner: Antigravity 1) and by jobs that
 | --- | --- | --- |
 | Verify storage | Check schema identity and phase, storage generation, compatible binary set and durability settings. | Ready, or isolated with a reason. |
 | Commit operation | The only path that changes board content. See D3. | Accepted (with revision and receipt), replay of the original receipt, idempotency conflict, stale policy, lineage changed, base conflict, lifecycle refused, quota refused, unavailable, outcome unresolved. |
-| Lookup receipt | Read a retained receipt by scoped identity, with the coverage state for absent identities. | Found, absent with complete coverage, absent with unknown coverage. |
+| Lookup receipt | After current scoped board-read authorization, read a retained receipt by scoped identity, with the coverage state for absent identities; apply the read-release fence to every receipt-dependent result. | Found, absent with complete coverage, absent with unknown coverage. |
 | Read head, state, tail | Scoped reads of the active head, the snapshot-plus-tail for join and reconnect, and ordered event ranges. | Data, or the T0/T9 concealment result. Authorization is the API's and runs first. |
-| Outbox | Claim committed events for delivery and mark them delivered. | At-least-once; the caller deduplicates by lineage and revision. |
+| Outbox | Claim committed events; verify the current-authority witness at each release and mark delivered only after delivery. | At-least-once; the caller deduplicates by lineage and revision. |
 | Create snapshot, create checkpoint, list history | See D4. | Created, refused, unavailable. |
 | Restore checkpoint | The contract §5 document restore as one lifecycle commit. | As Commit operation, plus source or projection rejected. |
 | Compact events | See D4. | Compacted range, or refused with the missing condition. |
@@ -89,20 +89,22 @@ How the board state is computed inside the commit is a design choice with two op
 | **Chosen:** the caller passes one pure, bounded, synchronous decision step that runs after the board row is locked and receives the locked head (state, revision, lineage, policy generation, lifecycle). It returns the next canonical state, event payload and receipt body, or a refusal. | One lock acquisition per command, no retry storm on a busy board. The database code never interprets elements. The step must not do I/O; the session recheck uses the exception below. |
 | Optimistic: the caller reads, computes, and the commit only checks that the head has not moved. | Simpler layering but every concurrent writer on a hot board must recompute and retry, and a retry loop is a new load and fairness problem. |
 
-Session recheck: the brief requires re-checking the session under the lock. Where the session or revocation state lives is not decided here (it is not in migration 0001). The commit takes a caller-supplied recheck that is bounded by a deadline shorter than the lock wait budget; its timeout or denial rolls back with no effect. Open: where session state lives and how the recheck is made cheap. Decided by the identity owners (T1/T2) with Antigravity 1; until then the recheck is the API's responsibility and the database package only enforces the policy generation.
+Session and write authority: a bounded session callback and matching board generation alone cannot order session revocation against commit. The identity owners (T1/T2) and Antigravity 1 must provide an authoritative fence that serializes revocation and the action-specific affirmative write allow through commit. Denial, timeout or unavailable authority rolls back. New writes remain blocked until that fence is specified and implemented; the callback is not a substitute. Current scoped board-read authorization is required before every receipt or coverage lookup, including retries. Every receipt-dependent result, including conflicts and coverage-based absence, passes the T0/T9 current read-release fence; denial returns a receipt-independent result.
+
+Release witness: for each new ACK and each outbox release, verify against the currently authoritative storage generation, not a process startup cache. Bind the exact accepted transaction, receipt, event and outbox row to that generation and the scoped operation identity, semantic digest and committed revision. A stale, unavailable, unfenced, missing or mismatched witness withholds release and leaves the outcome unresolved. Recipient authorization still applies at each outbox release. Historical receipts follow the read checks above, not a new-acceptance witness.
 
 ### D3. Commit and failure behavior
 
 Decision: one transaction, in this order. The ordering applies the contract §3 steps to the existing tables.
 
-1. Outside the transaction, with no database effect: the API authenticates, derives scope, validates the bounded shape and computes the semantic digest.
+1. Outside the transaction, with no database effect: the API authenticates, derives scope, checks current scoped board-read authority, validates the bounded shape and computes the semantic digest. Repeat the read check before every receipt or coverage lookup, including retries.
 2. Begin an explicit transaction. The first statement is `SELECT ... FROM boards WHERE guild_id = ? AND board_id = ? FOR UPDATE` on the scoped board row. When the operation has a quota effect, the scoped guild capacity row is locked first (contract §3.4), then the board row, then dependent rows in key order. No plain read of mutable data comes before the lock, so every later read sees state at or after the lock grant. This is a design rule; its effect under both engines needs the engine tests listed below.
 3. Read the storage generation in the same transaction and check it against the generation the process verified.
 4. Look up the receipt by `(guild, board, lineage, actor, operationId)`. Exact digest match: return the original receipt, write nothing. Digest mismatch: idempotency conflict. Do this before the lineage and write checks, as contract §3 step 2 requires. If the receipt is absent and the lineage is not the active one, apply the persisted coverage rule of contract §5.
-5. For a new operation check: lifecycle allows writes; policy generation equals the generation the caller authorized against (else `POLICY_STALE`); base revision and object preconditions; quota. Every asset the state refers to must be a finalized row in the same guild and board.
-6. Run the decision step and the session recheck.
+5. For a new operation require an affirmative action-specific write allow under the authoritative revocation fence held through commit; check that lifecycle allows writes; policy generation equals the generation the caller authorized against (else `POLICY_STALE`); base revision and object preconditions; quota. Every asset the state refers to must be a finalized row in the same guild and board.
+6. Run the decision step and the bounded session recheck under that authority fence; fail closed if either authority or the fence is unavailable.
 7. Write, in foreign-key order: receipt, accepted event, outbox row (`pending`), board row (checked increment of the revision, new canonical state), audit row, quota effects. The revision increment is checked against unsigned 64-bit exhaustion and fails closed.
-8. `COMMIT`. The durable witness is the committed receipt row, bound to the scope, operation identity, digest, revision and storage generation of this transaction. The API releases the acknowledgment only after the witness exists and the T0/T9 release fence passes.
+8. `COMMIT`. The committed receipt alone is not a current-authority witness. Before releasing a new acknowledgment, apply the D2 current-authority witness verification to the exact transaction, receipt, event and outbox row, and pass the T0/T9 read-release fence. Apply the same witness verification to outbox release; a failed proof leaves the outcome unresolved.
 
 Failure behavior:
 
@@ -132,11 +134,11 @@ Unproven until an engine runs it: the lock-first read rule under each engine's d
 - 500 accepted operations (revisions) since the newest snapshot cut, or
 - 5 minutes of editing, meaning at least 5 minutes of server time since the newest snapshot cut or since the first revision after it, with at least one revision accepted since the cut. An idle board takes no snapshot.
 
-Snapshot protocol (contract §4): one short transaction locks the board row, reads state, lineage, revision, codec and the complete finalized asset manifest, and inserts `asset_pins` for the manifest at that cut, then commits. The lock is held only for that read and the pin inserts. The snapshot bytes are then written to the private object store with the same stage, hash, file sync and directory sync steps as an asset (D5), and verified. A second transaction inserts the `snapshots` row and its `snapshot_assets` edges and releases the pins it owned. A crash between the steps leaves a pin and an unreferenced private object, both reclaimed by the reconciliation job after a grace period. A duplicate snapshot at the same cut is harmless. The manifest comes from a caller-supplied function that reads asset references from canonical state; the database package never parses elements.
+Snapshot protocol (contract §4): one short transaction locks the scoped board/policy fence, reads state, lineage, revision, codec and the complete finalized asset manifest, and records a durable scoped lineage-and-revision recovery cut pin plus `asset_pins` for every manifest entry before releasing the lock. The cut pin is required even for an empty asset manifest; compaction must preserve the tail needed by every live cut pin. The pin records its owner and expiry, with bounded staging and renewal; an expired or reclaimed pin cannot be used for publication. The snapshot bytes are staged, hashed, synced and verified as in D5. In a second transaction under the same ordered fence, verify that the owned cut pin and all required asset pins are still live, then atomically insert the retained `snapshots` row and `snapshot_assets` edges and replace the pins with those retained references. Otherwise discard or recapture the staged output. A crash leaves pins and unreferenced private bytes for fenced reconciliation after expiry and a grace period. A duplicate snapshot at the same cut is harmless. The manifest comes from a caller-supplied function that reads asset references from canonical state; the database package never parses elements.
 
 Alternative: a non-locking consistent-snapshot read for the cut. Rejected as the primary path because the pins would be taken after the read and could race with asset release; the short lock closes that race at a bounded cost.
 
-**Named checkpoints.** A checkpoint is a snapshot with a label and the authorized actor, created on demand through the same path (an authorized command; the API checks permission). Checkpoints are never removed or compacted by the automatic jobs.
+**Named checkpoints.** A checkpoint is a snapshot with a label and authorized actor, created on demand through the same path. Capture the applied deletion cut and trusted proof binding it to the exact scoped checkpoint, lineage, revision, canonical content and immutable asset/reference manifest. Under the publication fence recheck current checkpoint authority, board lifecycle and current deletion markers, with uninterrupted marker coverage from the proven cut. Reconcile any newly fenced content and references and regenerate the bound proof, or discard the staged output; if proof or coverage is unavailable, do not publish. Alternatively use the independently established earlier cut allowed by contract §5, with all relevant markers applied. Publication must serialize with deletion and authorization changes. Checkpoints are never removed or compacted by the automatic jobs.
 
 **Retention of snapshots.** The newest verified automatic snapshot of each lineage and all checkpoints are kept. Pruning older automatic snapshots needs an approved retention policy and stays open (decider: the privacy decision owner with T5/T9/T11).
 
@@ -148,7 +150,7 @@ Alternative: a non-locking consistent-snapshot read for the cut. Rejected as the
 4. No unfinished outbox row, recovery pin, authorized replay window or backup pin refers to the event.
 5. The retention rules that the contract requires are approved. The 30 days here is a lead proposal, not an approved retention policy; it needs the owner approval that contract §6 demands before compaction is enabled.
 
-Compaction runs in bounded, resumable batches, oldest first, and records its progress. After it, history before the oldest retained event is available only at retained snapshot cuts, and a client older than that horizon gets a snapshot instead of replay. Receipts are not touched: receipts live as long as their lineage, they carry no foreign key to a compactable event, and capacity pressure never expires them. When a lineage itself may be physically removed is part of the separate retention ADR.
+Compaction runs in bounded, resumable batches, oldest first, and records its progress. Under the same ordered compaction fence and in one transaction, recheck eligibility and pins, delete eligible delivered outbox rows first, then their events in foreign-key order. Pending outbox rows and their events remain protected. After it, history before the oldest retained event is available only at retained snapshot cuts, and a client older than that horizon gets a snapshot instead of replay. Preserve original receipts and their scoped lineage references for the life of the retained board, including retired lineages; capacity pressure never expires them. Earlier receipt expiry requires a separately approved T0-compatible retry and recovery contract. Lineage removal must preserve those references.
 
 ### D5. Assets
 
@@ -164,22 +166,22 @@ Compaction runs in bounded, resumable batches, oldest first, and records its pro
 
 **Upload protocol (finalization).**
 
-1. Authorize; check the guild lifecycle; reserve capacity in SQL.
+1. Authorize the scoped upload; check guild and board lifecycle; reserve capacity in SQL and record scoped stage ownership and expiry against a finite staging budget.
 2. Stream into a new quarantine file with exclusive create, counting bytes; stop at the limit.
 3. Flush the file to disk; run detection, decode and limits on the staged bytes; compute SHA-256.
 4. Rename into `objects/` on the same filesystem; flush the file and both directories.
-5. In one SQL transaction lock the capacity row, insert the `assets` row (it exists only for finalized objects, as in `database/README.md`), turn the reservation into used bytes, and commit.
+5. In one SQL transaction lock the guild capacity row, then the scoped board/policy fence. Revalidate current action-specific upload allow under the authority fence, guild and board deletion fences and lifecycle. Verify the reservation belongs to this upload, is unexpired and covers the actual byte count; atomically convert it into used bytes and insert the `assets` row. Otherwise refuse publication. Block finalization until the authority fence is available.
 6. Return the opaque asset ID.
 
-A crash before step 5 leaves only private unreferenced bytes and an expiring reservation. Nothing in SQL is published before the verified file exists. A file is never served from quarantine.
+A crash before step 5 leaves only private unreferenced bytes and an expiring reservation. Expiration of the reservation does not release the staging-budget charge for bytes still on disk; that charge remains until reclamation is confirmed. Nothing in SQL is published before the verified file exists. A file is never served from quarantine.
 
 **Read.** The API authorizes the board and the asset for every release, including every queued chunk (T0 and T9). The package looks up the row by `(guild, board, asset_id)`, builds the path only from the 32 hex digits of the stored `object_ref`, opens it without following links, and confirms the resolved path is inside the root. Length is checked on every read; the digest is re-verified at finalization, snapshot publication, backup, restore and by a periodic scrub, not on every read. A mismatch marks the object unavailable and raises an alert. Response headers must carry the fixed stored content type and `X-Content-Type-Options: nosniff`; that is a handoff to the API owner and browser behavior with it is unproven.
 
-**Orphan cleanup.** A job lists the object directory and compares names with `assets.object_ref` and `snapshots.object_ref`. It removes a file only if it is unreferenced, unpinned, older than a grace period longer than the maximum stage time plus the transaction deadline, and verified again under the same ordered fence that publication uses. It is retryable and bounded. It never deletes bytes that a retained snapshot, history, pin or backup still needs (T0 §6). The grace period and the reservation expiry are open (decider: T11 with Data Engineering) and must be set before the upload path is enabled. Physical purge of deleted data is the retention ADR's.
+**Orphan cleanup.** A job reconciles quarantine stages as well as the object directory. It tracks scoped stage ownership, actual bytes and expiry, and under the same ordered publication fence reclaims expired abandoned stages only after verifying they cannot still publish. Staged bytes remain charged to a finite staging budget until deletion is confirmed, even after quota reservation expiry; admission stops when that budget is exhausted. The job lists the object directory and compares names with `assets.object_ref` and `snapshots.object_ref`. It removes a file only if it is unreferenced, unpinned, older than a grace period longer than the maximum stage time plus the transaction deadline, and verified again under the same ordered fence that publication uses. It is retryable and bounded. It never deletes bytes that a retained snapshot, history, pin or backup still needs (T0 §6). The grace period and the reservation expiry are open (decider: T11 with Data Engineering) and must be set before the upload path is enabled. Physical purge of deleted data is the retention ADR's.
 
 ## Contracts and security implications
 
-Contract effects: no change to ADR 0004 or GB-T5.S1. Follow-up migrations are additive and forward-only: (a) a server-time commit timestamp on accepted events and snapshots, which the 30-day and 5-minute rules need because migration 0001 has none; (b) guild capacity and upload reservation relations; (c) any stored width and height per asset. None is written here.
+Contract effects: no change to ADR 0004 or GB-T5.S1. Follow-up migrations are additive and forward-only: (a) a server-time commit timestamp on accepted events and snapshots, which the 30-day and 5-minute rules need because migration 0001 has none; (b) guild capacity and upload reservation relations; (c) any stored width and height per asset; (d) durable scoped cut pins and checkpoint deletion proof; (e) scoped stage ownership, expiry and staging budget accounting. None is written here.
 
 Security effects:
 
@@ -197,7 +199,7 @@ No consumer has reviewed this ADR. Nothing below is an approval; it lists what e
 
 | Consumer | Needs to confirm |
 | --- | --- |
-| Antigravity 1 (API) | The operation list and outcomes in D2; the decision-step shape for commit; the session recheck in D2; response headers for assets; asset streaming and per-chunk authorization. |
+| Antigravity 1 (API) | The operation list and outcomes in D2; the decision-step shape for commit; the authoritative revocation fence and session recheck in D2; response headers for assets; asset streaming and per-chunk authorization. |
 | Antigravity 2 (`packages/contracts`) | Which outcomes become T0 errors and wire types; digest conformance vectors (contract §3 step 1). |
 | T3/T4/T7/T8 | Canonical codec and manifest extraction; client behavior for an unresolved commit and for replay older than the compaction horizon. |
 | T9 | Denial telemetry placement; audit rows in the commit; metadata stripping; privacy sign-off for the retention-related proposals. |
@@ -207,8 +209,8 @@ No consumer has reviewed this ADR. Nothing below is an approval; it lists what e
 Acceptance for the implementation work that follows from this ADR (not for the ADR itself):
 
 - Engine tests on MySQL 8.4 and MariaDB 11.4 for: lock-first ordering; error 1205 and 1213 handling; crash before and after `COMMIT`; retry with the same operation ID after a lost acknowledgment; two concurrent identical operations; policy change racing a commit; denial leaves no row in any table.
-- Snapshot and compaction tests with the cut, pins, interruption and an incomplete backup.
-- Asset tests: type spoofing, SVG, polyglot, trailing bytes, oversize stream, 40-megapixel and decompression-bomb inputs, path traversal, concurrent uploads at the quota edge, crash at each step, cross-guild read and delete.
+- Snapshot and compaction tests with empty-manifest cut pins, interruption, concurrent deletion at checkpoint publication, an incomplete backup, and delivered versus pending outbox rows against migration 0001.
+- Asset tests: type spoofing, SVG, polyglot, trailing bytes, oversize stream, 40-megapixel and decompression-bomb inputs, path traversal, concurrent uploads at the quota edge, crash at each step, expired reservations and abandoned quarantine reclamation, revocation and deletion during finalization, cross-guild read and delete.
 - Isolated restore of SQL plus assets with measured RPO and RTO (contract §6), run on the target VPS.
 
 ## Consequences and follow-up
@@ -223,13 +225,13 @@ Open items and who decides:
 | --- | --- |
 | Approved retention for the 30-day event window, older automatic snapshots, orphans, deleted assets and backups; whether retained deleted assets count against the quota | Privacy decision owner (designated by the maintainer) with T5, T9, T11 and legal review. Retention of deleted data and backups is a separate ADR. |
 | Approved quotas as policy (the 500 MiB, 10 MiB and 40-megapixel figures are lead proposals) and per-board or per-user caps | Owner approval, with T11 for the measured envelope. |
-| Session and revocation state location and cheap recheck | T1/T2 and Antigravity 1 |
+| Session and revocation state location, authoritative action fence and cheap recheck | T1/T2 and Antigravity 1 |
 | Stage duration, reservation expiry, orphan grace period, concurrent decode and upload counts, snapshot transfer limits, snapshot and event storage capacity | T11 with Data Engineering and Security Engineering |
 | Image decoder library | New dependency review (T5 with T9) |
 | Metadata stripping | T9 with T5 |
 | Where backup coverage evidence is stored and signed | T11 with T5 |
 | Asset root in the configuration contract | Configuration owner |
-| Follow-up migrations (a), (b) and (c) above | T5 implementation under review |
+| Follow-up migrations (a) through (e) above | T5 implementation under review |
 | Retry bound of three, 500 operations and 5 minutes as tuned values | T5 after the first load measurement |
 
 Not proven in this job (no database server, filesystem fixture, browser, Discord or VPS was used): all engine behavior listed in D3, achieved durability on the VPS, real quota-edge concurrency, decoder resource use, fsync and rename behavior, backup and restore timing, and any Discord or GoDaddy behavior. Review by Data Engineering, security and the consumers above, the repository gates on the pull request, and merge are pending.
