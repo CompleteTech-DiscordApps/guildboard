@@ -573,7 +573,7 @@
       "revision": 1,
       "boundary": "apps/activity/src/app.ts",
       "old_sha256": null,
-      "new_sha256": "e9bcc67916e41acee9be013999a9eec46e9561998d736e32c47a942535d94b5c",
+      "new_sha256": "a2dd9ec2530f8552fbc4580774da8a3f1d1e814e812c5303e24b16e04ce28ed6",
       "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
       "alternatives": [
         "Defer the Activity shell until product integration is ready."
@@ -590,7 +590,7 @@
       "revision": 1,
       "boundary": "apps/activity/src/main.ts",
       "old_sha256": null,
-      "new_sha256": "80b463f35269a5c3f183098f2bf9c4dfe4e1237dcfc863d7c1237418b3d23311",
+      "new_sha256": "f3e225c6d90a448d881bf534b88b6e5e7acb4c1d3a0d4d59f0a5457e9c10e798",
       "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
       "alternatives": [
         "Defer the Activity shell until product integration is ready."

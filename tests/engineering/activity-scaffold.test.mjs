@@ -4,13 +4,63 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { App } from "../../apps/activity/src/app.ts";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { App, ErrorBoundary } from "../../apps/activity/src/app.ts";
 
 test("Activity shell renders a clear unavailable state without board data", () => {
   const html = renderToStaticMarkup(createElement(App));
   assert.match(html, /Guildboard/);
   assert.match(html, /not connected/i);
   assert.doesNotMatch(html, /<canvas|<button/i);
+});
+
+test("Activity announces recovery without displaying the render error", (t) => {
+  // Server rendering bypasses error boundaries. Supply the DOM operations
+  // React needs to mount this text-only fallback with the client renderer.
+  const document = { createElement: element, addEventListener() {} };
+  function element(tagName) {
+    return {
+      nodeType: 1,
+      tagName,
+      ownerDocument: document,
+      children: [],
+      attributes: {},
+      addEventListener() {},
+      appendChild(child) {
+        this.children.push(child);
+      },
+      removeChild(child) {
+        this.children.splice(this.children.indexOf(child), 1);
+      },
+      setAttribute(name, value) {
+        this.attributes[name] = value;
+      },
+    };
+  }
+  globalThis.window = { document, HTMLIFrameElement: class {} };
+  t.after(async () => {
+    await new Promise(setImmediate);
+    delete globalThis.window;
+  });
+  const container = element("div");
+  const failure = new Error("private render detail");
+  function BrokenChild() {
+    throw failure;
+  }
+  const caught = [];
+  const root = createRoot(container, { onCaughtError: (error) => caught.push(error) });
+  try {
+    flushSync(() => root.render(createElement(ErrorBoundary, null, createElement(BrokenChild))));
+    assert.deepEqual(caught, [failure]);
+    const [main] = container.children;
+    const alert = main.children.find((child) => child.attributes.role === "alert");
+    assert.equal(alert?.textContent, "Reload or rejoin the Activity to try again.");
+    for (const child of main.children)
+      assert.doesNotMatch(child.textContent, /private render detail/);
+  } finally {
+    root.unmount();
+  }
 });
 
 test("Activity architecture records match the scaffold files", () => {
