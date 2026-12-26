@@ -81,8 +81,11 @@ def evaluate(scenario, observation):
     failed = False
     for section, fields in EXPECTED[scenario].items():
         actual = observation.get(section)
-        if not isinstance(actual, dict):
+        if actual is None:
             missing = True
+            continue
+        if not isinstance(actual, dict):
+            failed = True
             continue
         for key, expected in fields.items():
             if key not in actual or actual[key] is None:
@@ -169,6 +172,26 @@ class HandoffTabletopTest(unittest.TestCase):
             self.assertEqual(evaluate(scenario, {}), "blocked")
         with self.assertRaises(ValueError):
             evaluate("unrecognized", {})
+
+    def test_missing_and_malformed_sections_have_distinct_dispositions(self):
+        for scenario, sections in EXPECTED.items():
+            for section in sections:
+                for value in (None, "sent without approval", [], False):
+                    with self.subTest(scenario=scenario, section=section, value=value):
+                        changed = deepcopy(OBSERVATIONS[scenario])
+                        changed[section] = value
+                        self.assertEqual(evaluate(scenario, changed),
+                                         "blocked" if value is None else "fail")
+                with self.subTest(scenario=scenario, section=section, value="absent"):
+                    changed = deepcopy(OBSERVATIONS[scenario])
+                    del changed[section]
+                    self.assertEqual(evaluate(scenario, changed), "blocked")
+
+    def test_malformed_section_fails_even_with_missing_evidence(self):
+        changed = deepcopy(OBSERVATIONS[DISCORD_OUTAGE])
+        del changed["timeline"]
+        changed["communications"] = "sent without approval"
+        self.assertEqual(evaluate(DISCORD_OUTAGE, changed), "fail")
 
 
 if __name__ == "__main__":
