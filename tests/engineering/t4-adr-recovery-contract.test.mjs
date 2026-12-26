@@ -232,7 +232,10 @@ test("live delivery, replay and hydration share authoritative element records", 
 });
 
 test("fragmented WebSocket text is bounded before parsing and allows control frames", () => {
-  assert.match(adr, /Enforce the absolute text message cap.*as fragments arrive/);
+  assert.match(
+    adr,
+    /Enforce the absolute text message cap of \*\*256 KiB\*\*.*as fragments arrive/,
+  );
   assert.match(adr, /validate UTF-8 across fragments at the message level/);
   assert.match(adr, /transport handles ping, pong and close.*interleaved/);
   assert.doesNotMatch(adr, /Every WebSocket frame must be a valid UTF-8 text frame/);
@@ -490,4 +493,46 @@ test("ambiguous dispatch and a second malformed command close without a reply", 
   );
   const scenario = adr.split("\n").find((line) => line.includes("`TC-T4-15`"));
   assert.match(scenario, /repeated `operationId`.*pending.*repeated `type`.*close without a reply/);
+});
+
+test("the transport closes above 256 KiB and rejects oversized commands within it", () => {
+  const wire = adr.split("#### 2.")[1].split("#### 3.")[0];
+  assert.match(wire, /256 KiB.*each inbound frame.*reassembled message.*1009/);
+  assert.match(wire, /no reply pending.*64 KiB.*RejectionV1.*PAYLOAD_TOO_LARGE.*socket open/);
+  const scenario = adr.split("\n").find((line) => line.includes("`TC-T4-01`"));
+  assert.match(
+    scenario,
+    /65,536 bytes.*dispatch.*65,537 and 262,144 bytes.*PAYLOAD_TOO_LARGE.*no parsing, lookup or dispatch.*same socket/,
+  );
+  assert.match(scenario, /262,145 bytes.*single frame.*fragmented message.*1009.*without a reply/);
+});
+
+test("snapshot capture protects the cut and assets before writers resume", () => {
+  const capture = adr.split("**Snapshot cadence**")[1].split("\n- **")[0];
+  assert.match(capture, /after each commit.*periodic scan.*500.*5 minutes of editing.*idle/);
+  assert.match(
+    capture,
+    /board\/policy lock.*lineage\/revision.*state.*manifest.*durable cut pin.*empty.*asset pin.*releasing the lock/s,
+  );
+  assert.match(capture, /Outside the lock, stage.*verify/);
+  assert.match(adr, /createConsistentSnapshot\(.*board\/policy lock.*pin.*manifest/);
+  assert.doesNotMatch(adr, /without blocking writers/);
+  assert.match(t4, /500.*5 minutes of editing/);
+  assert.match(adr, /TC-T4-11.*last reference.*collection.*pin/);
+});
+
+test("evidence expiry retries only the affected fence and distinguishes loss from outage", () => {
+  const rule = adr.split("\n").find((line) => line.includes("ADR 0100 §3"));
+  assert.match(
+    rule,
+    /roll back.*one single-flight refresh outside.*repeat only the affected fence once/,
+  );
+  assert.match(rule, /release.*witness.*never repeat the committed write/);
+  assert.match(adr, /membership evidence after the §4 refresh attempt.*before SQL `COMMIT`/);
+  assert.match(adr, /membership evidence after the §4 refresh attempt.*after SQL `COMMIT`/);
+  const scenario = adr.split("\n").find((line) => line.includes("`TC-T4-08`"));
+  assert.match(scenario, /before commit.*refresh.*zero writes/);
+  assert.match(scenario, /after commit.*refresh succeeds.*release the original receipt/);
+  assert.match(scenario, /confirmed membership loss.*NOT_FOUND.*no receipt disclosure/);
+  assert.match(scenario, /refresh fails.*DEPENDENCY_UNAVAILABLE.*pending.*no additional writes/);
 });
