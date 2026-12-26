@@ -132,6 +132,20 @@ class ADR0300RegressionTests(unittest.TestCase):
                 self.assertIn(text, commit)
         self.assertNotIn('check it against the generation the process verified', commit)
 
+    def test_document_restore_verifies_the_serving_cut_before_receipt_lookup(self):
+        commit = ADR.split('### D3.')[1].split('### D4.')[0]
+        before_lookup = commit.split('verify that the connection and generation')[1].split('4. Look up the receipt')[0]
+        for text in ('under the scoped restore fence',
+                     'before consulting either receipts or receipt coverage',
+                     'exact current serving generation, active lineage and revision for the verified guild and board',
+                     'current trusted issuer independently established outside the recoverable state',
+                     'Missing, stale or mismatched cut proof returns safe `DEPENDENCY_UNAVAILABLE`',
+                     'no acknowledgment, digest conflict or absence result'):
+            with self.subTest(obligation=text):
+                self.assertIn(text, before_lookup)
+        self.assertIn('a stale inventory at a different revision in the same serving generation', ADR)
+        self.assertIn('verify neither receipts nor coverage are consulted', ADR)
+
     def test_commit_checks_new_asset_references_under_deletion_fence(self):
         commit = ADR.split('### D3.')[1].split('### D4.')[0]
         after_decision = commit.split('Run the decision step')[1].split('Write, in foreign-key order')[0]
@@ -192,6 +206,18 @@ class ADR0300RegressionTests(unittest.TestCase):
         compaction = ADR.split('**Event compaction.**')[1].split('### D5.')[0]
         self.assertIn('Serialize each batch with T9 deletion', compaction)
 
+    def test_compaction_proves_replay_from_the_selected_base(self):
+        compaction = ADR.split('**Event compaction.**')[1].split('### D5.')[0]
+        for text in ('replay from the chosen snapshot through the exact retained tail',
+                     'under current T9 deletion rules',
+                     'compare the result with the independently established canonical digest of the target projection',
+                     'under the compaction and deletion fences before removing any rows',
+                     'keep the existing replay path or establish and verify a later safe base before compacting'):
+            with self.subTest(obligation=text):
+                self.assertIn(text, compaction)
+        self.assertIn('a contiguous retained event edits an element removed from the base', ADR)
+        self.assertIn('a replay failure or digest mismatch leaves the prefix intact', ADR)
+
     def test_asset_and_snapshot_destinations_are_immutable(self):
         assets = ADR.split('### D5.')[1].split('## Contracts and security implications')[0]
         for text in ('[DEC-0010]', 'assets and snapshots share one object namespace',
@@ -203,6 +229,35 @@ class ADR0300RegressionTests(unittest.TestCase):
             with self.subTest(obligation=text):
                 self.assertIn(text, assets)
         self.assertNotIn('Rename into `objects/`', assets)
+
+    def test_shared_store_retry_uses_ownership_independent_of_restored_sql(self):
+        publication = ADR.split('**Immutable publication.**')[1].split('**Accepted content.**')[0]
+        for text in ('authoritative ownership record independent of the recoverable SQL inventory',
+                     'serialize allocation, installation, retry and cleanup against that record',
+                     'durably bind the verified stage identity to its claim before installing',
+                     'durable evidence binding the actual installation to the same scoped owner and exact publication intent',
+                     'A new SQL claim and matching bytes cannot prove who installed an occupied name',
+                     'Missing or unverifiable installation evidence blocks publication'):
+            with self.subTest(obligation=text):
+                self.assertIn(text, publication)
+        self.assertIn('retry the new claim after a crash with identical bytes in a different scope', ADR)
+        self.assertIn('a genuine exact retry with surviving installation proof can succeed', ADR)
+
+    def test_cutover_reestablishes_staging_charges_before_admission(self):
+        cutover = ADR.split('**Storage cutover fence')[1].split('Failure behavior:')[0]
+        self.assertIn('staging admission closed until D5 verifies complete staging charges', cutover)
+        self.assertIn('**Staging admission at cutover.**', ADR)
+        staging = ADR.split('**Staging admission at cutover.**')[1].split('**Accepted content.**')[0]
+        for text in ('every surviving quarantine and publication stage',
+                     'installed objects whose SQL publication cannot be verified',
+                     'reconcile or conservatively charge',
+                     'authoritative finite staging budget',
+                     'Hold the staging admission fence through reconciliation and reopening',
+                     'Keep staging admission closed wherever coverage is incomplete'):
+            with self.subTest(obligation=text):
+                self.assertIn(text, staging)
+        self.assertIn('Promote a SQL cut that predates the reservations for surviving stages', ADR)
+        self.assertIn('Verify no new stage can consume the lost reservations as fresh capacity', ADR)
 
     def test_new_shard_directory_entries_are_durable_before_publication(self):
         publication = ADR.split('**Immutable publication.**')[1].split('**Accepted content.**')[0]
@@ -247,6 +302,13 @@ class ADR0300RegressionTests(unittest.TestCase):
         for text in ('[Database storage and recovery](0300-database-storage-and-recovery.md)',
                      'Proposed', '/issues/144', '/issues/180', '/issues/187'):
             self.assertIn(text, row)
+
+    def test_adr_index_preserves_both_proposals_in_order_after_merge(self):
+        index = (Path(__file__).resolve().parents[2] / 'docs/adr/README.md').read_text()
+        rows = [line.split(' | ', 1)[0] for line in index.splitlines()
+                if line.startswith(('| `0300` |', '| `0400` |'))]
+        self.assertEqual(rows, ['| `0300`', '| `0400`'])
+        self.assertIn('[Activity interface stack and UI behaviour](0400-activity-interface.md)', index)
 
 
 if __name__ == '__main__':
