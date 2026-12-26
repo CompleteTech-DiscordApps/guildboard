@@ -3,9 +3,26 @@
 <a id="local-foundation-setup"></a>
 ## Build and test the repository foundation
 
-Use a fresh Linux checkout, Git, Node.js 24 with npm, Python 3.11 or later, and writable checkout and temporary directories. Dependency installation needs access to the npm registry or a populated cache for the committed lockfile. The checks use local fixtures and require no `.env`, Discord credentials, database server or GoDaddy VPS.
+Use a fresh Linux checkout, Git, Node.js 24 with npm, Python 3.11 or later, and writable checkout and temporary directories. Dependency installation needs access to the npm registry or a populated cache for the committed lockfile. The checks use local fixtures and require no `.env`, Discord credentials, database server or GoDaddy VPS. The root Node suite also needs Google Chrome for the local shell fixture.
 
-From the checkout root, confirm the toolchain and run the checks in order.
+From the checkout root, prepare the pinned SDK URL helper used by the research suite. The existing probe verifies the archive and selected module before extraction. Keep the temporary directory until the tests finish.
+
+```sh
+task_sdk_tmp=$(mktemp -d)
+npm pack @discord/embedded-app-sdk@2.5.0 --pack-destination "$task_sdk_tmp" --silent
+TASK_SDK_TMP="$task_sdk_tmp" python3 - <<'PYTHON'
+import os
+from pathlib import Path
+import runpy
+
+folder = Path(os.environ["TASK_SDK_TMP"])
+_, module = runpy.run_path("scripts/research/t1-sdk-probe.py")["inspect"](next(folder.glob("*.tgz")))
+(folder / "url.mjs").write_bytes(module)
+PYTHON
+export T1_SDK_URL_MODULE="$task_sdk_tmp/url.mjs"
+```
+
+Confirm the toolchain and run the checks in order.
 
 ```sh
 git rev-parse HEAD
@@ -14,17 +31,21 @@ npm --version
 python3 --version
 python3 scripts/github-bootstrap/validate.py
 npm ci --ignore-scripts
+npm ci --ignore-scripts --prefix research-fixtures/canvas
 npm run lint
 npm run typecheck
 npm run format:check
 npm run boundaries
 npm run test:engineering
+npm test
 npm run build
 npm run test:config
 node scripts/verification/verify_engineering.mjs
 ```
 
 Use Node 24 if the version check shows a different major. If a tool is missing, install it or select the installed toolchain on your PATH, check its version, and repeat the sequence from the root. If dependency installation fails, resolve the registry or cache failure and rerun `npm ci --ignore-scripts`. Use npm to regenerate the lockfile when changing dependencies.
+
+The separate canvas fixture installation uses its own committed lockfile and supplies dependencies for its Node suites. The shell fixture launches `google-chrome` on PATH, or the executable given by `CHROME_BIN`, in headless mode; it does not verify a real Discord client. The root `npm test` builds the workspaces and discovers Node test files recursively using `*.test.js`, `*.test.mjs`, `*.test.cjs`, `*.test.ts` and `*-test-*.mjs` (also `.js`, `.cjs` and `.ts`) names. It excludes hidden directories, dependencies, build outputs and coverage output. TypeScript suites must be under a workspace `test/` directory and emitted by its build; missing output fails the command. Node runs the discovered suites with its experimental coverage report and one test worker (nested runner checks can start another). A failing build or suite fails the command. Python suites and real-platform tests are separate.
 
 The build compiles workspace sources and emits `engineering-build/manifest.json` after every workspace succeeds. Typecheck removes the previous manifest and emits declarations for workspace resolution. If a build fails or is interrupted, partial `dist` files can remain. After the build process stops, rerun `npm run build` and confirm it exits successfully and produces a fresh manifest. Then rerun `npm run test:config`. The manifest attests to a completed engineering build. The Activity, API and bot remain scaffolds.
 
