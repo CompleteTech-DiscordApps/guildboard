@@ -53,6 +53,44 @@ class RolesDecisionGuards(unittest.TestCase):
         self.assertIn('a new proposal can be made', case[-1])
         self.assertIn('`FORBIDDEN`', row(section('### Abuse cases and expected outcomes'), '40')[-1])
 
+    def test_setup_requires_guild_invocation_and_matching_installation(self):
+        order = section('### D2. Order of checks and public outcomes')
+        setup = section('### D3. The first administrator and `/setup`')
+        self.assertIn('Before admission, require the signed guild invocation and installation checks of D3', order)
+        self.assertIn('`context == 0`', setup)
+        self.assertIn('`authorizing_integration_owners["0"]` must equal the signed `guild_id`', setup)
+        case = row(section('### Abuse cases and expected outcomes'), '32')
+        self.assertIn('mismatched guild installation', case[1])
+        self.assertIn('no admission row', case[-1])
+        probe = row(section('## Platform validation still pending'), 'U4')
+        for scenario in (case[1], probe[-1]):
+            self.assertIn('user-only installation with `guild_id` and `member`', scenario)
+
+    def test_mapped_role_loss_revokes_even_with_read(self):
+        grants = section('### D5. Temporary grants and request-to-draw')
+        self.assertIn('removal of any mapped Discord role from a member', grants)
+        self.assertIn('void all their active grants across the guild in the same transaction', grants)
+        self.assertIn('even if another role preserves `read`', grants)
+        case = row(section('### Abuse cases and expected outcomes'), '44')
+        self.assertIn('loses writer but keeps viewer', case[1])
+        self.assertIn('fresh edit at the new generation', case[1])
+        self.assertIn('before expiry', case[1])
+        self.assertIn('`FORBIDDEN`', case[-1])
+        self.assertIn('every board', case[-1])
+
+    def test_grant_eligibility_after_restriction(self):
+        cases = section('### Abuse cases and expected outcomes')
+        denied = row(cases, '20')
+        self.assertIn('a `read` or `edit` restriction', denied[1])
+        self.assertIn('`FORBIDDEN`', denied[-1])
+        allowed = row(cases, '45')
+        self.assertIn('only `moderate`', allowed[1])
+        self.assertIn('another moderator', allowed[1])
+        self.assertIn('Allowed', allowed[-1])
+        self.assertIn('old grant stays revoked', allowed[-1])
+        self.assertIn('A `moderate` restriction alone does not block a fresh grant or approval',
+                      section('### D5. Temporary grants and request-to-draw'))
+
     def test_mapping_changes_void_grants_before_read_returns(self):
         grants = section('### D5. Temporary grants and request-to-draw')
         generation = section('### D7. Policy generation and immediate revocation')

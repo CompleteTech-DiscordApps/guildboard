@@ -31,7 +31,7 @@ Discord sources are the dated observations already in the repository. They are r
 | T2-D4, D5 | [Gateway](https://docs.discord.com/developers/events/gateway) and [Gateway events](https://docs.discord.com/developers/events/gateway-events), same file | 2026-10-26 | Member and role updates are invalidation inputs. No delivery-time bound is documented. |
 | T2-D7 | [Rate limits](https://docs.discord.com/developers/topics/rate-limits), same file | 2026-10-26 | More polling does not remove the upstream delay and competes for rate budget. |
 | T8-D1 | [Application](https://docs.discord.com/developers/resources/application), in [t8-source-observations-2026-10-26.json](../research/t8-source-observations-2026-10-26.json) | 2026-10-26 | Installing a bot into a guild needs the installer to hold Manage Guild. |
-| T8-D3 | [Application commands](https://docs.discord.com/developers/interactions/application-commands), same file | 2026-10-26 | A default member permission string of `"0"` excludes ordinary members unless overwritten. Discord administrators can invoke all commands. Only a user token can edit command permission overwrites. |
+| T8-D3 | [Application commands](https://docs.discord.com/developers/interactions/application-commands), same file | 2026-10-26 | Installation type and invocation context are separate. A default member permission string of `"0"` excludes ordinary members unless overwritten. Discord administrators can invoke all commands. Only a user token can edit command permission overwrites. |
 | T8-D4, D5 | [Interactions overview](https://docs.discord.com/developers/interactions/overview) and [receiving and responding](https://docs.discord.com/developers/interactions/receiving-and-responding), same file | 2026-10-26 | HTTP interactions are verified by Ed25519 over timestamp plus raw body. A guild invoker arrives as `member`. `app_permissions` belongs to the app, `member.permissions` to the invoker. The first response is due in three seconds. |
 
 Repository material read includes [architecture](../architecture.md), [AGENTS.md](../../AGENTS.md), ADRs 0001 to 0004, [GB-T0.S1](../specifications/GB-T0-S1-system-contract.md), [GB-T9.S1](../specifications/GB-T9-S1-security-privacy-contract.md) (audit and retention), [T1](../workstreams/T1.md#refresh-and-revocation), [T2](../workstreams/T2.md), [T6](../workstreams/T6.md), [T8](../workstreams/T8.md#read-denied-opaque-admission-correction-2026-11-13-utc), the [T2 policy research](../research/t2-policy-research.md), the [T8 bot administration research](../research/t8-bot-administration-research.md) and the [T2.S1 fixture](../../scripts/research/t2_permission_contract.py).
@@ -124,7 +124,7 @@ Guild-scoped control actions (mapping changes, guild lockdown, recovery cancel) 
 
 `recovery.cancel` checks either form of eligibility at step 9 before resolving the proposal. For a caller who relies on Discord eligibility, it checks the proposer at step 11. Initial setup creates policy and generation as specified in D3.
 
-Callers use a server session or a verified signed bot interaction. For an interaction, steps 2 and 3 use the verified interaction. The guild is the signed `guild_id`. When verified evidence shows loss of guild membership or access to the session channel, end the session and return `UNAUTHENTICATED` at step 2. Step 5 still returns `NOT_FOUND` for a hidden board and for an interaction from a caller who is no longer a member. If the fence transaction finds stale evidence, roll it back, refresh evidence outside the transaction and rerun the fence once.
+Callers use a server session or a verified signed bot interaction. For an interaction, steps 2 and 3 use the verified interaction. The guild is the signed `guild_id`. Before admission, require the signed guild invocation and installation checks of D3 item 2 for every bot command. When verified evidence shows loss of guild membership or access to the session channel, end the session and return `UNAUTHENTICATED` at step 2. Step 5 still returns `NOT_FOUND` for a hidden board and for an interaction from a caller who is no longer a member. If the fence transaction finds stale evidence, roll it back, refresh evidence outside the transaction and rerun the fence once.
 
 Public outcomes use only the codes already in GB-T0.S1 §4. Denials carry no protected data, tenant detail, rank, receipt or raw claim. A refusal makes no command or broadcast change, advances no counter and creates no command audit event. Bounded denial telemetry follows T9.
 
@@ -165,7 +165,7 @@ A guild starts `unconfigured`, with no mapping rows. Only an eligible `/setup` c
 `/setup` on an unconfigured guild is the only way to create the first administrator. It succeeds only if all of these hold:
 
 1. The interaction is authentic by the T8 rules: Ed25519 signature over timestamp plus raw body, expected application, timestamp inside the accepted window, and a stable operation identity (T8-D4). Use D2 admission and receipt rules on replay. A replay of an accepted setup makes no second change and returns the original outcome when current authority permits its release.
-2. The tenant is the `guild_id` of the signed payload. It is never an option value. A command from a direct message or a user installation has no guild and is rejected.
+2. Require a signed guild invocation (`context == 0`) with a valid `guild_id` and invoking `member`. Separately verify the authorizing guild installation (T8-D3, D5). The signed `authorizing_integration_owners["0"]` must equal the signed `guild_id`. Reject direct messages and missing or mismatched guild installations before admission, even when a user installation supplies guild context. Only the verified guild ID selects the tenant. Command options cannot override it.
 3. The invoker is the guild owner or holds Discord's Administrator permission. Manage Guild, Manage Roles and every other permission are not enough. Evidence is one of these, taken from trusted data only:
    - the signed payload's `member.permissions` (T8-D5) contains the Administrator bit at issuance, or
    - the invoker's user ID equals the guild owner ID obtained by the server from Discord.
@@ -231,13 +231,15 @@ A grant adds only `edit` on one board. It never gives visibility, membership, mo
 
 Grant record (logical, not a wire or SQL shape): `grantId`, `guildId`, `boardId`, `lineageId`, `recipientId`, `issuerId`, `issuedAt`, `expiresAt`, `modeEpoch` (value owned by T6), `state` (active, revoked, expired), `generation` at issue.
 
-Who may grant: a member with `moderate` on that board. The issuer must not be the recipient. The recipient must be a current member with read, no edit restriction, and the board must not be under lockdown. Administrator status gives no right to grant. A request approval is a grant issue and uses the same checks; the approver must not be the requester, and the requester is checked again with fresh evidence at approval.
+Who may grant: a member with `moderate` on that board. The issuer must not be the recipient. The recipient must be a current member with read, no edit restriction, and the board must not be under lockdown. Administrator status gives no right to grant. A `moderate` restriction alone does not block a fresh grant or approval for that recipient. A request approval is a grant issue and uses the same checks; the approver must not be the requester, and the requester is checked again with fresh evidence at approval.
 
 Expiry. The client never sends a time. The server sets `expiresAt = issuedAt + lifetime`, where the issuer picks the lifetime within a minimum of 1 minute and a maximum of 60 minutes, with a default of 10 minutes. A lifetime outside that range gives `INVALID_MESSAGE`. Times are taken from the one trusted transaction time source of the commit fence, not from client clocks or from separate worker clocks. A grant is valid only while `now < expiresAt` (the same strict comparison as the T2.S1 fixture). The check is made at the commit fence for every edit. A sweeper may mark expired grants and advance the generation so that clients learn quickly, but correctness never depends on it. A late edit is refused either with `FORBIDDEN` (deadline passed, nothing swept) or with `POLICY_STALE` (sweep committed first). Both have no effect. Which MySQL time function gives a stable value inside the transaction is not assumed (U9).
 
 Granting again to a member who has an active grant replaces it in the same commit. There is no renewal without a new issue, and a new issue advances the generation.
 
 Revocation. A moderator revokes with `grant.revoke`. The recipient may revoke their own grant. The commit marks the grant revoked and advances the board generation. A grant is also voided in the same transaction as a restriction on the recipient on that board, a lockdown covering the board, or an evidence update that leaves the recipient without membership, without access to the checked channel or without a read capability in the guild.
+
+When evidence records removal of any mapped Discord role from a member, void all their active grants across the guild in the same transaction as the evidence update and M advance (D7), even if another role preserves `read`. Restoring the role never revives those grants.
 
 A mapping change or recovery confirmation voids active grants in the same transaction across every board in the guild for each recipient left without mapped `read`. Use server-side role evidence at the fence and evaluate the whole replacement mapping set. If that evidence cannot establish that the recipient retains mapped `read`, void their active grants. Restoring read never restores a voided grant. Lifting a restriction or lockdown likewise restores no grant.
 
@@ -256,7 +258,7 @@ Alternatives:
 | End a revoked client's session by disconnecting its socket | A socket is not authority. The fence must hold even without the disconnect (system contract §3). |
 | One-shot or long-lived grants | One-shot needs consumption bookkeeping. Long-lived grants make revocation the only control. 60 minutes is a cap on the cost of a missed revoke. |
 | Administrators may grant | Mixes configuration with moderation and breaks the matrix. |
-| **Absolute server-time deadline, moderator issue, void on restriction, lockdown or lost read** | Chosen. |
+| **Absolute server-time deadline, moderator issue, void on restriction, lockdown, mapped role removal or loss of membership, channel access or read** | Chosen. |
 
 ### D6. Restrictions and lockdown
 
@@ -319,13 +321,13 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 11 | Prepared edit, revoke, regrant, then the edit arrives | `POLICY_STALE` |
 | 12 | Edit committed before a revoke, then the revoke | Edit stays accepted; later edits refused |
 | 13 | Revoke and edit race at the fence | One order wins; the loser acts on the committed state |
-| 14 | Role removed in Discord, edit within the evidence deadline | May succeed (documented limit). After the update is committed: refused |
+| 14 | Sole writer role removed in Discord, edit within the evidence deadline | May succeed (documented limit). After the update is committed: refused |
 | 15 | Discord unavailable during a control action | `DEPENDENCY_UNAVAILABLE`; no extension of earlier evidence |
 | 16 | Late refresh response overwrites a later removal | Response dropped |
 | 17 | Moderator approves own request | `FORBIDDEN` |
 | 18 | Moderator grants to self | `FORBIDDEN` |
 | 19 | Approve a request from another board, lineage or epoch | `NOT_FOUND` or `CONFLICT` per D5 |
-| 20 | Grant to a non-member, a restricted member or a member of another guild | `NOT_FOUND` or `FORBIDDEN` with no effect |
+| 20 | Grant or approval for a non-member, a recipient with a `read` or `edit` restriction or a member of another guild | `NOT_FOUND` or `FORBIDDEN` with no effect |
 | 21 | Lifetime above 60 minutes | `INVALID_MESSAGE` |
 | 22 | Request flood | `RATE_LIMITED` or `CONFLICT`; queue stays bounded |
 | 23 | Administrator maps one of their own roles to writer | `FORBIDDEN` |
@@ -337,7 +339,7 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 29 | Discord Administrator without a mapped role reads a board | `FORBIDDEN` |
 | 30 | Setup replayed, same interaction | No second change. Release the original outcome only under current authority |
 | 31 | Two setups race | One succeeds; the other `CONFLICT` |
-| 32 | Setup from a direct message or user install | Rejected; no change |
+| 32 | Otherwise eligible Administrator runs setup from a direct message, a user-only installation with `guild_id` and `member`, or a mismatched guild installation | Rejected before admission, no admission row or other change |
 | 33 | Setup names a role of another guild | `INVALID_MESSAGE` |
 | 34 | Recovery confirmed too early, too late or by another user | No change |
 | 35 | Recovery proposed, then cancelled by an administrator, then confirmed | No change |
@@ -346,9 +348,11 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 38 | Attempt to seed an administrator by configuration, environment or script | Not a feature; no such input is read |
 | 39 | Eligible proposer without `configure` withdraws their pending proposal, then submits a correction | Allowed. The pending proposal is cleared, its confirmation has no effect and a new proposal can be made |
 | 40 | Another eligible Discord user without `configure`, or a proposer who lost eligibility and lacks `configure`, attempts to cancel | `FORBIDDEN`. The proposal stays pending |
-| 41 | A mapping change or recovery confirmation removes the recipient's only `read` mapping, then a later mapping change restores `read` before the old grant expires. The recipient submits a fresh edit using the current generation, with mode and object checks passing and no mapped `edit` | `FORBIDDEN` on every affected board. The old grant stays revoked. A recipient who retains read through another role keeps their grant |
+| 41 | A mapping change or recovery confirmation removes the recipient's only `read` mapping, then a later mapping change restores `read` before the old grant expires. The recipient submits a fresh edit using the current generation, with mode and object checks passing and no mapped `edit` | `FORBIDDEN` on every affected board. The old grant stays revoked. With unchanged Discord role assignments, a recipient who retains read through another role keeps their grant |
 | 42 | A moderator or administrator applies or lifts a `read` or `edit` restriction on a mapped moderator, including a moderator with a writer role or an active `moderate` restriction | `FORBIDDEN` |
 | 43 | A caller with `configure` and without `moderate` applies or lifts a `moderate` restriction on another mapped moderator who lacks `configure` | Allowed when the other D2 checks pass |
+| 44 | A grant holder loses writer but keeps viewer in Discord. Mappings stay unchanged. After the evidence commits, submit a fresh edit at the new generation before expiry with mode and object checks passing | `FORBIDDEN`. The evidence commit revoked the member's grants on every board in the guild |
+| 45 | An administrator restricts only `moderate` for a moderator with an active grant. While the restriction holds, another moderator issues a fresh grant or approves a new request for that recipient | Allowed when all other checks pass. The old grant stays revoked and the recipient still cannot moderate |
 
 ### Failure behaviour
 
@@ -379,7 +383,7 @@ The dated observation below provides limited evidence for U2 and U5. All Discord
 | U1 | The signed `member.permissions` of a Discord Administrator contains the Administrator bit at issuance | Invoke a test command as an Administrator-role member, an owner, a Manage-Guild-only member and an ordinary member. Record the permission strings, with IDs removed. |
 | U2 | The guild owner can be identified, either through U1 or through an owner ID that the bot can read with no extra permission | Same guilds. Record both the payload and the lookup result. |
 | U3 | `/setup` with default member permission `"0"` is hidden from ordinary members and the backend check still holds when a guild enables it for them | Registration and invocation test, including a guild override. |
-| U4 | Signed interactions that are replayed, late, from a direct message or from a user installation are rejected as described | T8 probe against real delivery. |
+| U4 | Replays follow D2. Late commands, direct messages and commands without a matching guild installation fail before admission | Probe real T8 delivery. Compare a matching guild installation with a user-only installation with `guild_id` and `member`. Check rejection of missing or mismatched guild installation IDs in `authorizing_integration_owners` and absence of admission rows for failed provenance. |
 | U5 | How a member's role list represents an implicit "everyone" role | Fetch member objects in the test guilds. |
 | U6 | A role ID can be shown to belong to the guild through signed resolved data or a lookup, with the bot's actual permissions | Role-option test and lookup test, including a deleted role and a role of the other guild. |
 | U7 | Delay from a Discord role or membership change to the server observing it, with and without Gateway events, and behaviour after a Gateway gap | Timestamped change and observation trace over many samples. Gives the numbers for the freshness deadlines. |
@@ -401,7 +405,7 @@ Limits: one server and one member, the owner. Not covered: a member who is not t
 ## Needed from other parts
 
 - T1 / #35 (identity and evidence). Implement the session termination rule of D2, the owner and Administrator evidence of D3, and the bot-backed evidence, OAuth scope and freshness rules of D8. Measure observation delays in U7 to validate or lower the 60-second starting window.
-- T5 and `database/`. Rows for guild policy (state, G), role mappings (unique on guild and role), member component (M, never deleted or lowered), grants, requests, restrictions, lockdown, recovery proposals and audit. A unique key that makes setup single-winner. One lock order guild, board, member for writes and for evidence updates, including grant revocation across affected boards in a mapping or recovery commit. One trusted transaction time source. Counters that restore must not lower. A reinstall that finds a retained guild row keeps it.
+- T5 and `database/`. Rows for guild policy (state, G), role mappings (unique on guild and role), member component (M, never deleted or lowered), grants, requests, restrictions, lockdown, recovery proposals and audit. A unique key that makes setup single-winner. One lock order guild, board, member for writes and for evidence updates, including grant revocation across affected boards in an evidence, mapping or recovery commit. One trusted transaction time source. Counters that restore must not lower. A reinstall that finds a retained guild row keeps it.
 - T8 and `packages/contracts`. Command kinds and strict schemas for the actions in D2, the `/setup` mapping, the derivation of the single `expectedPolicyGeneration` value, and private admission and idempotency for interactions under D2. Use the existing error codes.
 - T6. The `modeAllowsEdit` input and `requestsOpen` input, the mode epoch on grants, the `moderate`-or-`configure` rule for mode control, and the statement that `policy_generation` is component B.
 - T7. Visible states for pending request, denied, stale, locked and lockdown. An admin view of pending recovery with a notification to administrators.
