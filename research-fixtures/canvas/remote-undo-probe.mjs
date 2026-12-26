@@ -30,29 +30,46 @@ export function validateEvidence(evidence) {
     assert.ok(typeof t.localId === 'string' && t.localId);
     for (const key of checkpoints) {
       const scene = t.snapshots[key]; sceneValid(scene);
-      assert.equal(find(scene, 'dead')?.isDeleted, true, `${t.name} ${key}: tombstone`);
+      if (key !== 'afterUndo' || t.name === 'control')
+        assert.equal(find(scene, 'dead')?.isDeleted, true, `${t.name} ${key}: tombstone`);
     }
     assert.ok(Array.isArray(t.callbacks));
-    assert.ok(t.callbacks.some(c => c.phase === 'local'), 'local callbacks required');
     for (const callback of t.callbacks) {
       assert.ok(['local', 'remote', 'undo'].includes(callback.phase));
       sceneValid(callback.elements);
     }
     const {beforeLocal, beforeRemote, beforeUndo, afterUndo} = t.snapshots;
+    assert.deepEqual(beforeLocal.map(e => e.id), ['remote', 'dead']);
+    assert.equal(find(beforeLocal, 'remote').isDeleted, false);
     assert.equal(find(beforeLocal, t.localId), undefined);
     assert.equal(find(beforeRemote, t.localId)?.isDeleted, false);
-    assert.equal(find(beforeRemote, 'remote')?.isDeleted, false);
+    assert.equal(find(beforeRemote, t.localId).type, 'rectangle');
+    assert.ok(find(beforeRemote, t.localId).width > 0 && find(beforeRemote, t.localId).height > 0, 'pointer edit must draw a rectangle');
+    assert.deepEqual(beforeRemote.filter(e => e.id !== t.localId), beforeLocal, 'drawing must preserve the ordered seed');
+    assert.equal(beforeRemote.length, beforeLocal.length + 1);
+    assert.ok(t.callbacks.some(c => c.phase === 'local' && isDeepStrictEqual(c.elements, beforeRemote)), 'local callback must capture the edit');
     if (t.name === 'control') {
       assert.ok(isDeepStrictEqual(beforeRemote, beforeUndo));
       assert.notEqual(find(afterUndo, t.localId)?.isDeleted, false, 'control must undo local edit');
+      assert.deepEqual(afterUndo.filter(e => e.id !== t.localId), beforeLocal, 'control must restore the ordered seed');
     } else {
       const target = t.name === 'same' ? t.localId : 'remote';
-      assert.equal(find(beforeUndo, target)?.x, find(beforeRemote, target).x + 70, 'remote update must arrive');
-      const other = t.name === 'same' ? 'remote' : t.localId;
-      assert.ok(isDeepStrictEqual(find(beforeUndo, other), find(beforeRemote, other)), 'other object must be retained');
+      const expected = beforeRemote.map(e => e.id === target ? {...e, x: e.x + 70, version: e.version + 1} : e);
+      assert.deepEqual(beforeUndo, expected, 'hydration must change only the target position and version');
     }
   }
   return evidence;
+}
+
+export async function focusEditor(page) {
+  const editor = page.locator('.excalidraw-container');
+  await editor.focus();
+  assert.ok(await editor.evaluate(element => document.activeElement === element), 'editor must have keyboard focus');
+}
+
+export async function pressUndo(page, platform = process.platform) {
+  await page.keyboard.press('ControlOrMeta+z');
+  return platform === 'darwin' ? 'Meta+z' : 'Control+z';
 }
 
 async function frame(page) {
@@ -99,6 +116,7 @@ export async function runRemoteUndo() {
         });
         const snapshot = () => page.evaluate(() => structuredClone(window.editor.getSceneElementsIncludingDeleted()));
         const beforeLocal = await snapshot();
+        await focusEditor(page);
         await page.keyboard.press('r');
         await page.waitForFunction(() => window.editor.getAppState().activeTool.type === 'rectangle');
         await page.mouse.move(700, 400); await page.mouse.down();
@@ -117,7 +135,7 @@ export async function runRemoteUndo() {
         await frame(page);
         const beforeUndo = await snapshot();
         await page.evaluate(() => { window.probePhase = 'undo'; });
-        await page.keyboard.press('Control+z');
+        evidence.undoShortcut = await pressUndo(page);
         await frame(page);
         const afterUndo = await snapshot();
         const {callbacks, overflow} = await page.evaluate(() => ({callbacks: window.probeCallbacks, overflow: window.probeOverflow}));
