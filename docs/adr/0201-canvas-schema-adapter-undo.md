@@ -31,7 +31,7 @@ Evidence: [canvas research](../research/canvas-feasibility.md) on `@excalidraw/e
 
 ### 2. Tools
 
-Pen, eraser, rectangle, ellipse, diamond, line, arrow, text, sticky note, groups and layer order. Paste and duplicate give new element and group IDs and are validated like any other input. Controls for excluded features are turned off, and the schema rejects their data even if the editor produces it. Connectors that stay attached to shapes are left to a later schema version; [#108](https://github.com/CompleteTech-DiscordApps/guildboard/issues/108) stays open for them.
+Pen, eraser, rectangle, ellipse, diamond, line, arrow, text, sticky note, groups and layer order. Paste and duplicate give new element and group IDs and are validated like any other input. Controls for excluded features are turned off, and the schema rejects their data even if the editor produces it. "Version 1" here means the first version of the element schema, not the first release of the product. Attached connectors are still required for the MVP ([#108](https://github.com/CompleteTech-DiscordApps/guildboard/issues/108)) and come as the next schema version, with their own decision.
 
 ### 3. Adapter
 
