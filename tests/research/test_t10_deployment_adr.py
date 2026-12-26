@@ -138,6 +138,46 @@ class DeploymentAdrTests(unittest.TestCase):
             decision(4), r"scoped admission probe.*before.*explicitly reopen"
         )
 
+    def test_first_release_prepares_probe_inputs_with_general_admission_closed(self):
+        rollout = decision(6)
+        self.assertRegex(
+            rollout,
+            r"\*\*Canary preparation\.\*\*.*general admission closed.*"
+            r"normal T1.*tenant policy.*approved synthetic",
+        )
+        self.assertRegex(
+            rollout,
+            r"(?m)^On first release.*authorized tenant setup and board creation.*"
+            r"expected canonical state.*before submitting.*committed receipt.*before the probe",
+        )
+        self.assertRegex(
+            dict(rollout_steps())["Open candidate admission."],
+            r"[Pp]repare.*canary.*[Rr]un the scoped admission probe.*before.*reopen",
+        )
+        self.assertRegex(
+            table_row(decision(7), "Scoped admission probe"),
+            r"independently recorded.*expected state and receipt evidence",
+        )
+        self.assertRegex(
+            table_row(ADR, "First release starts with an empty application database"),
+            r"admission closed.*T1.*create.*synthetic board.*record.*receipt.*"
+            r"before.*probe.*[Ii]nterrupt.*no duplicate",
+        )
+
+    def test_probe_after_session_secret_rotation_uses_fresh_login_and_existing_baseline(self):
+        self.assertRegex(
+            decision(4),
+            r"admission stays closed.*fresh T1 session.*scoped admission probe.*before.*reopen",
+        )
+        self.assertRegex(
+            decision(6),
+            r"(?m)^On an established target.*existing.*baseline.*missing or mismatched.*keep.*closed",
+        )
+        self.assertRegex(
+            table_row(ADR, "Session-secret rotation invalidates the canary session"),
+            r"old session.*denied.*fresh T1 session.*existing.*receipt.*before reopening",
+        )
+
     def test_service_early_exits_reach_the_explicit_start_limit(self):
         profile = re.search(r"```ini\n(.*?)\n```", decision(11), re.S)[1]
         sections = re.split(r"^\[(\w+)\]\n", profile, flags=re.M)
@@ -202,6 +242,33 @@ class DeploymentAdrTests(unittest.TestCase):
             r".*fenced and drained before.*phase starts.*retry",
         )
 
+    def test_separate_migration_writers_resume_before_promotion_or_recovery_completes(self):
+        rollout = decision(6)
+        steps = dict(rollout_steps())
+        self.assertRegex(
+            steps["Expand and verify the schema."],
+            r"[Rr]ecord.*each affected path.*prior admission.*before fencing",
+        )
+        self.assertRegex(
+            rollout,
+            r"\*\*Resume separately fenced paths\.\*\*.*selected schema.*running invocation.*"
+            r"current credentials.*readiness.*before resuming",
+        )
+        self.assertRegex(
+            steps["Verify serving paths."], r"separately fenced paths.*before.*[Rr]ecord success"
+        )
+        for outcome in ("VERIFY_CANDIDATE", "KEEP_PREVIOUS", "ROLL_BACK_BINARY"):
+            with self.subTest(outcome=outcome):
+                self.assertRegex(
+                    table_row(rollout, f"`{outcome}`"),
+                    r"(?:step[s]? 8–9|separately fenced paths).*before recording",
+                )
+        self.assertRegex(
+            table_row(ADR, "A separate bot or background writer is fenced for backfill"),
+            r"promotion.*rollback.*incompatible.*invocation.*pending.*"
+            r"current.*readiness.*authorized.*before completion",
+        )
+
     def test_loaded_route_is_readable_without_a_live_upstream(self):
         route = table_row(decision(7), "Loaded edge route")
         self.assertRegex(route, r"protected Unix socket.*Nginx.*without contacting.*upstream")
@@ -247,6 +314,52 @@ class DeploymentAdrTests(unittest.TestCase):
         self.assertRegex(
             table_row(ADR, "Nginx master rejects the new configuration after signal delivery"),
             r"old activation ID.*fenced stop.*cgroup.*restore.*fresh activation.*recovery.*raw error",
+        )
+
+    def test_edge_activations_and_recovery_pin_verified_tls_files(self):
+        rollout = decision(6)
+        tls = decision(9)
+        self.assertRegex(
+            rollout,
+            r"every reload.*bind.*immutable TLS version.*last verified effective edge configuration.*"
+            r"same pinned TLS files",
+        )
+        self.assertRegex(
+            rollout, r"(?m)^\d+\. Restore.*pinned TLS version.*fresh activation ID.*readback"
+        )
+        self.assertRegex(
+            tls,
+            r"\*\*Versioned TLS files\.\*\*.*Certbot.*input only.*certificate, chain and key.*"
+            r"[Vv]erify.*atomically publish.*immutable",
+        )
+        self.assertRegex(tls, r"No effective or saved Nginx configuration.*Certbot's live or archive paths")
+        self.assertRegex(tls, r"compare the complete installed archive version.*changed chain")
+        self.assertRegex(
+            tls, r"Retain.*versions.*loaded.*draining workers.*pending.*last verified"
+        )
+        self.assertRegex(
+            table_row(ADR, "Certbot renews during promotion or fenced recovery"),
+            r"live paths.*hook.*promotion.*recovery.*pinned.*guarded.*new version",
+        )
+
+    def test_standalone_renewal_recovery_restores_prior_admission(self):
+        rollout = decision(6)
+        tls = decision(9)
+        self.assertRegex(
+            rollout, r"(?m)^\d+\. Under the rollout lock.*standalone.*prior admission state.*before fencing"
+        )
+        self.assertRegex(
+            tls,
+            r"\*\*Standalone renewal recovery\.\*\*.*verified route and TLS.*"
+            r"prior admission.*open.*running invocation.*current credentials.*scoped admission probe.*"
+            r"reopen.*admitting readiness.*public HTTPS and WSS.*before resolving",
+        )
+        self.assertRegex(tls, r"previously closed.*stays closed")
+        self.assertRegex(tls, r"serving check fails.*close admission again.*intent pending")
+        self.assertRegex(
+            table_row(ADR, "Standalone renewal reload is rejected after signaling"),
+            r"no switch or application restart.*previously open.*fresh scoped probe.*"
+            r"reopen.*public HTTPS and WSS.*intent pending",
         )
 
     def test_serving_slot_rotation_reopens_only_after_restart_checks(self):
@@ -359,7 +472,8 @@ class DeploymentAdrTests(unittest.TestCase):
         )
         self.assertRegex(
             renewal,
-            r"loaded activation and route.*installed leaf.*chain and expiry on every published endpoint",
+            r"loaded activation and route.*served leaf and chain match the pinned version.*"
+            r"chain and expiry on every published endpoint",
         )
         self.assertRegex(
             table_row(ADR, "Expired served leaf with a valid installed replacement and pending restart intent"),
