@@ -426,3 +426,39 @@ test("ready preserves independent T6 epochs and fences presenter rejoin", () => 
   assert.match(adr, /withheld ready.*grace deadline/);
   assert.match(t4, /presentationEpoch.*lastAdmittedSequence/);
 });
+
+test("v1 dispatch accepts a closed viewport update independently of pending commands", () => {
+  const wire = adr.split("#### 2.")[1].split("#### 3.")[0];
+  for (const [direction, shape, type] of [
+    ["Client -> Server", "ViewportUpdateV1", "viewport.update"],
+    ["Server -> Client", "ViewportBroadcastV1", "viewport.state"],
+  ]) {
+    const row = wire.split("\n").find((line) => line.startsWith(`| ${direction} | \`${shape}\` |`));
+    assert.ok(row, shape);
+    assert.equal(
+      row.split("|")[3].trim(),
+      `\`version\`, \`type: "${type}"\`, \`boardId\`, \`lineageId\`, \`presentationEpoch\`, \`sequence\`, \`viewport\``,
+    );
+  }
+  assert.match(wire, /dispatch on closed .*"viewport\.update"/);
+  assert.match(wire, /closed object `\{ x, y, zoom \}`.*finite.*1,000,000.*0\.1.*10/);
+  assert.match(adr, /class limit.*4 KiB.*ViewportUpdateV1/);
+  assert.match(adr, /ViewportUpdateV1.*do not count as a second/);
+  assert.match(wire, /silently drop.*oversized viewport.*no command reply/i);
+});
+
+test("viewport admission and lossy delivery preserve the T6 handoff", () => {
+  const queue = adr.split("#### 6.")[1].split("#### 7.")[0];
+  assert.match(
+    queue,
+    /bound publishing socket.*presenting_connected.*lineageId.*presentationEpoch/,
+  );
+  assert.match(queue, /sequence > lastAdmittedSequence.*10.*rolling second/);
+  assert.match(queue, /one pending `ViewportBroadcastV1`.*4 KiB.*newest/);
+  assert.match(queue, /backpressure.*drop.*viewport.*durable/i);
+  assert.match(queue, /release.*recipient.*read access.*presenter.*lineage.*epoch/);
+  const handoff = adr.split("TC-T4-19`")[1].split("TC-T4-20`")[0];
+  assert.match(handoff, /ViewportUpdateV1.*501.*follower.*ViewportBroadcastV1.*501/);
+  assert.match(handoff, /no durable write.*command reply/);
+  assert.match(t4, /ViewportUpdateV1[\s\S]*ViewportBroadcastV1/);
+});
