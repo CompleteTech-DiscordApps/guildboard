@@ -518,6 +518,23 @@
         "tests/verification/test_t5_operation_transaction.py",
         "tests/verification/test_database_engines_ci.py"
       ]
+    },
+    {
+      "id": "DEC-0030",
+      "revision": 1,
+      "boundary": "apps/api/src/telemetry.ts",
+      "old_sha256": null,
+      "new_sha256": "5fd02e709344aa2228b0062425d0aaf246130f5d3de9007cfb1df676eea54184",
+      "rationale": "Compose restricted operational logging, authenticated loopback metrics and bounded shutdown through trusted deployment ports under ADR 0302.",
+      "alternatives": [
+        "Defer composition until the runtime and deployment integrations exist."
+      ],
+      "controls": [
+        "docs/adr/0302-observability-backup-and-recovery.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/t11-telemetry.test.mjs"
+      ]
     }
   ]
 }
