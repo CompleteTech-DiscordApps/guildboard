@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers";
 import { types } from "node:util";
 
 export const DEFAULT_INITIAL_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0, 0);
@@ -8,7 +9,7 @@ const DEFAULT_MAX_TIMERS = 4_096;
 const MAX_CONFIGURED_TIMERS = 65_536;
 const DEFAULT_MAX_STEPS = 10_000;
 const MAX_CONFIGURED_STEPS = 1_000_000;
-const MICROTASK_FLUSH_TURNS = 16;
+const scheduleImmediate = setImmediate;
 
 const CLOCK_OPTION_KEYS = new Set([
   "initialTime",
@@ -84,10 +85,9 @@ export function parseUtcTimestampMs(value) {
   throw new RangeError("Invalid UTC timestamp");
 }
 
-async function flushMicrotasks() {
-  for (let turn = 0; turn < MICROTASK_FLUSH_TURNS; turn++) {
-    await Promise.resolve();
-  }
+function flushMicrotasks() {
+  // Yield to Node so it drains queued microtasks before simulated time advances.
+  return new Promise((resolve) => scheduleImmediate(resolve));
 }
 
 export function createTestClock(options = undefined) {

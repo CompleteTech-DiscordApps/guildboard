@@ -33,5 +33,6 @@ test("expires temporary write grant at server cutoff", (t) => {
 ## Boundaries and limitations
 
 - Simulated server time and deterministic timers exercise logic under ADR 0002 server-authority rules without sleeping on ambient wall-clock timers.
+- Async clock steps yield to the Node.js event loop to drain queued microtasks before choosing a simulated timer and after firing it. Use the clock's timer methods for work whose timing the test needs to control.
 - Each `createTestClock` and `createTestIdSource` instance holds isolated state in memory; refused calls throw without mutating clock time, pending timers, or sequence counters.
 - These helpers are local unit/fixture primitives only. They do not verify real Discord client/OAuth/proxy behavior, a live MySQL/MariaDB server, browser runtime rendering, GoDaddy Linux VPS networking, or physical devices.

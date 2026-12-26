@@ -491,6 +491,46 @@ test("async advancement interleaves Promise microtasks and drives ActivityReconn
   assert.deepEqual(asyncSteps, ["step-a:5110", "step-b:5125", "step-c:5150"]);
 });
 
+for (const [method, runTimers] of [
+  ["advanceByAsync", async (clock) => assert.equal(await clock.advanceByAsync(100), 3)],
+  ["advanceToAsync", async (clock) => assert.equal(await clock.advanceToAsync(100), 3)],
+  ["runAllAsync", async (clock) => assert.equal(await clock.runAllAsync(), 3)],
+  [
+    "runNextAsync",
+    async (clock) => {
+      assert.equal(await clock.runNextAsync(), true);
+      assert.equal(clock.nextDueMs(), 15);
+      assert.equal(await clock.runNextAsync(), true);
+      assert.equal(await clock.runNextAsync(), true);
+    },
+  ],
+]) {
+  test(`${method} drains a long Promise chain at the timer's due time`, async () => {
+    const clock = createTestClock({ initialTime: 0 });
+    const timeline = [];
+
+    clock.setTimeout(async () => {
+      timeline.push(["first", clock.nowMs()]);
+      for (let turn = 0; turn < 64; turn++) {
+        await Promise.resolve();
+      }
+      timeline.push(["continuation", clock.nowMs()]);
+      clock.setTimeout(() => timeline.push(["nested", clock.nowMs()]), 5);
+    }, 10);
+    clock.setTimeout(() => timeline.push(["peer", clock.nowMs()]), 20);
+
+    await runTimers(clock);
+
+    assert.deepEqual(timeline, [
+      ["first", 10],
+      ["continuation", 10],
+      ["nested", 15],
+      ["peer", 20],
+    ]);
+    assert.equal(clock.pendingCount(), 0);
+  });
+}
+
 test("ID source produces repeatable contract-valid UUIDs, decimal IDs, prefixed refs and counters", () => {
   const first = createTestIdSource({ seed: 42 });
   const second = createTestIdSource({ seed: 42 });
