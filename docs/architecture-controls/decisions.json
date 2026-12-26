@@ -486,6 +486,23 @@
     {
       "id": "DEC-0028",
       "revision": 1,
+      "boundary": "packages/config/test/verify-parsers.test.ts",
+      "old_sha256": null,
+      "new_sha256": "af3d5c5aab4cc7be6c13ccc16cd83cee71adb948ba6b5b307e939399e8c371a2",
+      "rationale": "Add independent tests of the existing configuration parsers, including boundary inputs, refusal without coercion or common I/O, and concurrent retries. These tests do not establish connector or deployment behavior.",
+      "alternatives": [
+        "Rely only on the existing configuration tests, leaving these parser contract cases untested."
+      ],
+      "controls": [
+        "planning/configuration-contract.md"
+      ],
+      "test_evidence": [
+        "packages/config/test/verify-parsers.test.ts"
+      ]
+    },
+    {
+      "id": "DEC-0029",
+      "revision": 1,
       "boundary": "apps/activity/README.md",
       "old_sha256": "c9d6de45d306b05b7a1cb1d3af3d18882152b02b0fd6d3650b4219d2b40b3e90",
       "new_sha256": "986320a4b52653ba20e09b4519dc86ebd719bdb841fc016df75440916c824e10",
@@ -501,7 +518,7 @@
       ]
     },
     {
-      "id": "DEC-0029",
+      "id": "DEC-0030",
       "revision": 1,
       "boundary": "apps/activity/package.json",
       "old_sha256": "339976ae187be69e7399dafe82f0806b6dd527320d73874bfdc051fb07a661cf",
@@ -518,7 +535,7 @@
       ]
     },
     {
-      "id": "DEC-0030",
+      "id": "DEC-0031",
       "revision": 1,
       "boundary": "apps/activity/tsconfig.json",
       "old_sha256": "af814ce87fe9582d3bec5140eab3576e3e58bd9530f8e1b537e229c530c3438d",
@@ -535,7 +552,7 @@
       ]
     },
     {
-      "id": "DEC-0031",
+      "id": "DEC-0032",
       "revision": 1,
       "boundary": "apps/activity/index.html",
       "old_sha256": null,
@@ -552,7 +569,7 @@
       ]
     },
     {
-      "id": "DEC-0032",
+      "id": "DEC-0033",
       "revision": 1,
       "boundary": "apps/activity/src/app.ts",
       "old_sha256": null,
@@ -569,7 +586,7 @@
       ]
     },
     {
-      "id": "DEC-0033",
+      "id": "DEC-0034",
       "revision": 1,
       "boundary": "apps/activity/src/main.ts",
       "old_sha256": null,
@@ -586,7 +603,7 @@
       ]
     },
     {
-      "id": "DEC-0034",
+      "id": "DEC-0035",
       "revision": 1,
       "boundary": "apps/activity/src/style.css",
       "old_sha256": null,
@@ -603,7 +620,7 @@
       ]
     },
     {
-      "id": "DEC-0035",
+      "id": "DEC-0036",
       "revision": 1,
       "boundary": "apps/activity/vite.config.mjs",
       "old_sha256": null,
