@@ -126,6 +126,8 @@ Recheck current read authority at the serialized release fence for every protect
 
 Guild-scoped control actions (mapping changes, guild lockdown, recovery cancel) use the same order with these changes: step 3 compares the guild only, step 5 needs a current guild member and no board, skip the board read and lineage checks in steps 6–7b and retain the applicable registry and interaction rules, and the generation in step 12 has no board component.
 
+Guild-scoped reads run steps 1–5 with the same guild-only scope and membership checks as guild controls. Skip step 6 and enforce step 7 before resolving any protected data. For `recovery.inspect`, use strict evidence (D8) and recheck `configure` in the verified guild at the serialized release fence, even for an empty result. If the member lacks `configure` at step 7, return `FORBIDDEN` without revealing whether a proposal exists. Reads stop here without running command steps.
+
 `recovery.cancel` checks either form of eligibility at step 9 before resolving the proposal. For a caller who relies on Discord eligibility, it checks the proposer at step 11. Initial setup creates policy and generation as specified in D3.
 
 Callers use a server session or a verified signed bot interaction. For an interaction, steps 2 and 3 use the verified interaction. The guild is the signed `guild_id`. Before admission, require the signed guild invocation and installation checks of D3 item 2 for every bot command. When verified evidence shows loss of guild membership or access to the session channel, end the session and return `UNAUTHENTICATED` at step 2. Step 5 still returns `NOT_FOUND` for a hidden board and for an interaction from a caller who is no longer a member. If the fence transaction finds stale evidence, roll it back, refresh evidence outside the transaction and rerun the fence once.
@@ -153,6 +155,7 @@ Action registry (anything not listed is denied):
 | `mode.set`, `presenter.set`, `board.lock`, `board.unlock` | board | `moderate` or `configure` (as T6 requires "moderator or administrator") | T6 rules |
 | `policy.inspect` (active grants, requests, restrictions) | board | `moderate` or `configure` | none |
 | `policy.mapping.set`, `policy.mapping.remove` | guild | `configure` | D4 rules |
+| `recovery.inspect` | guild | `configure` | pending proposal in this guild |
 | `recovery.cancel` | guild | `configure`, or fresh Discord owner or Administrator evidence (D3 items 1 to 3) | pending proposal in this guild. The Discord eligibility path is limited to its proposer |
 | `board.create` | guild | `configure` | none |
 | `board.default.set` | board | `configure` | board of this guild |
@@ -211,6 +214,8 @@ Recovery. Recovery is used when no one can administer (the administrator roles a
 
 1. Propose. An eligible invoker (owner or Discord Administrator, same evidence and checks as D3 items 1 to 3, in a fresh interaction) names the replacement set of administrator roles (at least one). The server stores one pending proposal per guild with the proposer, the proposal time and the due time = proposal time + 24 hours by server time. A second proposal while one is pending gives `CONFLICT`. Nothing else changes.
 2. Confirm. After the due time and before 7 days from the proposal, the same proposer runs `/setup` again to confirm that specific pending proposal. Recheck eligibility and the proposed roles at that moment. If both checks pass, one transaction replaces only the administrator mappings, records the audit event, advances the guild generation and clears the proposal. If confirmation comes too early, too late, or from anyone else, nothing changes.
+
+During the delay and until confirmation, cancellation or expiry, a current administrator can use `recovery.inspect` to see the proposed administrator role IDs, proposer, proposal time, due time and expiry. Return an empty result to an authorized caller if no proposal is pending at release. Discord eligibility or proposer status alone never grants this read.
 
 Any current administrator (`configure`) can use `recovery.cancel` on a pending proposal in their guild. The proposer can use `recovery.cancel` without `configure` by satisfying D3 items 1 to 3 again in a fresh signed interaction. With that evidence, a different eligible Discord user still needs `configure` to cancel. Cancellation clears the proposal at the fence, allowing a new proposal. The original proposal can no longer be confirmed. Every proposal, cancellation and confirmation is audited.
 
@@ -369,6 +374,11 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 52 | A reader retries a committed edit after lockdown with the original identity, first unchanged and then with a different payload. Repeat after the lineage retires | Original receipt for the unchanged edit and `IDEMPOTENCY_CONFLICT` for the changed payload. No new revision or command effects |
 | 53 | Revoke read access before lookup or between preparation and release in both variants of case 52 | Same read denial as for an absent receipt. Reveal neither receipt nor digest result |
 | 54 | After disaster recovery a reader retries a missing historical operation during lockdown, including an unrecognized lineage | `DEPENDENCY_UNAVAILABLE` while coverage is uncertain. With complete coverage for the inactive history, `LINEAGE_CHANGED`. Never replay the edit |
+| 55 | A current administrator with `configure` but without board access calls `recovery.inspect` during the delay | Return the proposed administrator role IDs, proposer and times for this guild only |
+| 56 | A member retains `read` but loses `configure` before release of a prepared `recovery.inspect` result | `FORBIDDEN`, no proposal data or existence signal |
+| 57 | An administrator selects a foreign guild for `recovery.inspect` | `NOT_FOUND` at step 3, no proposal data or existence signal |
+| 58 | An eligible Discord proposer without `configure` calls `recovery.inspect` | `FORBIDDEN`, no proposal data or existence signal |
+| 59 | An administrator retains `configure` but the pending proposal is cancelled or expires before `recovery.inspect` releases its result, with no new proposal | Return an empty result |
 
 ### Failure behaviour
 
@@ -425,7 +435,7 @@ Limits: one server and one member, the owner. Not covered: a member who is not t
 - T5 and `database/`. Rows for guild policy (state, G, guild floor F), role mappings (unique on guild and role), member component (M, retired under D7), grants, requests, restrictions, lockdown, recovery proposals and audit. A unique key that makes setup single-winner. One lock order guild, board, member for writes and for evidence updates, including grant revocation across affected boards in an evidence, mapping or recovery commit. One trusted transaction time source. Serialize retirement and allocation and maintain the independent high-water marks required by D7 for restore. A reinstall that finds a retained guild row keeps it.
 - T8 and `packages/contracts`. Command kinds and strict schemas for the actions in D2, the `/setup` mapping, the derivation of the single `expectedPolicyGeneration` value, and private admission and idempotency for interactions under D2. Use the existing error codes.
 - T6. The `modeAllowsEdit` input and `requestsOpen` input, the mode epoch on grants, the `moderate`-or-`configure` rule for mode control, and the statement that `policy_generation` is component B.
-- T7. Visible states for pending request, denied, stale, locked and lockdown. An admin view of pending recovery with a notification to administrators.
+- T7. Visible states for pending request, denied, stale, locked and lockdown. Use `recovery.inspect` for the pending recovery view. Apply the same checks before notifying administrators.
 - T9. Include member counters in subject deletion and restore reconciliation under D7. Audit action registry entries for each protected transition above, denial telemetry bounds, retention of the audit and recovery records, and a runtime check that policy rows are covered by audited, anchored events.
 - T12 and the owner of `scripts/research/t2_permission_contract.py`. Extend the fixture and its tests to the points under "Differences from existing material".
 

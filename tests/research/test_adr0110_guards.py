@@ -105,6 +105,34 @@ class RolesDecisionGuards(unittest.TestCase):
         self.assertIn('The script and its output are absent from the repository', observation)
         self.assertIn('two-guild validation remains pending', ' '.join(decision.split()))
 
+    def test_pending_recovery_read_requires_current_guild_authority(self):
+        order = section('### D2. Order of checks and public outcomes')
+        self.assertEqual(row(order, '`recovery.inspect`')[1:], [
+            'guild', '`configure`', 'pending proposal in this guild',
+        ])
+        self.assertIn('recheck `configure` in the verified guild at the serialized release fence', order)
+        self.assertIn('strict evidence (D8)', order)
+        recovery = section('### D4. Changing and recovering mappings')
+        self.assertIn('`recovery.inspect`', recovery)
+        self.assertIn('proposed administrator role IDs', recovery)
+        cases = section('### Abuse cases and expected outcomes')
+        self.assertIn('no proposal is pending at release', recovery)
+        self.assertIn('cancelled or expires', row(cases, '59')[1])
+        self.assertEqual(row(cases, '59')[-1], 'Return an empty result')
+        for number, scenario, outcome in (
+            ('55', 'without board access', 'proposed administrator role IDs'),
+            ('56', 'loses `configure` before release', '`FORBIDDEN`'),
+            ('57', 'foreign guild', '`NOT_FOUND`'),
+            ('58', 'proposer without `configure`', '`FORBIDDEN`'),
+        ):
+            with self.subTest(case=number):
+                _, request, result = row(cases, number)
+                self.assertIn('`recovery.inspect`', request)
+                self.assertIn(scenario, request)
+                self.assertIn(outcome, result)
+                if number != '55':
+                    self.assertIn('no proposal data or existence signal', result)
+
     def test_eligible_proposer_can_cancel_without_configure(self):
         order = section('### D2. Order of checks and public outcomes')
         recovery = section('### D4. Changing and recovering mappings')
