@@ -7,12 +7,19 @@ The authored observations simulate independent instrumentation.
 import copy
 import hashlib
 import json
+import os
 import re
+import subprocess
+import sys
 import unittest
 from dataclasses import dataclass, replace
 from enum import Enum
 from functools import cache
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 import test_t13_release_contract as t13
 from scripts.verification import t12_receipt_codec as codec
@@ -23,7 +30,6 @@ from scripts.verification.t12_receipt_codec import (
 )
 
 
-ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "docs/specifications/fixtures"
 CANDIDATE = "1" * 40
 DATE = "2026-11-17T00:00:00Z"
@@ -1493,6 +1499,32 @@ class VerificationEvidenceContractTests(unittest.TestCase):
 
     def test_codec_import_is_the_conformance_decoder(self):
         self.assertIs(validate_receipt, codec.validate_receipt)
+
+    def test_direct_entry_without_pythonpath(self):
+        env = os.environ.copy()
+        env.pop("PYTHONPATH", None)
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve()),
+             "VerificationEvidenceContractTests.test_strict_envelope_rejects_malformed_records"],
+            cwd=ROOT, env=env, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Ran 1 test", result.stderr)
+
+    def test_receipt_leap_seconds_and_ordering(self):
+        record, _ = self.receipt()
+        for timestamp in ("1972-06-30T23:59:60Z", "2016-12-31T23:59:60Z"):
+            with self.subTest(timestamp=timestamp):
+                record["evidence"]["executedAt"] = timestamp
+                self.assertEqual(validate_receipt(encode(record))["evidence"]["executedAt"], timestamp)
+        for timestamp in ("2016-12-30T23:59:60Z", "2017-12-31T23:59:60Z",
+                          "2016-12-31T12:59:60Z", "2016-12-31T23:58:60Z",
+                          "2016-12-31T23:59:61Z"):
+            with self.subTest(timestamp=timestamp), self.assertRaisesRegex(ValueError, "^INVALID_RECORD$"):
+                record["evidence"]["executedAt"] = timestamp
+                validate_receipt(encode(record))
+        self.assertLess(instant("2016-12-31T23:59:59Z"), instant("2016-12-31T23:59:60Z"))
+        self.assertLess(instant("2016-12-31T23:59:60Z"), instant("2017-01-01T00:00:00Z"))
 
     def test_external_registry_and_budgets_remain_proposed(self):
         matrix = read_json(ROOT / "docs/research/t12-validation-matrix.json")

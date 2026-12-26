@@ -29,6 +29,16 @@ RESULTS = {"pass", "fail", "blocked"}
 METADATA = ("candidateSha nativeIssue scenarioIds executedAt method environment scope "
             "artifactVersions verifierRef artifactRef findingDispositions limitations")
 
+# UTC positive leap seconds announced through December 2026. Update this set
+# when the IERS announces another leap second.
+LEAP_SECOND_DATES = frozenset("""
+1972-06-30 1972-12-31 1973-12-31 1974-12-31 1975-12-31 1976-12-31
+1977-12-31 1978-12-31 1979-12-31 1981-06-30 1982-06-30 1983-06-30
+1985-06-30 1987-12-31 1989-12-31 1990-12-31 1992-06-30 1993-06-30
+1994-06-30 1995-12-31 1997-06-30 1998-12-31 2005-12-31 2008-12-31
+2012-06-30 2015-06-30 2016-12-31
+""".split())
+
 def require(condition, code="INVALID_RECORD"):
     if not condition:
         raise ValueError(code)
@@ -151,8 +161,13 @@ def validate_metadata(evidence):
 def instant(value):
     require(type(value) is str)
     require(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value))
+    leap = value[17:19] == "60"
+    if leap:
+        require(value[:10] in LEAP_SECOND_DATES and value[11:17] == "23:59:")
+        value = value[:17] + "59Z"
     try:
-        return datetime.fromisoformat(value)
+        # The second component places :60 after :59 but before the next day.
+        return datetime.fromisoformat(value), int(leap)
     except ValueError as error:
         raise ValueError("INVALID_RECORD") from error
 
