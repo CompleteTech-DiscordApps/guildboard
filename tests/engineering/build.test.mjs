@@ -61,39 +61,72 @@ test("missing compiler fails without completion", () => {
     clean(dir);
   }
 });
-test("interruption before publication leaves no completion", async () => {
+for (const phase of ["during Vite", "before publication"]) {
+  test(`interruption ${phase} leaves no completion`, async () => {
+    const dir = copy();
+    try {
+      fs.symlinkSync(path.join(root, "node_modules"), path.join(dir, "node_modules"), "dir");
+      const ready = path.join(dir, "ready");
+      const proceed = path.join(dir, "continue");
+      if (phase === "during Vite") {
+        fs.appendFileSync(
+          path.join(dir, "apps/activity/vite.config.mjs"),
+          `
+        import fs from "node:fs";
+        fs.writeFileSync(${JSON.stringify(ready)}, "vite");
+        await new Promise(() => setInterval(() => {}, 1000));
+      `,
+        );
+      }
+      const child = spawn(process.execPath, [path.join(root, "scripts/engineering/build.mjs")], {
+        cwd: dir,
+        env: {
+          ...process.env,
+          ENGINEERING_BUILD_TEST_READY: phase === "before publication" ? ready : "",
+          ENGINEERING_BUILD_TEST_CONTINUE: proceed,
+        },
+        stdio: "pipe",
+      });
+      let stderr = "";
+      child.stderr.on("data", (chunk) => {
+        stderr += chunk;
+      });
+      const exited = new Promise((resolve) =>
+        child.once("exit", (code, signal) => resolve({ code, signal })),
+      );
+      for (let i = 0; i < 2400 && !fs.existsSync(ready) && child.exitCode === null; i++)
+        await delay(100);
+      if (!fs.existsSync(ready)) {
+        child.kill("SIGKILL");
+        await exited;
+        assert.fail(`build never reached handshake: ${stderr}`);
+      }
+      child.kill("SIGKILL");
+      const result = await exited;
+      assert.equal(result.signal, "SIGKILL");
+      assert.equal(
+        fs.existsSync(path.join(dir, "engineering-build/activity/index.html")),
+        phase === "before publication",
+      );
+      assert.ok(!fs.existsSync(path.join(dir, "engineering-build/manifest.json")));
+    } finally {
+      clean(dir);
+    }
+  });
+}
+test("a Vite error removes partial Activity outputs and prevents completion", () => {
   const dir = copy();
   try {
-    fs.symlinkSync(path.join(root, "node_modules"), path.join(dir, "node_modules"), "dir");
-    const ready = path.join(dir, "ready");
-    const proceed = path.join(dir, "continue");
-    const child = spawn(process.execPath, [path.join(root, "scripts/engineering/build.mjs")], {
-      cwd: dir,
-      env: {
-        ...process.env,
-        ENGINEERING_BUILD_TEST_READY: ready,
-        ENGINEERING_BUILD_TEST_CONTINUE: proceed,
-      },
-      stdio: "pipe",
-    });
-    let stderr = "";
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk;
-    });
-    const exited = new Promise((resolve) =>
-      child.once("exit", (code, signal) => resolve({ code, signal })),
+    linkDependencies(dir);
+    fs.appendFileSync(
+      path.join(dir, "apps/activity/vite.config.mjs"),
+      'throw new Error("fixture bundle failure");',
     );
-    for (let i = 0; i < 600 && !fs.existsSync(ready) && child.exitCode === null; i++)
-      await delay(100);
-    if (!fs.existsSync(ready)) {
-      child.kill("SIGKILL");
-      await exited;
-      assert.fail(`build never reached handshake: ${stderr}`);
-    }
-    child.kill("SIGKILL");
-    const result = await exited;
-    assert.equal(result.signal, "SIGKILL");
-    assert.ok(!fs.existsSync(path.join(dir, "engineering-build/manifest.json")));
+    const result = run(dir);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /fixture bundle failure/);
+    assert.ok(!fs.existsSync(path.join(dir, "engineering-build")));
+    assert.ok(!fs.existsSync(path.join(dir, "apps/activity/dist")));
   } finally {
     clean(dir);
   }
@@ -109,7 +142,19 @@ test("successful builds remove stale output and bind hashes deterministically", 
     assert.ok(!fs.existsSync(path.join(dir, "apps/activity/dist/deleted.js")));
     const manifest = fs.readFileSync(path.join(dir, "engineering-build/manifest.json"), "utf8");
     const completed = JSON.parse(manifest);
-    assert.ok(Object.keys(completed.outputs).length > 0);
+    const bundle = "engineering-build/activity";
+    const assets = fs.readdirSync(path.join(dir, bundle, "assets"));
+    for (const extension of [".js", ".css"])
+      assert.ok(assets.some((file) => file.endsWith(extension)));
+    for (const file of ["index.html", ...assets.map((name) => `assets/${name}`)]) {
+      const relative = `${bundle}/${file}`;
+      assert.equal(
+        completed.outputs[relative],
+        createHash("sha256")
+          .update(fs.readFileSync(path.join(dir, relative)))
+          .digest("hex"),
+      );
+    }
     const recipe = "scripts/engineering/build.mjs";
     const recipeDigest = createHash("sha256")
       .update(fs.readFileSync(path.join(dir, recipe)))
@@ -149,7 +194,7 @@ test("actual boundary CLI rejects a forbidden import", () => {
 function linkDependencies(dir) {
   const modules = path.join(dir, "node_modules");
   fs.mkdirSync(path.join(modules, "@guildboard"), { recursive: true });
-  for (const name of ["typescript", "@types"]) {
+  for (const name of ["typescript", "@types", "vite", "react", "react-dom"]) {
     fs.symlinkSync(path.join(root, "node_modules", name), path.join(modules, name), "dir");
   }
   for (const group of ["apps", "packages"]) {
@@ -213,3 +258,26 @@ test("invalid consumer fails despite stale declarations and invalidates build co
     clean(dir);
   }
 });
+
+for (const [source, diagnostic] of [
+  ["(42).toUpperCase();", /TS2339/],
+  ["import '@guildboard/config';", /forbidden dependency/],
+]) {
+  test(`Activity workspace build blocks ${diagnostic} before bundling`, () => {
+    const dir = copy();
+    try {
+      linkDependencies(dir);
+      fs.appendFileSync(path.join(dir, "apps/activity/src/app.ts"), source);
+      const result = spawnSync("npm", ["run", "build", "--workspace", "@guildboard/activity"], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+      assert.notEqual(result.status, 0);
+      assert.match(result.stdout + result.stderr, diagnostic);
+      assert.ok(!fs.existsSync(path.join(dir, "engineering-build/manifest.json")));
+      assert.ok(!fs.existsSync(path.join(dir, "engineering-build/activity")));
+    } finally {
+      clean(dir);
+    }
+  });
+}

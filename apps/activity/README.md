@@ -6,8 +6,10 @@ remains a separate client-side seam. SDK, canvas and server integration are futu
 work.
 
 From the repository root, install with `npm ci --ignore-scripts` on Node 24 and
-run `npm run build`. The static bundle is written to `engineering-build/activity`;
-the TypeScript workspace output remains in `apps/activity/dist`. Run
+run `npm run build` or `npm run build --workspace @guildboard/activity`.
+Both commands check workspace boundaries and types before bundling the Activity.
+The completed `engineering-build/manifest.json` covers the static files in
+`engineering-build/activity` and workspace outputs including `apps/activity/dist`. Run
 `node --test tests/engineering/activity-scaffold.test.mjs` for the shell smoke
 test. Local output does not establish Discord, VPS, device or accessibility
 acceptance.

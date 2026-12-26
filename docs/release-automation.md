@@ -34,8 +34,10 @@ provide that body before candidate review.
 
 Staging checks the complete recorded engineering input and output inventories,
 the build versions and file digests, and the input bytes in Git. It packages the
-compiled outputs, completed engineering build manifest, pinned settings, build
-entry point, recipe and indexed provenance. It sorts the checksum index by
+compiled workspace outputs and the static bundle under `engineering-build/activity`,
+including its HTML entry and hashed assets. It also packages the completed build
+manifest, pinned settings, build entry point, recipe and indexed provenance.
+It sorts the checksum index by
 distribution path and derives the exact artifact, manifest and notes digests.
 The engineering build manifest records the build entry point in its input
 inventory. Staging rejects outputs whose recorded recipe differs from the

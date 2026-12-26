@@ -485,8 +485,8 @@
       "revision": 1,
       "boundary": "apps/activity/package.json",
       "old_sha256": "339976ae187be69e7399dafe82f0806b6dd527320d73874bfdc051fb07a661cf",
-      "new_sha256": "b732fa55e8c00a7bbf68b0b255a5804028ba395c7fc3aa71aef202cdabc8adc6",
-      "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
+      "new_sha256": "1f56e311e5c453016e5ea701ec3c83b532b27e08e206d1689f892294cbc6e062",
+      "rationale": "Route the Activity workspace through the root checks so only a checked bundle can complete the build.",
       "alternatives": [
         "Defer the Activity shell until product integration is ready."
       ],
@@ -494,7 +494,7 @@
         "docs/adr/0400-activity-interface.md"
       ],
       "test_evidence": [
-        "tests/engineering/activity-scaffold.test.mjs"
+        "tests/engineering/build.test.mjs"
       ]
     },
     {

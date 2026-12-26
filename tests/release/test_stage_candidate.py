@@ -33,7 +33,11 @@ class StageCandidateTests(unittest.TestCase):
             "apps/api/package.json": b'{"name":"@guildboard/api","version":"0.0.0"}\n',
             "apps/api/src/index.ts": b"export const marker = true;\n",
         }
-        self.build_outputs = {"apps/api/dist/index.js": b"export const marker = true;\n"}
+        self.build_outputs = {
+            "apps/api/dist/index.js": b"export const marker = true;\n",
+            "engineering-build/activity/index.html": b'<script src="/assets/app.js"></script>',
+            "engineering-build/activity/assets/app.js": b"console.log('fixture');",
+        }
         self.write_source(self.inputs)
         self.git("add", ".")
         self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
@@ -114,6 +118,8 @@ class StageCandidateTests(unittest.TestCase):
         first, second = self.assemble(), self.assemble()
         self.assertEqual(first, second)
         identity = release.stage(self.output, first)
+        for name, data in self.build_outputs.items():
+            self.assertEqual((self.output / identity["version"] / name).read_bytes(), data)
         alternate = self.root / "alternate"
         alternate.mkdir(mode=0o700)
         self.assertEqual(release.stage(alternate, second), identity)
@@ -288,9 +294,22 @@ class StageCandidateTests(unittest.TestCase):
         report = release.dry_run(other, version, path, release.digest(pin), self.today)
         self.assertEqual(report["category"], "mvp-publication")
 
+    def test_legacy_manifest_without_activity_is_rejected(self):
+        for path in self.build_outputs:
+            if path.startswith("engineering-build/activity/"):
+                (self.checkout / path).unlink()
+                del self.build["outputs"][path]
+        self.write_source({release.BUILD: release.canonical(self.build)})
+        with self.assertRaisesRegex(release.Invalid, "build-outputs"):
+            self.assemble()
+
     def test_build_missing_tampered_or_unlisted_files_are_rejected(self):
         for relative, data, category in [
             (release.BUILD, None, "build-manifest"),
+            ("engineering-build/activity/index.html", None, "build-outputs"),
+            ("engineering-build/activity/assets/app.js", None, "build-outputs"),
+            ("engineering-build/activity/assets/app.js", b"changed", "build-digests"),
+            ("engineering-build/activity/extra.js", b"extra", "build-outputs"),
             ("apps/api/dist/index.js", b"wrong", "build-digests"),
             ("apps/api/src/index.ts", b"other source", "source-inputs"),
             ("apps/api/dist/unlisted", b"extra", "build-outputs"),

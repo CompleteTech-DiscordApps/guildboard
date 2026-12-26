@@ -3,7 +3,7 @@
   "boundaries": {
     "apps/activity/README.md": "9c197a9384095817868ef86e4c60d2047951293f1f319df84709dd12fa90fce9",
     "apps/activity/index.html": "631685c8d9633cf19039647143cae4dab7fd30efab08b2873c25f6307ea12106",
-    "apps/activity/package.json": "b732fa55e8c00a7bbf68b0b255a5804028ba395c7fc3aa71aef202cdabc8adc6",
+    "apps/activity/package.json": "1f56e311e5c453016e5ea701ec3c83b532b27e08e206d1689f892294cbc6e062",
     "apps/activity/src/app.ts": "e9bcc67916e41acee9be013999a9eec46e9561998d736e32c47a942535d94b5c",
     "apps/activity/src/index.ts": "eadb0f7accd03390e947e9497b214580f52884013ff3b46f0f1db90970013896",
     "apps/activity/src/main.ts": "80b463f35269a5c3f183098f2bf9c4dfe4e1237dcfc863d7c1237418b3d23311",

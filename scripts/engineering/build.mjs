@@ -16,14 +16,14 @@ const projects = [
 const output = "engineering-build";
 const recipe = "scripts/engineering/build.mjs";
 const hash = (file) => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
-function files(dir) {
+function files(dir, source = false) {
   return fs
     .readdirSync(dir, { withFileTypes: true })
     .flatMap((entry) => {
       const file = path.join(dir, entry.name);
       if (entry.isSymbolicLink()) throw new Error(`unexpected symlink: ${file}`);
       if (entry.isDirectory())
-        return ["dist", "node_modules"].includes(entry.name) ? [] : files(file);
+        return source && ["dist", "node_modules"].includes(entry.name) ? [] : files(file, source);
       return [file];
     })
     .sort();
@@ -48,7 +48,7 @@ try {
       "package-lock.json",
       "tsconfig.base.json",
       recipe,
-      ...projects.flatMap(files),
+      ...projects.flatMap((project) => files(project, true)),
     ].sort();
   const inputs = inputPaths();
   const inputHashes = Object.fromEntries(inputs.map((file) => [file, hash(file)]));
@@ -59,12 +59,19 @@ try {
     if (result.error || result.status !== 0)
       throw new Error(`build failed: ${project}: ${result.error || result.status}`);
   }
+  const { build } = await import("vite");
+  await build({ root: "apps/activity" });
+  const bundle = files(`${output}/activity`);
+  if (!bundle.includes(`${output}/activity/index.html`)) throw new Error("missing Activity entry");
   if (
     inputs.some((file) => hash(file) !== inputHashes[file]) ||
     JSON.stringify(inputs) !== JSON.stringify(inputPaths())
   )
     throw new Error("inputs changed during build");
-  const outputs = projects.flatMap((project) => files(`${project}/dist`)).sort();
+  const outputs = projects
+    .flatMap((project) => files(`${project}/dist`))
+    .concat(bundle)
+    .sort();
   const manifest = {
     format: 1,
     rootVersion: rootPackage.version,
@@ -72,7 +79,6 @@ try {
     inputs: inputHashes,
     outputs: Object.fromEntries(outputs.map((file) => [file, hash(file)])),
   };
-  fs.mkdirSync(output);
   fs.writeFileSync(`${output}/manifest.pending`, JSON.stringify(manifest, null, 2) + "\n", {
     flag: "wx",
   });
@@ -86,5 +92,6 @@ try {
 } catch (error) {
   console.error(error.message);
   fs.rmSync(output, { recursive: true, force: true });
+  fs.rmSync("apps/activity/dist", { recursive: true, force: true });
   process.exitCode = 1;
 }
