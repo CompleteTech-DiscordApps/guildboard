@@ -47,10 +47,9 @@ an opaque session; client context and role claims are not authority.
 
 Under [T1 refresh and revocation](workstreams/T1.md#refresh-and-revocation),
 stale or unavailable authority fails closed. A refresh requires newer, freshly
-verified evidence for the same user and scope; it rotates the handle and
-advances the generation while preserving the original hard expiry. If rotation
-fails after newer evidence is accepted, the old session is retired. Renewal
-beyond hard expiry requires a fresh authorization transaction. Protected
+verified evidence for the same user and scope. Evidence refresh preserves the
+session ID, handle, generation and original hard expiry. Renewal beyond hard
+expiry requires a fresh authorization transaction and a new session. Protected
 HTTP/WSS use and releases recheck session, membership, scope and policy; a
 previously committed write remains durable even if its later release is denied.
 Actual provider binding, session carrier, cookies and runtime ordering require
