@@ -6,10 +6,31 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ADR = (ROOT / "docs/adr/0401-test-harness.md").read_text()
-HANDOFF = (ROOT / "docs/workstreams/T12.md").read_text().split("### ADR 0401", 1)[1]
+WORKSTREAM = (ROOT / "docs/workstreams/T12.md").read_text()
+HANDOFF = WORKSTREAM.split("### ADR 0401", 1)[1].split("\n### ", 1)[0]
 
 
 class TestHarnessDecision(unittest.TestCase):
+    def test_t12_handoff_preserves_snapshot_fixture_and_adr(self):
+        snapshot_heading = "### Offline snapshot observation fixture (GB-T12.03.02.T1)"
+        self.assertEqual(WORKSTREAM.count(snapshot_heading), 1)
+        snapshot = WORKSTREAM.split(snapshot_heading, 1)[1].split("\n### ", 1)[0]
+        self.assertIn("`scripts/verification/t12_snapshot_observations.py`", snapshot)
+        self.assertIn("-p test_t12_snapshot_observations.py", snapshot)
+        self.assertIn("Real crash, database, backup, asset, Discord and VPS recovery remain unproven", snapshot)
+        self.assertIn("[ADR 0401](../adr/0401-test-harness.md) (**proposed**", HANDOFF)
+
+    def test_offline_process_workflow_preserves_fixture_class(self):
+        lane = next(line for line in ADR.splitlines() if line.startswith("| 2. Unit"))
+        self.assertIn("`offline-verification.yml`", lane)
+        self.assertIn("path-filtered", lane)
+        self.assertIn("`fake` (`fixture`) for the offline process workflow", lane)
+        self.assertIn("`run_offline_fixtures.py` runs only the process harness suite with `python -O`", ADR)
+        handoff = " ".join(HANDOFF.split())
+        self.assertIn("`offline-verification.yml` runs the optimized process harness as `fake` (`fixture`) evidence", handoff)
+        self.assertIn("[delivery fixture](../verification/t12-delivery-fixture.md)", handoff)
+        self.assertIn("[snapshot observation fixture](#offline-snapshot-observation-fixture-gb-t120302t1)", handoff)
+
     def test_authority_constraints_distinguish_proposed_interaction_view(self):
         constraints = ADR.split("## Evidence", 1)[0]
         self.assertIn("Accepted [GB-T0.S1 system contract]", constraints)
