@@ -499,6 +499,23 @@
       "test_evidence": [
         "packages/config/test/verify-parsers.test.ts"
       ]
+    },
+    {
+      "id": "DEC-0029",
+      "revision": 1,
+      "boundary": "apps/api/src/telemetry.ts",
+      "old_sha256": null,
+      "new_sha256": "4e78ee6cd9e7198b6cedc3b90e09d922da8ee2d7ff2f04fc2bef694988afff0a",
+      "rationale": "Compose restricted operational logging, authenticated loopback metrics and bounded shutdown through trusted deployment ports under ADR 0302.",
+      "alternatives": [
+        "Defer composition until the runtime and deployment integrations exist."
+      ],
+      "controls": [
+        "docs/adr/0302-observability-backup-and-recovery.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/t11-telemetry.test.mjs"
+      ]
     }
   ]
 }

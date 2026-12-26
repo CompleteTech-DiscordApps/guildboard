@@ -1,0 +1,171 @@
+import { createServer, type Server } from "node:http";
+import { performance } from "node:perf_hooks";
+import { createOperationalLogReporter } from "./operational-log-reporter.js";
+import { createOperationalMetricRecorderV1 } from "./operational-metric-recorder.js";
+import {
+  createGracefulShutdownCoordinator,
+  type GracefulShutdownOptions,
+} from "./graceful-shutdown.js";
+
+type Recorder = NonNullable<ReturnType<typeof createOperationalMetricRecorderV1>>;
+type Window = Readonly<{
+  snapshot: ReturnType<Recorder["snapshot"]>;
+  status: ReturnType<Recorder["status"]>;
+}>;
+type Options = Readonly<{
+  startUtc: string;
+  endUtc: string;
+  approvedBuckets?: unknown;
+  boundary: Parameters<typeof createOperationalLogReporter>[0]["boundary"];
+  capacity: number;
+  counterLimit: number;
+  port: number;
+  /** Trusted dedicated restricted journal transport, never stdout or stderr. */
+  journal: (line: string, signal: AbortSignal) => PromiseLike<void> | void;
+  /** Trusted runtime credential verifier. */
+  authenticate: (authorization: string) => boolean;
+  /** Restricted accountable access evidence; a failure prevents a successful scrape. */
+  access: (outcome: "allowed" | "denied") => PromiseLike<void> | void;
+  /** Seal coverage evidence and confirm authenticated exact-window receipt or encrypted durable spool. */
+  finalWindow: (window: Window, signal: AbortSignal) => PromiseLike<boolean> | boolean;
+  drainMs: number;
+  reconnectMs: number;
+  flushMs: number;
+  closeSocketsWithReconnectGuidance: GracefulShutdownOptions["closeSocketsWithReconnectGuidance"];
+}>;
+
+/** The deployment owns restricted transports, credentials, window evidence and signal wiring. */
+export function createTelemetry(options: Options) {
+  const { port, journal, authenticate, access, finalWindow } = options;
+  if (
+    !Number.isInteger(port) ||
+    port < 0 ||
+    port > 65535 ||
+    typeof journal !== "function" ||
+    typeof authenticate !== "function" ||
+    typeof access !== "function" ||
+    typeof finalWindow !== "function"
+  ) {
+    throw new TypeError("Invalid telemetry configuration");
+  }
+  const recorder = createOperationalMetricRecorderV1(
+    options.startUtc,
+    options.endUtc,
+    options.approvedBuckets,
+  );
+  if (!recorder) throw new TypeError("Invalid telemetry configuration");
+  const logs = createOperationalLogReporter({
+    boundary: options.boundary,
+    capacity: options.capacity,
+    counterLimit: options.counterLimit,
+    sink: (record, signal) => journal(JSON.stringify(record) + "\n", signal),
+  });
+  let sealed = false;
+  const metrics = Object.freeze({
+    increment: (...args: Parameters<Recorder["increment"]>) =>
+      !sealed && recorder.increment(...args),
+    setGauge: (...args: Parameters<Recorder["setGauge"]>) => !sealed && recorder.setGauge(...args),
+    observe: (...args: Parameters<Recorder["observe"]>) => !sealed && recorder.observe(...args),
+    reportMissing: (...args: Parameters<Recorder["reportMissing"]>) =>
+      !sealed && recorder.reportMissing(...args),
+    snapshot: recorder.snapshot,
+    status: recorder.status,
+  });
+  const server: Server = createServer((req, res) => {
+    void (async () => {
+      let allowed = false;
+      try {
+        const credential = req.headers.authorization;
+        allowed =
+          req.method === "GET" &&
+          req.url === "/metrics" &&
+          typeof credential === "string" &&
+          credential.length > 0 &&
+          authenticate(credential) === true;
+      } catch {
+        /* Fail closed. */
+      }
+      try {
+        await access(allowed ? "allowed" : "denied");
+      } catch {
+        res.writeHead(503).end();
+        return;
+      }
+      if (!allowed) {
+        res.writeHead(403).end();
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify({ snapshot: recorder.snapshot(), status: recorder.status() }));
+    })().catch(() => {
+      if (!res.headersSent) res.writeHead(503);
+      res.end();
+    });
+  });
+  let listening = false;
+  let started = false;
+  let stopping = false;
+  function closeListener() {
+    stopping = true;
+    if (listening) {
+      server.close();
+      server.closeAllConnections();
+      listening = false;
+    }
+  }
+  const shutdownCoordinator = createGracefulShutdownCoordinator({
+    drainMs: options.drainMs,
+    reconnectMs: options.reconnectMs,
+    flushMs: options.flushMs,
+    closeSocketsWithReconnectGuidance: options.closeSocketsWithReconnectGuidance,
+    flushTelemetry: async (signal) => {
+      const deadline = performance.now() + options.flushMs;
+      signal.addEventListener("abort", closeListener, { once: true });
+      try {
+        sealed = true;
+        const window = Object.freeze({ snapshot: recorder.snapshot(), status: recorder.status() });
+        // Start both operations under the same deadline; a slow journal cannot consume the handoff budget.
+        const remaining = Math.max(1, Math.floor(deadline - performance.now()));
+        const logFlush = logs.close(remaining, signal);
+        const handoff = Promise.resolve().then(() => finalWindow(window, signal));
+        const [logResult, confirmed] = await Promise.all([logFlush, handoff]);
+        if (signal.aborted || logResult.outcome !== "drained" || confirmed !== true)
+          throw new Error("Telemetry incomplete");
+      } finally {
+        closeListener();
+        signal.removeEventListener("abort", closeListener);
+      }
+    },
+  });
+  return Object.freeze({
+    logs,
+    metrics,
+    shutdownCoordinator,
+    listen: () =>
+      new Promise<{ address: string; port: number }>((resolve, reject) => {
+        if (started || stopping || !shutdownCoordinator.isAcceptingWork()) {
+          reject(new Error("Telemetry listener unavailable"));
+          return;
+        }
+        started = true;
+        server.once("error", reject);
+        server.listen(port, "127.0.0.1", () => {
+          server.removeListener("error", reject);
+          listening = true;
+          if (stopping) {
+            closeListener();
+            reject(new Error("Telemetry listener unavailable"));
+            return;
+          }
+          const address = server.address();
+          if (!address || typeof address === "string") {
+            closeListener();
+            reject(new Error("Telemetry listener unavailable"));
+            return;
+          }
+          resolve({ address: address.address, port: address.port });
+        });
+      }),
+    shutdown: shutdownCoordinator.shutdown,
+  });
+}
