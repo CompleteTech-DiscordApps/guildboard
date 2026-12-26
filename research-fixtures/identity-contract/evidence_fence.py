@@ -3,7 +3,9 @@
 Refreshes publish synthetic replies in completion order. Request intervals model
 overlap; publication versions fence cached evidence independently of the clock.
 The same check models session and signed interaction decisions at commit and
-release. No verified provider ordering or regrant path is modeled.
+release. An explicitly verified owner reply stands for synthetic provider proof
+that orders it after the accepted ownership, any conflicts and any removal of
+the candidate owner. No Discord proof source or role regrant path is modeled.
 """
 
 from dataclasses import dataclass
@@ -41,7 +43,7 @@ class EvidenceFence:
         self.removed_roles: dict[str, set[str]] = {}
         self.disputed_roles: dict[str, set[str]] = {}
         self.former_owner_seen_at: int | None = None
-        self.owner_order_unresolved = False
+        self.unrecorded_owner_conflict = False
 
     def refresh(
         self,
@@ -51,38 +53,38 @@ class EvidenceFence:
         roles: tuple[int, frozenset[str]] | None = None,
         owner: tuple[int, str] | None = None,
         completed_at: int | None = None,
+        owner_order_verified: bool = False,
     ) -> Evidence | None:
         if owner is not None:
-            self._publish_owner(*owner, completed_at)
+            self._publish_owner(*owner, completed_at, owner_order_verified)
         if roles is not None:
             self._publish_roles(member, *roles, completed_at)
         if self.ownership is None or member not in self.roles:
             return None
         return Evidence(member, channel, self.roles[member][-1].version, self.ownership.version)
 
-    def _publish_owner(self, started_at: int, owner: str, completed_at: int | None) -> None:
+    def _publish_owner(
+        self, started_at: int, owner: str, completed_at: int | None, order_verified: bool
+    ) -> None:
         completed_at = started_at if completed_at is None else completed_at
         previous = self.ownership
         version = 1 if previous is None else previous.version + 1
         self.ownership = Observation(version, started_at, completed_at, owner)
 
-        if owner in self.removed_owners:
-            self.former_owner_seen_at = completed_at
-            return
-        if self.owner_order_unresolved:
-            return
-        if owner == self.owner:
-            if self.former_owner_seen_at is not None and started_at > self.former_owner_seen_at:
-                self.former_owner_seen_at = None
-            return
-        if self.former_owner_seen_at is not None or (
-            previous is not None and started_at <= previous.completed_at
-        ):
-            self.owner_order_unresolved = True
-            return
-        if self.owner is not None:
-            self.removed_owners.add(self.owner)
-        self.owner = owner
+        if self.owner is None or order_verified:
+            if self.owner is not None and owner != self.owner:
+                self.removed_owners.add(self.owner)
+                self.removed_owners.discard(owner)
+            self.owner = owner
+            self.former_owner_seen_at = None
+            self.unrecorded_owner_conflict = False
+        elif owner != self.owner:
+            if owner in self.removed_owners:
+                self.former_owner_seen_at = completed_at
+            else:
+                self.unrecorded_owner_conflict = True
+        elif self.former_owner_seen_at is not None and started_at > self.former_owner_seen_at:
+            self.former_owner_seen_at = None
 
     def _publish_roles(
         self, member: str, started_at: int, roles: frozenset[str], completed_at: int | None
@@ -116,7 +118,7 @@ class EvidenceFence:
         if (
             evidence.member == self.owner
             and self.former_owner_seen_at is None
-            and not self.owner_order_unresolved
+            and not self.unrecorded_owner_conflict
         ):
             return True
         effective_roles = (

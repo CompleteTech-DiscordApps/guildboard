@@ -11,7 +11,7 @@ const indexRows = [
 test("real sign-ins require proven provider binding against stolen codes", () => {
   assert.match(adr, /attacker who obtains a victim's unused code/);
   assert.match(adr, /session with the victim's identity and real permissions/);
-  assert.match(adr, /Real authorization transactions stay disabled until P2 and P4 confirm/);
+  assert.match(adr, /Real authorization transactions stay disabled until .*P2 and P4 confirm/);
   assert.match(adr, /If verification fails or is unavailable, fail closed/);
   assert.doesNotMatch(adr, /risk is accepted for the experiment|only the PKCE wording changes/);
 });
@@ -19,7 +19,7 @@ test("real sign-ins require proven provider binding against stolen codes", () =>
 test("SDK sign-in cannot start without verified application and exact redirect binding", () => {
   assert.match(
     adr,
-    /Real authorization transactions stay disabled until P2 and P4 confirm.*S256 verifier, the approved application and the exact approved redirect parameters/,
+    /Real authorization transactions stay disabled until .*P2 and P4 confirm.*S256 verifier, the approved application and the exact approved redirect parameters/,
   );
   assert.match(
     adr,
@@ -45,6 +45,51 @@ test("P4 isolates exact redirect binding from redirect registration and local va
     controls,
     /If the SDK flow cannot establish both positive controls.*gate stays closed/,
   );
+});
+
+test("P4 confirms application binding using a redirect that works for both apps", () => {
+  const controls = adr.split("**P4 application controls.** ")[1]?.split("\n\n")[0];
+  assert.ok(controls);
+  assert.match(controls, /same approved redirect to both controlled applications/);
+  assert.match(
+    controls,
+    /successful Discord token exchanges.*each application.*own SDK-issued code/,
+  );
+  assert.match(
+    controls,
+    /fresh SDK-issued codes.*swap only the application and its valid credentials/,
+  );
+  assert.match(controls, /same redirect and each code's matching verifier/);
+  assert.match(controls, /Record Discord's exchange status and error classification/);
+  assert.match(controls, /either positive control fails.*inconclusive.*gate stays closed/);
+});
+
+test("SDK exchange requires proof of exactly identify before using the token", () => {
+  assert.match(
+    adr,
+    /^4\. .*Before using the token, verify from authoritative Discord evidence.*exactly `identify`/m,
+  );
+  assert.match(
+    adr,
+    /^4\. .*If the grant is missing, malformed, ambiguous or includes another scope.*discard/m,
+  );
+  assert.match(adr, /^5\. Only after the granted scope is verified.*current-user route/m);
+  assert.match(adr, /Real authorization transactions stay disabled until P1 verifies/);
+  assert.match(adr, /\| P1 \|.*successful `identify`.*extra scope.*missing.*malformed/);
+});
+
+test("pre-claim binding failure leaves the correctly bound exchange one claim", () => {
+  assert.match(
+    adr,
+    /^3\. .*Before claiming.*syntax.*expiry.*scope.*application.*origin.*redirect.*guild.*channel.*atomic/m,
+  );
+  assert.match(
+    adr,
+    /\| Pre-claim binding mismatch.*\| `UNAUTHENTICATED` \|.*open transaction is unchanged/,
+  );
+  assert.match(adr, /\| Discord refuses the code.*\|.*\| The claimed transaction is retired/);
+  assert.match(adr, /\| Ambiguous exchange outcome.*\|.*\| The claimed transaction is retired/);
+  assert.match(adr, /correctly bound request can still claim the same transaction once/);
 });
 
 test("unsupported channel types, including threads, fail closed for both callers", () => {
@@ -125,18 +170,21 @@ test("ownership has its own version and transfers invalidate both member fences"
   assert.match(adr, /\| P7 \|.*ownership.*\|.*former owner's cached channel access/);
 });
 
-test("conflicting former-owner replies cannot create an unverified reverse transfer", () => {
+test("ownership changes require provider ordering regardless of local removal history", () => {
   assert.match(
     adr,
-    /reply naming a previously removed owner conflicts with the last accepted owner/,
+    /Any reply naming a different owner conflicts with the last accepted owner.*absent from local history/,
   );
   assert.match(adr, /Retain the last accepted owner and existing removal records/);
-  assert.match(adr, /Record a reverse transfer.*only after verified provider ordering/);
+  assert.match(
+    adr,
+    /Only verified provider ordering.*grant owner-derived access to the candidate.*durable removal/,
+  );
   assert.match(
     adr,
     /new read sent after those replies completed that confirms the last accepted owner/,
   );
-  assert.match(adr, /The former owner's removal stays in force/);
+  assert.match(adr, /Those removal records stay in force/);
 });
 
 test("a later REST read cannot restore authority fenced by an observed removal", () => {

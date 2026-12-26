@@ -73,6 +73,23 @@ class IdentityContractTest(unittest.TestCase):
             with self.subTest(status=status, intent=intent):
                 self.assert_unchanged(exchange, status, self.pending, intent, self.evidence, self.membership, self.now)
 
+    def test_binding_mismatch_leaves_the_same_transaction_available_for_one_exchange(self):
+        status, after_mismatch = exchange(
+            self.pending, self.intent | {"binding": "binding-b"}, self.evidence, self.membership, self.now
+        )
+        self.assertEqual(status, "UNAUTHENTICATED")
+        self.assertEqual(after_mismatch, self.pending)
+
+        status, after_success = exchange(
+            after_mismatch, self.intent, self.evidence, self.membership, self.now
+        )
+        self.assertEqual(status, "OK")
+        self.assertIsNotNone(after_success.session)
+        self.assertIsNone(after_success.transaction)
+        self.assert_unchanged(
+            exchange, "UNAUTHENTICATED", after_success, self.intent, self.evidence, self.membership, self.now
+        )
+
     def test_exchange_requires_bound_fresh_transaction_and_trusted_evidence(self):
         cases = (
             ("UNAUTHENTICATED", self.intent | {"binding": "binding-b"}, self.evidence, self.now),

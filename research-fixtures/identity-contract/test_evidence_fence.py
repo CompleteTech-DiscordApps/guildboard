@@ -22,18 +22,53 @@ class EvidenceFenceTest(unittest.TestCase):
         self.assertTrue(self.fence.allows(cached, now=100))
         self.assertTrue(self.fence.allows(new_owner_cached, now=100))
 
-        # B publishes the transfer even though the member being refreshed cannot view B.
+        # An unverified change through B fences both owners, including cached access in A.
         channel_b = self.fence.refresh("former-owner", "channel-b", owner=(101, "new-owner"))
         self.assertFalse(self.fence.allows(channel_b, now=101))
         self.assertFalse(self.fence.allows(cached, now=101))
         self.assertFalse(self.fence.allows(new_owner_cached, now=101))
-        channel_a = self.fence.refresh("former-owner", "channel-a")
-        self.assertFalse(self.fence.allows(channel_a, now=101))
+        self.assertFalse(self.fence.allows(self.fence.refresh("former-owner", "channel-a"), now=101))
+        self.assertFalse(self.fence.allows(self.fence.refresh("new-owner", "channel-a"), now=101))
+        self.assertTrue(self.fence.allows(self.fence.refresh("new-owner", "channel-b"), now=101))
+        self.assertEqual(self.fence.removed_owners, set())
 
-        new_owner = self.fence.refresh("new-owner", "channel-a", roles=(102, frozenset()))
-        self.assertTrue(self.fence.allows(new_owner, now=102))
-        old_owner = self.fence.refresh("former-owner", "channel-a", owner=(103, "former-owner"))
-        self.assertFalse(self.fence.allows(old_owner, now=103))
+        # B can publish a verified transfer even when its own member cannot view B.
+        self.fence.refresh(
+            "former-owner", "channel-b", owner=(102, "new-owner"), owner_order_verified=True
+        )
+        self.assertFalse(self.fence.allows(self.fence.refresh("former-owner", "channel-a"), now=102))
+        self.assertTrue(self.fence.allows(self.fence.refresh("new-owner", "channel-a"), now=102))
+        self.assertEqual(self.fence.removed_owners, {"former-owner"})
+
+    def test_stale_owner_outside_history_cannot_gain_access_or_record_a_removal(self):
+        # The fixture starts after the current owner took over; the older tenure is unknown.
+        prepared_write = self.fence.refresh(
+            "current-owner", "channel-a", roles=(100, frozenset()), owner=(100, "current-owner")
+        )
+        queued_release = self.fence.refresh("current-owner", "channel-b")
+        self.assertTrue(self.fence.allows(prepared_write, now=100))
+        self.assertTrue(self.fence.allows(queued_release, now=100))
+
+        for now, reported_owner in ((101, "older-owner"), (102, "current-owner"), (103, "older-owner")):
+            with self.subTest(now=now, reported_owner=reported_owner):
+                self.fence.refresh(
+                    "older-owner", "channel-b", roles=(now, frozenset()), owner=(now, reported_owner)
+                )
+                self.assertFalse(self.fence.allows(prepared_write, now=now))
+                self.assertFalse(self.fence.allows(queued_release, now=now))
+                for member in ("current-owner", "older-owner"):
+                    for channel in ("channel-a", "channel-b"):
+                        self.assertFalse(self.fence.allows(self.fence.refresh(member, channel), now=now))
+                self.assertEqual(self.fence.owner, "current-owner")
+                self.assertEqual(self.fence.removed_owners, set())
+
+        confirmed = self.fence.refresh(
+            "current-owner", "channel-a", owner=(104, "current-owner"), owner_order_verified=True
+        )
+        self.assertTrue(self.fence.allows(confirmed, now=104))
+        self.assertFalse(self.fence.allows(prepared_write, now=104))
+        self.assertFalse(self.fence.allows(self.fence.refresh("older-owner", "channel-b"), now=104))
+        self.assertEqual(self.fence.removed_owners, set())
 
     def test_later_request_with_pre_removal_roles_cannot_restore_access(self):
         original_roles = frozenset({"removed-role", "retained-role"})
@@ -115,6 +150,7 @@ class EvidenceFenceTest(unittest.TestCase):
         owner_write = self.fence.refresh(
             "current-owner", "channel-a",
             roles=(101, frozenset({"retained-role"})), owner=(101, "current-owner"),
+            owner_order_verified=True,
         )
         self.assertTrue(self.fence.allows(owner_write, now=101))
 
