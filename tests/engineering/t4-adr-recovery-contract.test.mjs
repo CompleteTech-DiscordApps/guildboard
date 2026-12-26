@@ -583,3 +583,31 @@ test("evidence expiry retries only the affected fence and distinguishes loss fro
     /confirmed\s+membership or channel loss invalidates the session with\s+`UNAUTHENTICATED` and\s+closes its open sockets while concealed board lookups keep `NOT_FOUND`/,
   );
 });
+
+test("rollback accounts for admitted work beyond socket drain", () => {
+  const rollback = adr
+    .split("### Compatibility, migration, and rollback boundary")[1]
+    .split("## Consumer handoffs")[0];
+  assert.doesNotMatch(rollback, /requires only draining/);
+  assert.match(rollback, /ADR 0402 D6.*0402-deployment\.md/);
+  assert.match(rollback, /Fence all admission.*HTTP.*WebSocket.*bot.*background/);
+  assert.match(rollback, /quiescence.*account for every admitted attempt/);
+  assert.match(rollback, /uncertain commit.*scoped operation identity, digest and preconditions/);
+  assert.match(rollback, /compatibility and readiness.*current schema, assets and dependencies/);
+  assert.match(adr, /TC-T4-14.*HTTP edit.*last socket.*admission stays closed/);
+});
+
+test("client identity invalidates the entire presence publication", () => {
+  const privacy = adr.split("**Presence privacy and logging hygiene**")[1].split("###")[0];
+  assert.doesNotMatch(privacy, /strip/i);
+  assert.match(privacy, /Silently drop the entire.*client-supplied identity field/);
+  assert.match(privacy, /Only after validation and authorization.*`actorUserId`.*session/);
+  assert.match(adr, /TC-T4-13.*forged `actorUserId`.*no reply or broadcast.*original deadline/);
+});
+
+test("index ordering evidence is separate from editor key compatibility", () => {
+  const order = adr.split("**Layer order via fractional index string**")[1].split("#### 4.")[0];
+  assert.doesNotMatch(order, /compatible with Excalidraw/);
+  assert.match(order, /grammar.*Excalidraw `0\.18\.1`.*unproven/);
+  assert.match(adr, /TC-T4-06.*T3.*generator.*validator.*alphabet.*prefix.*suffix/);
+});
