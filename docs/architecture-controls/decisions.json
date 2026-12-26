@@ -559,7 +559,7 @@
       "revision": 1,
       "boundary": "apps/api/src/operation-rate-limit.ts",
       "old_sha256": null,
-      "new_sha256": "bef9725e83643fa08bf0a898e8b4c28d3c64b0750fb924c01b3e769944b16b96",
+      "new_sha256": "9cf1f1292533b67c6e06f3c140e8fc0a4ab136702b9554d1647e948c8d4aa150",
       "rationale": "Represent provisional ADR 0301 limits and fail closed until trusted integration and missing limits are available.",
       "alternatives": [
         "Defer all reusable decisions until runtime integration is available."
