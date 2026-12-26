@@ -189,6 +189,38 @@ after(async () => {
   assert.deepEqual(scriptErrors, [], "Fixture had no uncaught browser errors");
 });
 
+test("shell uses each Discord safe-area inset before the browser inset", async () => {
+  await open();
+  const browserInsets = { top: 9, right: 10, bottom: 0, left: 12 };
+  const discordInsets = { top: 21, right: 0, bottom: 34, left: 25 };
+  const edges = Object.keys(browserInsets);
+  const padding = () => evaluate((edges) => {
+    const style = getComputedStyle(document.getElementById("shell"));
+    return edges.map((edge) => parseFloat(style.getPropertyValue("padding-" + edge)));
+  }, edges);
+  const baseline = await padding();
+  const withInsets = (insets) => edges.map((edge, index) => baseline[index] + insets[edge]);
+  await command("Emulation.setSafeAreaInsetsOverride", { insets: browserInsets });
+  try {
+    await evaluate((insets) => {
+      for (const [edge, inset] of Object.entries(insets)) {
+        document.documentElement.style.setProperty(`--discord-safe-area-inset-${edge}`, `${inset}px`);
+      }
+    }, discordInsets);
+    assert.deepEqual(await padding(), withInsets(discordInsets));
+
+    await evaluate((edges) => {
+      for (const edge of edges) {
+        document.documentElement.style.removeProperty(`--discord-safe-area-inset-${edge}`);
+      }
+    }, edges);
+    assert.deepEqual(await padding(), withInsets(browserInsets));
+  } finally {
+    await command("Emulation.setSafeAreaInsetsOverride", { insets: {} });
+  }
+  assert.deepEqual(await padding(), baseline);
+});
+
 test("native keyboard order, skip link, dialog containment and focus return", async () => {
   await open();
   await press("Tab");
