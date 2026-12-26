@@ -253,11 +253,31 @@ class RolesDecisionGuards(unittest.TestCase):
         self.assertIn('#67', entry[3])
         self.assertIn('through `/setup`', ' '.join(T2.split()))
 
-    def test_unmerged_decisions_are_marked_pending_where_referenced(self):
-        related = section('### Related decisions pending')
-        pending = dict(re.findall(r'^- ADR (\d{4}) \(([^)]+)\) is pending and not yet merged\.', related, re.M))
-        self.assertEqual(pending, {'0100': 'identity and sessions', '0120': 'API and bot'})
-        self.assertNotRegex(ADR.replace(related, ''), r'\bADR (0100|0120)\b')
+    def test_related_decisions_match_the_adr_index(self):
+        related = section('### Related decisions')
+        for number in ('0100', '0202'):
+            link = row(INDEX, f'`{number}`')[1].split('](')[1]
+            self.assertIn(f'[ADR {number}]({link}', related)
+            self.assertNotIn(f'ADR {number} (', related)
+        self.assertIn('ADR 0120 (API and bot) is pending and not yet merged.', related)
+        self.assertNotRegex(INDEX, r'(?m)^(<<<<<<<|=======|>>>>>>>)')
+
+    def test_identity_fence_covers_delayed_losses_and_signed_commands(self):
+        evidence = section('### D8. Evidence freshness and Discord privileges')
+        self.assertIn('publish losses and conflicts before discarding a delayed reply', evidence)
+        self.assertIn('compatible source versions', evidence)
+        self.assertIn('all control actions', evidence)
+        self.assertIn('strict evidence of current Administrator permission',
+                      section('### D3. The first administrator and `/setup`'))
+        self.assertIn('losses and conflicts', row(section('### Abuse cases and expected outcomes'), '16')[-1])
+
+    def test_moderated_requests_and_lockdown_cleanup(self):
+        grants = section('### D5. Temporary grants and request-to-draw')
+        self.assertIn('only in `moderated` mode', grants)
+        self.assertIn('no moderator authority and no active grant', grants)
+        self.assertIn('clears any pending request for the recipient', grants)
+        self.assertIn('clears all pending requests and voids all active grants in its scope in the same commit',
+                      section('### D6. Restrictions and lockdown'))
 
     def test_member_erasure_preserves_generation_order(self):
         rule = section('### D7. Policy generation and immediate revocation')

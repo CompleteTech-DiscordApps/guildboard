@@ -45,11 +45,10 @@ python3 -B -m unittest discover -s tests/research -p 'test_t2_release_model.py' 
 
 These Python runs used only local fixtures. They establish the candidate baseline. The documentation regression tests check this ADR and its handoff for consistency. Runtime acceptance tests are still required as listed below. The separate dated Discord observation provides limited evidence for U2 and U5.
 
-### Related decisions pending
+### Related decisions
 
-ADR 0110 defines the following rules for its own scope. Reconcile any differences with the related decisions through ADR review when they are available.
-
-- ADR 0100 (identity and sessions) is pending and not yet merged. D2 defines how verified session and interaction callers enter the checks and when a session ends. D8 defines the evidence source, OAuth scope and freshness rules used here.
+- [ADR 0100](0100-identity-membership-sessions.md) governs current identity, session and membership evidence for D2, D3 and D8.
+- [ADR 0202](0202-modes-and-presentation.md) supplies the mode, request eligibility and cleanup rules for D2, D5 and D6. Apply both its transition guards and the action permissions below.
 - ADR 0120 (API and bot) is pending and not yet merged. D2 defines when a bot interaction may leave a private anti-replay admission row and what it records.
 
 ## Alternatives and decision
@@ -174,10 +173,10 @@ A guild starts `unconfigured`, with no mapping rows. Only an eligible `/setup` c
 1. The interaction is authentic by the T8 rules: Ed25519 signature over timestamp plus raw body, expected application, timestamp inside the accepted window, and a stable operation identity (T8-D4). Use D2 admission and receipt rules on replay. A replay of an accepted setup makes no second change and returns the original outcome when current authority permits its release.
 2. Require a signed guild invocation (`context == 0`) with a valid `guild_id` and invoking `member`. Separately verify the authorizing guild installation (T8-D3, D5). The signed `authorizing_integration_owners["0"]` must equal the signed `guild_id`. Reject direct messages and missing or mismatched guild installations before admission, even when a user installation supplies guild context. Only the verified guild ID selects the tenant. Command options cannot override it.
 3. The invoker is the guild owner or holds Discord's Administrator permission. Manage Guild, Manage Roles and every other permission are not enough. Evidence is one of these, taken from trusted data only:
-   - the signed payload's `member.permissions` (T8-D5) contains the Administrator bit at issuance, or
+   - the signed payload's `member.permissions` (T8-D5) contains the Administrator bit at issuance and the server obtains strict evidence of current Administrator permission under D8, or
    - the invoker's user ID equals the guild owner ID obtained by the server from Discord.
    The numeric value of the Administrator bit is not asserted in this ADR. The implementer pins it from the official permissions page (T2-D1) in a test. Bitsets are strings and need big-integer handling (T2-D1, T8-D6). If no evidence source can be shown to work against real Discord (U1, U2), setup stays disabled. It fails closed, and no other way in is added.
-4. The command names a bounded set of role mappings, with at least one role mapped to administrator. A malformed role ID gives `INVALID_MESSAGE` at D2 step 1. After checking eligibility, verify each role using resolved role data in the signed payload or a server-side lookup scoped to this guild (U6). If trusted evidence shows a well-formed role ID is absent from the verified guild, return `NOT_FOUND` whether the role is unknown or belongs to another guild. Unavailable evidence gives `DEPENDENCY_UNAVAILABLE`. Any failure rejects the whole set without command effects.
+4. The command names a bounded set of role mappings, with at least one role mapped to administrator. A malformed role ID gives `INVALID_MESSAGE` at D2 step 1. After checking eligibility, verify each role using a strict server-side lookup scoped to this guild (U6). If trusted evidence shows a well-formed role ID is absent from the verified guild, return `NOT_FOUND` whether the role is unknown or belongs to another guild. Unavailable evidence gives `DEPENDENCY_UNAVAILABLE`. Any failure rejects the whole set without command effects.
 5. One transaction creates the guild policy row, the mappings, the first audit event and generation 1. A unique key on the guild lets exactly one of two concurrent setups win. The other gets `CONFLICT` and no effect.
 
 Results: not eligible gives `FORBIDDEN`. Evidence unavailable gives `DEPENDENCY_UNAVAILABLE`. A bad signature gives the T8 transport rejection and no further processing.
@@ -241,6 +240,8 @@ A grant adds only `edit` on one board. It never gives visibility, membership, mo
 
 Grant record (logical, not a wire or SQL shape): `grantId`, `guildId`, `boardId`, `lineageId`, `recipientId`, `issuerId`, `issuedAt`, `expiresAt`, `modeEpoch` (value owned by T6), `state` (active, revoked, expired), `generation` at issue.
 
+Issue and use grants only in `moderated` mode. A direct grant clears any pending request for the recipient in the same commit.
+
 Who may grant: a member with `moderate` on that board. The issuer must not be the recipient. The recipient must be a current member with read, no edit restriction, and the board must not be under lockdown. Administrator status gives no right to grant. A `moderate` restriction alone does not block a fresh grant or approval for that recipient. A request approval is a grant issue and uses the same checks; the approver must not be the requester, and the requester is checked again with fresh evidence at approval.
 
 Expiry. The issuer may choose a lifetime from 1 to 60 minutes. The default is 10 minutes. Reject any client expiry or clock field at D2 step 1 with `INVALID_MESSAGE`. The server sets `expiresAt = issuedAt + lifetime`. A lifetime outside that range gives `INVALID_MESSAGE`. Times are taken from the one trusted transaction time source of the commit fence, not from client clocks or from separate worker clocks. A grant is valid only while `now < expiresAt` (the same strict comparison as the T2.S1 fixture). The check is made at the commit fence for every edit. A sweeper may mark expired grants and advance the generation so that clients learn quickly, but correctness never depends on it. A late edit is refused either with `FORBIDDEN` (deadline passed, nothing swept) or with `POLICY_STALE` (sweep committed first). Both have no effect. Which MySQL time function gives a stable value inside the transaction is not assumed (U9).
@@ -255,9 +256,9 @@ A mapping change or recovery confirmation voids active grants in the same transa
 
 Request-to-draw. T6 decides when the mode allows requests and what the mode epoch is. T2 decides authorization:
 
-- `request.submit` needs read, no edit restriction and no lockdown. A member has at most one pending request per board. A board has at most 50 pending requests. A pending request lives at most 15 minutes by server time. More requests than allowed give `RATE_LIMITED` or `CONFLICT` with no change.
+- `request.submit` requires a reader in `moderated` mode with no moderator authority and no active grant. An edit restriction or lockdown denies submission. A member has at most one pending request per board. A board has at most 50 pending requests. A pending request lives at most 15 minutes by server time. More requests than allowed give `RATE_LIMITED` or `CONFLICT` with no change.
 - `request.approve` and `request.deny` need `moderate`. The request must be pending, in this board, active lineage and mode epoch. Otherwise the result is `NOT_FOUND` for an unknown or foreign request and `CONFLICT` for one that is no longer pending or whose epoch ended.
-- A requester cannot approve their own request. A moderator who wants to draw needs another moderator. The recipient of an approval is always the requester.
+- A requester cannot approve their own request. A moderator who needs a grant must receive a direct grant from another moderator. The recipient of an approval is always the requester.
 - Leaving the mode or changing lineage ends all pending requests and active grants of that epoch (T6).
 
 Alternatives:
@@ -275,7 +276,7 @@ Alternatives:
 - A restriction denies one atom to one member on one board: `read`, `edit` or `moderate`. It has an optional server-time expiry and a reason from a bounded list. It beats every mapping and every grant. A read restriction denies every board action for that member on that board (T2.S1). Restrictions on `configure` do not exist in v1. Administrators are changed by mapping changes only.
 - Applying a restriction voids the member's grants on that board in the same commit (D5).
 - For applying or lifting a `read` or `edit` restriction, the caller needs `moderate` and the target's mapped union must lack both `moderate` and `configure`. For applying or lifting a `moderate` restriction, the caller needs `configure` and the target's mapped union must lack `configure`. Both rules require distinct actors. Compute the target's mapped union from current role evidence before restrictions and grants (D1). A `moderate` restriction therefore cannot make a mapped moderator eligible for a `read` or `edit` restriction. The caller's authority still passes the effective checks in D2.
-- Emergency lockdown is a persisted state, per board or per guild, separate from the T6 board mode `locked`. While it is on, new commands for `edit`, `request.submit`, `request.approve` and `grant.issue` are denied for everyone, including writers, moderators and administrators. Check lockdown at step 8, after receipt reconciliation and before target resolution. Reading continues. Revoking, restricting, lifting and mapping changes continue. Engaging lockdown voids all active grants in its scope in the same commit. Lifting it restores none.
+- Emergency lockdown is a persisted state, per board or per guild, separate from the T6 board mode `locked`. While it is on, new commands for `edit`, `request.submit`, `request.approve` and `grant.issue` are denied for everyone, including writers, moderators and administrators. Check lockdown at step 8, after receipt reconciliation and before target resolution. Reading continues. Revoking, restricting, lifting and mapping changes continue. Engaging lockdown clears all pending requests and voids all active grants in its scope in the same commit. Lifting it restores none.
 - A moderator or administrator can engage a board lockdown. A guild lockdown needs `configure`. Only `configure` lifts either. If a moderator engaged a lockdown in a guild with no working administrator, the board stays locked until recovery (D4). That is accepted: the choice is between this and an easy unlock.
 - T6's board mode `locked` stays a T6 input to step 13.
 
@@ -306,9 +307,9 @@ Alternatives:
 
 ### D8. Evidence freshness and Discord privileges
 
-- Role evidence comes from the server asking Discord, never from the client. It records the role ID list, the guild and user, an observation time taken before the request was sent, and a validity deadline. A response that arrives after a newer invalidation or generation change is dropped. A network error never extends an earlier deadline (T2 research).
-- Strict evidence is required for setup, recovery, mapping changes, grant issue, approval, restriction and lockdown lift. For server-fetched strict evidence, send each required Discord lookup after the action request arrived, without using cached evidence or joining an in-flight lookup. D3 specifies when the verified signed interaction itself supplies evidence.
-- Bounded evidence can be cached for ordinary edits and reads. Set its deadline from the observation time plus the configured validity window. The configured validity window is capped at 60 seconds and defaults to 60 seconds. Measurements (U7) may justify a shorter window. Evidence expires at its deadline. Unknown or expired evidence gives `DEPENDENCY_UNAVAILABLE`.
+- Role evidence comes from the server asking Discord, never from the client. It records the role ID list, the guild and user, an observation time taken before the request was sent, and a validity deadline. Apply the identity decision (§3) to both sessions and signed interactions. Under the member fence, publish losses and conflicts before discarding a delayed reply. Never let a stale response restore authority. Require verified provider ordering for grants after observed absence or removal and proof of compatible source versions at issuance, commit and release. Without the required proof, deny dependent actions with `DEPENDENCY_UNAVAILABLE`. Separate Discord REST reads have no established compatibility proof. A network error never extends an earlier deadline (T2 research).
+- Strict evidence is required for all control actions, including setup and recovery. For server-fetched strict evidence, send each required Discord lookup after the action request arrived, without using cached evidence or joining an in-flight lookup. A signed interaction identifies the caller but cannot establish current permissions or membership.
+- Bounded evidence can be cached for ordinary edits and reads. Use the oldest required source observation time. Set its deadline from the observation time plus the configured validity window. The configured validity window is capped at 60 seconds and defaults to 60 seconds. Measurements (U7) may justify a shorter window. Evidence expires at its deadline. Unknown or expired evidence gives `DEPENDENCY_UNAVAILABLE`.
 - Request only the `identify` user OAuth scope. The server uses the bot to obtain membership, role and channel-access evidence. Start with no bot permissions and add only those T1 and T8 show are needed (T8 research). Guildboard must not ask for Administrator, Manage Guild, Manage Roles, member listing or message content for board authorization. The `GUILD_MEMBERS` intent (T2-D2) can speed up invalidation. Strict fetches and bounded evidence deadlines apply with or without it.
 - Honest guarantee. Application revocation is immediate at the fence once committed. Discord changes become visible to Guildboard only when observed, and no bound is documented (T2-D4, D5, D7). A write by a member whose Discord role was removed but not yet observed can succeed within the evidence deadline. This is stated, tested as a known limit and never described as instant.
 
@@ -335,7 +336,7 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 13 | Revoke and edit race at the fence | One order wins; the loser acts on the committed state |
 | 14 | Sole writer role removed in Discord, edit within the evidence deadline | May succeed (documented limit). After the update is committed: refused |
 | 15 | Discord unavailable during a control action | `DEPENDENCY_UNAVAILABLE`; no extension of earlier evidence |
-| 16 | Late refresh response overwrites a later removal | Response dropped |
+| 16 | Late refresh response contradicts a recorded removal | Keep removed authority fenced and publish any losses and conflicts in the reply |
 | 17 | Moderator approves own request | `FORBIDDEN` |
 | 18 | Moderator grants to self | `FORBIDDEN` |
 | 19 | Approve a request from another board, lineage or epoch | `NOT_FOUND` or `CONFLICT` per D5 |
@@ -412,7 +413,7 @@ The dated observation below provides limited evidence for U2 and U5. All Discord
 | U3 | `/setup` with default member permission `"0"` is hidden from ordinary members and the backend check still holds when a guild enables it for them | Registration and invocation test, including a guild override. |
 | U4 | Replays follow D2. Late commands, direct messages and commands without a matching guild installation fail before admission | Probe real T8 delivery. Compare a matching guild installation with a user-only installation with `guild_id` and `member`. Check rejection of missing or mismatched guild installation IDs in `authorizing_integration_owners` and absence of admission rows for failed provenance. |
 | U5 | How a member's role list represents an implicit "everyone" role | Fetch member objects in the test guilds. |
-| U6 | A role ID can be shown to belong to the guild through signed resolved data or a lookup, with the bot's actual permissions | Role-option test and lookup test, including a deleted role and a role of the other guild. |
+| U6 | A role ID can be shown to belong to the guild through a strict guild lookup, with the bot's actual permissions | Test the server lookup against signed role options, including a deleted role and a role of the other guild. |
 | U7 | Delay from a Discord role or membership change to the server observing it, with and without Gateway events, and behaviour after a Gateway gap | Timestamped change and observation trace over many samples. Gives the numbers for the freshness deadlines. |
 | U8 | Role deletion and reordering behaviour and whether role IDs can ever repeat | Delete, recreate and reorder test roles and compare IDs. |
 | U9 | Which MySQL 8.4 time function and resolution gives a stable commit-fence time and orders two transactions across a grant deadline | Concurrent transaction test on a real database server (GitHub CI has one, this environment has none). |
