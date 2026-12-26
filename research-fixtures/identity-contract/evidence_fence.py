@@ -39,6 +39,7 @@ class EvidenceFence:
         self.view_roles = view_roles
         self.owner: str | None = None
         self.ownership: Observation[str] | None = None
+        self.owner_history: list[Observation[str]] = []
         self.owner_version = 0
         self.roles: dict[str, Observation[frozenset[str]]] = {}
         self.role_history: dict[str, list[Observation[frozenset[str]]]] = {}
@@ -76,10 +77,22 @@ class EvidenceFence:
         previous = self.ownership
         previous_owner = self.owner
         differs = owner != previous_owner
+        reply = Observation(started_at, completed_at, owner)
+        conflict = differs
+        if not order_verified and not differs:
+            # A matching reply can span a transfer or a previously resolved dispute.
+            for observation in reversed(self.owner_history):
+                if observation.completed_at < started_at:
+                    break
+                if observation.value != owner:
+                    conflict = True
+                    break
+        self.owner_history.append(reply)
+
         # Proof overrides local request order only for a transfer or conflict.
         resolves = order_verified and (differs or self.owner_conflict)
         if previous is not None and not resolves:
-            if differs:
+            if conflict:
                 # Invalidate dependent evidence without refreshing the accepted read.
                 self.owner_conflict = True
                 self.owner_version += 1
@@ -90,7 +103,7 @@ class EvidenceFence:
         if previous_owner is not None and differs:
             self.removed_owners.add(previous_owner)
             self.removed_owners.discard(owner)
-        self.ownership = Observation(started_at, completed_at, owner)
+        self.ownership = reply
         self.owner_version += 1
         self.owner = owner
         self.owner_conflict = False

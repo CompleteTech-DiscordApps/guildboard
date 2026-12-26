@@ -277,6 +277,39 @@ class EvidenceFenceTest(unittest.TestCase):
         self.assertTrue(self.fence.allows(evidence, now=129))
         self.assertFalse(self.fence.allows(evidence, now=130))
 
+    def test_delayed_owner_read_also_checks_overlaps_before_the_latest_publication(self):
+        for prior_accepted in (True, False):
+            with self.subTest(prior_accepted=prior_accepted):
+                fence = EvidenceFence(self.fence.view_roles)
+                if not prior_accepted:
+                    # Even a disputed observation must remain in the overlap history.
+                    fence.refresh("a", "channel-a", owner=(100, "a"))
+                fence.refresh("b", "channel-b", owner=(101, "b"), completed_at=102)
+                accepted = fence.refresh(
+                    "a", "channel-a", roles=(103, frozenset()), owner=(103, "a"),
+                    completed_at=104, owner_order_verified=True,
+                )
+                self.assertTrue(fence.allows(accepted, now=104))
+                observation = fence.ownership
+                removals = fence.removed_owners.copy()
+
+                # The proof at 104 could not order this pending reply against B.
+                delayed = fence.refresh("a", "channel-b", owner=(101, "a"), completed_at=105)
+                self.assertFalse(fence.allows(accepted, now=105))
+                self.assertFalse(fence.allows(delayed, now=105))
+                self.assertGreater(delayed.owner_version, accepted.owner_version)
+                repeated = fence.refresh("a", "channel-a", owner=(106, "a"))
+                self.assertFalse(fence.allows(repeated, now=106))
+                self.assertEqual(fence.ownership, observation)
+                self.assertEqual(fence.removed_owners, removals)
+
+                confirmed = fence.refresh(
+                    "a", "channel-b", owner=(107, "a"), owner_order_verified=True
+                )
+                self.assertTrue(fence.allows(confirmed, now=107))
+                self.assertFalse(fence.allows(accepted, now=107))
+                self.assertFalse(fence.allows(delayed, now=107))
+
     def test_delayed_agreeing_owner_read_preserves_the_current_evidence(self):
         for start in (100, 101):
             for verified in (False, True):
