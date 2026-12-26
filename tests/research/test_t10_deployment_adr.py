@@ -63,6 +63,109 @@ class DeploymentAdrTests(unittest.TestCase):
         )
         self.assertRegex(table_row(edge, "Served API"), r"same API upstream.*readiness.*digest")
 
+    def test_cached_shells_load_uncached_versioned_assets_across_route_changes(self):
+        artifacts = decision(5)
+        edge = decision(7)
+        steps = dict(rollout_steps())
+        self.assertIn("`/activity-assets/<bundle-id>/`", artifacts)
+        self.assertRegex(artifacts, r"manifest.*public.*lazy chunks")
+        self.assertRegex(artifacts, r"retain.*last possible serving.*shell.*rollback window")
+        self.assertRegex(
+            edge, r"every nonempty application route.*public bundle store.*without fallback"
+        )
+        self.assertRegex(edge, r"empty application route.*versioned public bundle paths")
+        self.assertRegex(
+            steps["Switch the route."], r"[Pp]ublish.*before.*replac"
+        )
+        self.assertRegex(
+            steps["Open candidate admission."], r"[Cc]heck.*retained bundle assets.*before.*reopen"
+        )
+        for outcome in ("KEEP_PREVIOUS", "ROLL_BACK_BINARY"):
+            with self.subTest(outcome=outcome):
+                self.assertIn(
+                    "retained bundle assets", table_row(decision(6), f"`{outcome}`")
+                )
+        self.assertRegex(
+            table_row(edge, "Retained bundle assets"),
+            r"public HTTPS.*fresh.*bypass.*lazy chunk.*response bytes.*manifest",
+        )
+        self.assertRegex(
+            table_row(
+                ADR, "Another promotion follows rollback while a candidate shell is still supported"
+            ),
+            r"candidate's public namespace.*same bytes.*neither slot.*"
+            r"unknown namespaces and private asset paths cannot be served",
+        )
+        for direction, shell in (("promotion", "previous"), ("rollback", "candidate")):
+            with self.subTest(direction=direction):
+                self.assertRegex(
+                    table_row(ADR, f"Cached {shell} shell across {direction}"),
+                    rf"load.*{shell} shell before.*{direction}.*"
+                    rf"without fetching.*lazy chunk.*After {direction}.*fresh.*hash",
+                )
+
+    def test_restored_route_passes_scoped_probe_before_general_admission(self):
+        rollout = decision(6)
+        self.assertRegex(
+            rollout,
+            r"\*\*Scoped admission probe\.\*\*.*general admission.*closed.*"
+            r"protected control path.*short-lived permit.*route generation.*invocation.*"
+            r"synthetic principals, board and test actions.*normal authentication, tenant and policy",
+        )
+        self.assertRegex(
+            table_row(decision(7), "Scoped admission probe"),
+            r"public HTTPS and WSS.*authorized rejoin.*denied action.*"
+            r"no durable or broadcast side effects.*state.*receipt",
+        )
+        for outcome in ("KEEP_PREVIOUS", "ROLL_BACK_BINARY"):
+            with self.subTest(outcome=outcome):
+                self.assertRegex(
+                    table_row(rollout, f"`{outcome}`"),
+                    r"scoped admission probe.*before reopening general admission",
+                )
+        self.assertRegex(
+            rollout, r"probe.*fails.*revoke.*keep general admission closed.*recovery pending"
+        )
+        self.assertRegex(
+            table_row(ADR, "Restored route upgrades WSS but authorized rejoin fails"),
+            r"KEEP_PREVIOUS.*ROLL_BACK_BINARY.*101.*rejoin.*fenced.*pending.*denied action.*integrity",
+        )
+        self.assertRegex(
+            dict(rollout_steps())["Open candidate admission."],
+            r"scoped admission probe.*before.*reopen",
+        )
+        self.assertRegex(
+            decision(4), r"scoped admission probe.*before.*explicitly reopen"
+        )
+
+    def test_service_early_exits_reach_the_explicit_start_limit(self):
+        profile = re.search(r"```ini\n(.*?)\n```", decision(11), re.S)[1]
+        sections = re.split(r"^\[(\w+)\]\n", profile, flags=re.M)
+        by_name = dict(zip(sections[1::2], sections[2::2]))
+        unit = dict(line.split("=", 1) for line in by_name["Unit"].strip().splitlines())
+        service = dict(
+            line.split("=", 1) for line in by_name["Service"].strip().splitlines()
+        )
+        self.assertEqual(service["Restart"], "on-failure")
+        self.assertIn("StartLimitIntervalSec", unit)
+        self.assertIn("StartLimitBurst", unit)
+        interval = int(unit["StartLimitIntervalSec"])
+        burst = int(unit["StartLimitBurst"])
+        delay = int(service["RestartSec"])
+        self.assertGreaterEqual(burst, 2)
+        self.assertGreater(delay, 0)
+        with self.subTest(exit_after_seconds=0):
+            self.assertGreater(interval, burst * delay)
+        with self.subTest(exit_after_seconds=1):
+            self.assertGreater(interval, burst * (delay + 1))
+        self.assertRegex(
+            decision(11), r"failed.*start-limit-hit.*no further automatic restart"
+        )
+        self.assertRegex(
+            table_row(ADR, "Serving unit repeatedly exits early"),
+            r"staging.*nonzero.*start-limit-hit.*no automatic restart.*limit interval",
+        )
+
     def test_previous_slot_cannot_serve_during_candidate_admission(self):
         steps = rollout_steps()
         titles = [title for title, _ in steps]
