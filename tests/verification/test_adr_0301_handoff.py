@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 
 
-ADR = (Path(__file__).resolve().parents[2] / 'docs/adr/0301-limits-retention-and-audit.md').read_text()
+ROOT = Path(__file__).resolve().parents[2]
+ADR = (ROOT / 'docs/adr/0301-limits-retention-and-audit.md').read_text()
 
 
 class Adr0301HandoffTest(unittest.TestCase):
@@ -11,6 +12,35 @@ class Adr0301HandoffTest(unittest.TestCase):
         for phrase in phrases:
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, ADR)
+
+    def test_index_lists_proposed_adr_and_both_issues_in_order(self):
+        index = (ROOT / 'docs/adr/README.md').read_text()
+        rows = [line for line in index.split('## ADR index', 1)[1].splitlines() if line.startswith('| `')]
+        numbers = [int(row.split('`')[1]) for row in rows]
+        self.assertEqual(numbers, sorted(set(numbers)))
+        row = next(row for row in rows if row.startswith('| `0301`'))
+        for part in ('0301-limits-retention-and-audit.md', 'Proposed', '/issues/301', '/issues/308'):
+            self.assertIn(part, row)
+
+    def test_rate_scope_and_multi_guild_estimate_in_handoff(self):
+        self.requires('30 operations per second per user per guild, burst 60',
+                      '1.875 MiB per second per user per guild',
+                      'Two guild buckets permit 60 commands per second and 3.75 MiB per second')
+        handoff = (ROOT / 'docs/workstreams/T9.md').read_text()
+        self.assertIn('30 operations per second per user per guild with burst 60', handoff)
+
+    def test_marker_transitions_are_independently_replayable(self):
+        self.requires('Each accepted delete or authorized restore has its own durable transition ID',
+                      '`set-fence` for delete or `lift-fence` for authorized restore',
+                      'A purge job ID is optional and is not the transition identity',
+                      'Replay from the independent store must work without the source database',
+                      'Replay delete, authorized restore and re-delete from an older backup with the source database unavailable')
+
+    def test_duplicate_key_requires_handler_rollback_and_mysql_acceptance(self):
+        self.requires('InnoDB rolls back the failed statement only',
+                      'transaction handler must roll back the entire transaction',
+                      'T5 bounded retry rules with the same operation identity',
+                      'losing transaction leaving no board change, receipt, outbox entry or audit record')
 
     def test_marker_coverage_survives_source_expiry_and_late_backup(self):
         self.requires('restorable document checkpoint and in-flight restore',
