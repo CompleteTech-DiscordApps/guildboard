@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ADR_DIR = ROOT / 'docs/adr'
 ADR_ENTRIES = (
     (301, '0301-limits-retention-and-audit.md', (301, 308)),
+    (302, '0302-observability-backup-and-recovery.md', (358, 372)),
     (400, '0400-activity-interface.md', (228, 229)),
 )
 ADR_SOURCES = {number: (ADR_DIR / path).read_text() for number, path, _ in ADR_ENTRIES}
@@ -22,7 +23,12 @@ class Adr0301HandoffTest(unittest.TestCase):
                 self.assertIn(phrase, ADR)
 
     def assert_adr_index(self, index, sources):
-        rows = [line for line in index.split('## ADR index', 1)[1].splitlines() if line.startswith('| `')]
+        table = index.split('## ADR index', 1)[1].split('| Number | Title | Status | Issue |', 1)[1]
+        rows = []
+        for line in table.strip().splitlines()[1:]:
+            if not line.startswith('| `'):
+                break
+            rows.append(line)
         numbers = [int(row.split('`')[1]) for row in rows]
         self.assertEqual(numbers, sorted(set(numbers)))
         entries = dict(zip(numbers, rows))
@@ -38,7 +44,7 @@ class Adr0301HandoffTest(unittest.TestCase):
             self.assertIsNotNone(index_status, path)
             self.assertEqual(index_status[1].casefold(), status[1].casefold(), path)
 
-    def test_index_lists_both_adrs_with_current_status_and_issues_in_order(self):
+    def test_index_lists_adrs_with_current_status_and_issues_in_order(self):
         self.assert_adr_index(INDEX, ADR_SOURCES)
 
     def test_decision_version_and_repository_evidence_revision_are_recorded(self):
@@ -59,7 +65,7 @@ class Adr0301HandoffTest(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertIn(ROOT / source, paths)
 
-    def test_index_accepts_matching_status_changes_for_either_adr(self):
+    def test_index_accepts_matching_status_changes_for_each_adr(self):
         for number, path, _ in ADR_ENTRIES:
             row = next(line for line in INDEX.splitlines() if line.startswith(f'| `{number:04d}` |'))
             for status in ('Accepted', 'Superseded'):
