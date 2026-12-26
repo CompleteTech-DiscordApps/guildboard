@@ -24,7 +24,10 @@ policy owners, with T2/T6 consumers. End-user claims are accountable to Editor
 and user experience owners, with T3/T5/T7 consumers. Consumers review their
 respective scope. Audiences: administrators, moderators and end users.
 The [claim register](evidence/GB-T13-02-02-T1-guide-claims.json)
-pins the existing anchors and the runtime gap to exact guide bytes.
+records the reviewed guide revisions. For `lock-and-modes` and `join-and-draw`,
+revision `32a7b1ebecbb1b24c0b693531d873e031510b536` is historical.
+The revised mode and draw-request instructions await owner and consumer review
+under [#435][verification] before the register can cite a new reviewed revision.
 
 | Claim anchor | Status | Next validating owner and scope |
 | --- | --- | --- |
@@ -32,8 +35,8 @@ pins the existing anchors and the runtime gap to exact guide bytes.
 | [map-roles](#map-roles) | planned | T1/T2: role precedence, authority and mapping outcomes. |
 | [manage-boards](#manage-boards) | planned | T2/T5: scoped lifecycle, visibility and retention outcomes. |
 | [drawing-requests](#drawing-requests) | planned | T2: grants, requests, expiry and revocation. |
-| [lock-and-modes](#lock-and-modes) | planned | T2/T6: lockdown fences, transitions and presentation. |
-| [join-and-draw](#join-and-draw) | planned | T3/T7: authorized tools, conflicts and participant feedback. |
+| [lock-and-modes](#lock-and-modes) | unresolved | T2/T6: lockdown fences, transitions and presentation. |
+| [join-and-draw](#join-and-draw) | unresolved | T3/T7: authorized tools, conflicts and participant feedback. |
 | [save-and-history](#save-and-history) | planned | T5/T7: durable acceptance, history and lineage recovery. |
 | [accessible-options](#accessible-options) | unresolved | GB-T13.02.02.V1 #435 with T3/T7: keyboard, screen reader, touch and client scope. |
 | [permission-recovery](#permission-recovery) | planned | T1/T2/T7: permitted recovery without widening access. |
@@ -88,30 +91,32 @@ unconfirmed grant gives the participant no additional authority. [T2 authorizati
 <a id="lock-and-modes"></a>
 ### Lockdown, board modes and presentation
 
-**Planned · T2/T6 moderation and modes.** Use the scoped lock or emergency
+**Unresolved · T2/T6 moderation and modes.** Use the scoped lock or emergency
 lockdown action when ordinary edits must stop. Confirm the authoritative
 state. Lockdown overrides ordinary writes, including temporary grants.
 The server fences existing connections and in-flight writes against the
 committed policy change. An edit committed before the fence remains accepted.
 Unlocking requires explicit authority.
 
-The planned modes are open, moderated, locked, request-to-draw and
-presentation. Open collaboration admits authorized writers. Moderated
-collaboration limits editing to the authorized moderation workflow. In
-request-to-draw, participants can ask for permission where policy allows.
-Presentation has separate presenter and follow controls. Following controls
-the viewport and carries no edit privilege. On a conflicting or interrupted
-mode change, refresh the current mode and permissions before submitting
-another change. Exact transitions and treatment of pending requests and
-grants across transitions remain unresolved. [T2 authorization][authz] · [T6 modes][modes] · [T0 authority][system-auth]
+The proposed board modes are open, moderated and locked. Open collaboration
+admits authorized writers. In moderated mode, eligible participants can use
+**Request to draw**. Editing requires a current grant or both moderation and
+edit capabilities. Locked mode stops board edits until an authorized moderator
+unlocks the board. Locking the board or leaving moderated mode clears pending
+requests and ends temporary grants.
+
+Presentation has separate presenter and follow controls in all three modes.
+Following controls the viewport and carries no edit privilege. On a conflicting
+or interrupted mode change, refresh the current mode and permissions before
+submitting another change. [T2 authorization][authz] · [T6 modes][modes] · [T0 authority][system-auth]
 
 <a id="join-and-draw"></a>
 ## Board participants
 
-**Planned · T3/T7 board access and drawing.** Open the intended board in
+**Unresolved · T3/T7 board access and drawing.** Open the intended board in
 the verified guild and check your access and the board mode. A viewer can
-navigate a readable board. If the board accepts drawing requests and
-you need to edit, request permission and wait for a confirmed decision.
+navigate a readable board. In moderated mode, use **Request to draw** if
+you are eligible and need to edit. Wait for a confirmed decision.
 With current write authority, the planned tools include freehand drawing,
 eraser, shapes, connectors and text. Planned undo and redo apply to
 accepted edits and require current permission. A conflict can prevent undo

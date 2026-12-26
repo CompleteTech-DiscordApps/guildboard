@@ -11,7 +11,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 SERVICE_RECORDS = (
     (
-        'DEC-0030',
+        'DEC-0034',
         1,
         'infra/godaddy/services/README.md',
         '485b9ab42d86baf0072cbaf5424f8bf686f9174e32389c637322f1a90b74d098',
@@ -42,6 +42,17 @@ SERVICE_RECORDS = (
 
 
 class ServiceRecordTests(unittest.TestCase):
+    def test_service_decisions_keep_telemetry_history(self):
+        controls = ROOT / 'docs/architecture-controls'
+        records = json.loads((controls / 'decisions.json').read_text())['records']
+        paths = [r['boundary'] for r in records if (r['id'], r['revision']) == ('DEC-0030', 1)]
+        telemetry = 'apps/api/src/telemetry.ts'
+        self.assertEqual(paths, [telemetry])
+        baseline = json.loads((controls / 'baseline.json').read_text())['boundaries']
+        target = ROOT / telemetry
+        expected = hashlib.sha256(target.read_bytes()).hexdigest() if target.exists() else None
+        self.assertEqual(baseline.get(telemetry), expected)
+
     def test_service_records_preserve_historical_decisions_and_baseline(self):
         controls = ROOT / 'docs/architecture-controls'
         baseline = json.loads((controls / 'baseline.json').read_text())['boundaries']
