@@ -18,8 +18,8 @@ import test_t13_release_contract as t13
 from scripts.verification import t12_receipt_codec as codec
 from scripts.verification.t12_receipt_codec import (
     CLASS_BY_ROW, CLEANUP, EXTERNAL, METADATA, RESULTS, STATES,
-    closed, count, decode_json, hex_value, instant, invalid_constant, require,
-    token, unique_array, unique_object, validate_metadata, validate_receipt,
+    check_depth, closed, count, decode_json, hex_value, instant, invalid_constant, require,
+    token, unique_array, unique_object, validate_metadata, validate_receipt, validate_version,
 )
 
 
