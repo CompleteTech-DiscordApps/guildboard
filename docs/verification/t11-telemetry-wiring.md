@@ -1,0 +1,17 @@
+# T11 telemetry wiring verification
+
+2026-12-26. Base commit: `763b7bf0f059dd7483fc12bfdbe59484b796c5ee`. The tested implementation commit is `857e3cb5cd93f1caeb1554b2297fa3f0785644e1`; the subsequent documentation commit records these results. Verification below applies to that implementation; it is not an independent review or a deployed service acceptance.
+
+The API can instantiate `createTelemetry` directly from `telemetry.ts`. It supplies a restricted journal line transport, a credential verifier, accountable scrape access recording, final-window custody and reconnect callbacks. It must call `listen`, route its own stop signals to `shutdown`, and admit operations through the coordinator. The final-window port must seal authenticated coverage evidence for the supplied immutable snapshot and status, bind it to the deployment, profile, producer run and window, and return true only after authenticated exact-window durable receipt or an ADR-compliant encrypted spool commit. A false result, exception or timeout makes telemetry shutdown incomplete. This is a trusted integration contract, not a proof that the port honors it. The access port must record approved reader identity, scope, time and outcome from trusted context without recording credentials or payloads. Returning without durable access evidence would violate that contract.
+
+Local verification used Node 24.24.0 and npm ci. Commands and results:
+
+- `node --test --test-concurrency=2 tests/engineering/t11-telemetry.test.mjs`: four pass. The first test run before implementation failed because the module did not exist.
+- `npm run lint`, `npm run typecheck`, `npm run boundaries`, `npm run format:check`: pass.
+- `python3 scripts/github-bootstrap/validate.py`: pass (471 items).
+- `python3 scripts/architecture-controls/check.py --base <clean base> --current <clean candidate>`: pass, one changed boundary. Both trees were created from Git archives with the candidate files copied into the latter; generated build outputs were excluded.
+
+The initial architecture check against the working tree failed because typecheck had created ignored `dist` artifacts; the clean-tree check above passed. Test fixtures exercise local Node HTTP, injected callbacks and simulated operations only. They do not prove real server, database engine, Discord, device, journald, collector, encrypted spool or GoDaddy behavior. T10/SRE and security owners must implement and verify isolation, retention, reader accountability, credential provisioning, spool bounds and lifecycle, authenticated coverage evidence, shutdown budgets and real service signal integration. The off-host evaluator must independently detect missing expected windows. Approved bucket layouts and production alert destinations remain open. A runtime caller must protect the injected ports and arrange one telemetry instance per producer window; this module does not establish collection schedules or complete coverage.
+
+Live GitHub issue ownership, branch protection, hosted CI, independent SRE, security and consumer reviews, PR merge and post-merge acceptance remain open for maintainers. No other agent or reviewer participated in this local change. Database, Docker, live server and Discord tests were unavailable.
+- `node --test --test-concurrency=2 tests/engineering/*.test.mjs`: 239 passed, none failed, cancelled or skipped. The concurrency setting limits worker use while running the package's engineering test files.
