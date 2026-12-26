@@ -1,0 +1,153 @@
+"""Check the written rollout procedure. These tests do not exercise a deployment."""
+
+from pathlib import Path
+import re
+import unittest
+
+
+ADR_DIR = Path(__file__).resolve().parents[2] / "docs" / "adr"
+ADR = (ADR_DIR / "0402-deployment.md").read_text(encoding="utf-8")
+
+
+def decision(number):
+    return re.search(rf"^### D{number}\. .*?\n(.*?)(?=^#|\Z)", ADR, re.M | re.S)[1]
+
+
+def table_row(section, label):
+    match = re.search(rf"^\| {re.escape(label)} \| (.+) \|$", section, re.M)
+    return match[1] if match else ""
+
+
+def rollout_steps():
+    return re.findall(r"^\d+\. \*\*(.*?)\*\* (.+)$", decision(6), re.M)
+
+
+class DeploymentAdrTests(unittest.TestCase):
+    def test_recovery_fences_before_actions_and_requires_completion_evidence(self):
+        rollout = decision(6)
+        self.assertRegex(
+            rollout,
+            r"[Ff]ence candidate admission.*existing WebSockets.*before .*rerout.*shut",
+        )
+        for outcome in ("KEEP_PREVIOUS", "ROLL_BACK_BINARY", "HOLD_FOR_RECOVERY"):
+            with self.subTest(outcome=outcome):
+                self.assertIn(
+                    "Fence candidate admission first", table_row(rollout, f"`{outcome}`")
+                )
+        self.assertRegex(
+            table_row(rollout, "`HOLD_FOR_RECOVERY`"), r"first release.*verify.*empty"
+        )
+        self.assertRegex(
+            rollout,
+            r"Before recording (?:recovery or isolation) complete, verify.*route.*quiescence.*inventory",
+        )
+        self.assertRegex(
+            rollout, r"original receipts.*commit-unknown.*identity, digest and preconditions"
+        )
+
+    def test_promotion_and_rollback_switch_and_verify_the_bundle_and_api(self):
+        rollout = decision(6)
+        edge = decision(7)
+        steps = dict(rollout_steps())
+        self.assertRegex(
+            steps.get("Switch the route.", ""), r"static root and API upstream together"
+        )
+        self.assertRegex(steps.get("Verify serving paths.", ""), r"served bundle and API")
+        rollback = table_row(rollout, "`ROLL_BACK_BINARY`")
+        self.assertRegex(rollback, r"static root and API upstream together")
+        for outcome in ("ROLL_BACK_BINARY", "KEEP_PREVIOUS"):
+            with self.subTest(outcome=outcome):
+                self.assertIn("served bundle and API", table_row(rollout, f"`{outcome}`"))
+        self.assertRegex(
+            table_row(edge, "Served bundle"), r"public HTTPS.*shell.*versioned .*assets.*bytes"
+        )
+        self.assertRegex(table_row(edge, "Served API"), r"same API upstream.*readiness.*digest")
+
+    def test_previous_slot_cannot_serve_during_candidate_admission(self):
+        steps = rollout_steps()
+        titles = [title for title, _ in steps]
+        self.assertIn("Fence the previous slot.", titles)
+        self.assertIn("Open candidate admission.", titles)
+        self.assertLess(
+            titles.index("Fence the previous slot."), titles.index("Open candidate admission.")
+        )
+        by_title = dict(steps)
+        self.assertRegex(
+            by_title["Fence the previous slot."], r"existing WebSockets.*drain.*quiescen"
+        )
+        self.assertRegex(by_title["Open candidate admission."], r"only after.*quiescen")
+        self.assertRegex(decision(6), r"protocol and asset compatibility.*rollback window")
+
+    def test_loaded_route_is_readable_without_a_live_upstream(self):
+        route = table_row(decision(7), "Loaded edge route")
+        self.assertRegex(route, r"protected Unix socket.*Nginx.*without contacting.*upstream")
+        self.assertRegex(route, r"generation.*slot.*digest.*verified empty")
+        reconcile = table_row(decision(6), "`RECONCILE_ROUTE`")
+        self.assertIn("loaded edge route", reconcile)
+        self.assertIn("even when a slot is down", reconcile)
+
+    def test_renewal_holds_rollout_lock_and_defers_pending_include(self):
+        self.assertRegex(decision(6), r"Every Nginx reload.*same rollout lock")
+        self.assertRegex(
+            decision(6), r"fresh activation ID.*every reload.*route generation itself stays the same"
+        )
+        self.assertRegex(
+            decision(9), r"acquires the rollout lock.*unresolved switch intent.*defers.*without reloading"
+        )
+        self.assertRegex(
+            table_row(ADR, "Renewal after an interrupted switch wrote the pending include"),
+            r"hook defers.*loaded route.*unchanged.*retry",
+        )
+        self.assertIn(
+            "rollout cannot write a new include",
+            table_row(ADR, "Renewal has signaled Nginx but only the old activation ID is visible"),
+        )
+
+    def test_backup_can_read_renamed_final_files_but_not_quarantine(self):
+        layout = decision(3)
+        for directory, access in (
+            ("assets/", r"guildboard-assets.*0750"),
+            ("assets/quarantine/", r"guildboard-api:guildboard-api.*0700"),
+            ("assets/final/", r"guildboard-api:guildboard-assets.*2750"),
+        ):
+            with self.subTest(directory=directory):
+                self.assertRegex(table_row(layout, f"`/var/lib/guildboard/{directory}`"), access)
+        self.assertRegex(layout, r"`guildboard-assets`.*`0640`.*before.*rename")
+        self.assertRegex(decision(11), r"SupplementaryGroups=guildboard-db guildboard-assets")
+        self.assertRegex(
+            table_row(ADR, "Asset finalized by rename under `UMask=0077`"),
+            r"backup identity.*traverse.*read.*Quarantine traversal and reads are denied",
+        )
+
+    def test_promotion_requires_authorized_build_evidence_beyond_a_checksum(self):
+        proof = decision(10)
+        self.assertRegex(
+            proof, r"protected promotion record.*exact reviewed commit.*authorized release build"
+        )
+        self.assertRegex(proof, r"verifies.*repository, workflow, run and artifact identities")
+        self.assertRegex(proof, r"[Ff]ork.*ineligible")
+        self.assertRegex(proof, r"compromise of an authorized build.*signing or attestation")
+        self.assertIn(
+            "Refused", table_row(ADR, "Matching digest from a fork or wrong commit or build")
+        )
+
+    def test_staging_and_config_gates_precede_installation(self):
+        steps = rollout_steps()
+        self.assertEqual(
+            [title for title, _ in steps[:3]],
+            ["Check prerequisites.", "Stage and validate.", "Install the release."],
+        )
+        self.assertRegex(
+            steps[0][1], r"approved staging.*exact candidate digest.*before.*unpacking"
+        )
+        self.assertRegex(steps[1][1], r"disposable tree.*[Vv]alidate configuration.*remove.*staged")
+        self.assertRegex(decision(5), r"Only after.*configuration validation.*rename")
+        for label in ("Missing or mismatched staging receipt", "Invalid candidate configuration"):
+            with self.subTest(label=label):
+                self.assertIn("release store unchanged", table_row(ADR, label))
+
+    def test_new_proposed_adr_is_in_main_index(self):
+        index = (ADR_DIR / "README.md").read_text(encoding="utf-8")
+        self.assertRegex(
+            table_row(index, "`0402`"), r"\(0402-deployment\.md\).*Proposed.*GB-T10\.S1"
+        )

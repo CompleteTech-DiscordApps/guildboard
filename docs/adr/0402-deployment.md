@@ -26,7 +26,7 @@ All pages were read on 2026-12-26 unless another date is given. Documentation is
 | Node 24 "Krypton" has been in Maintenance LTS since 2026-10-20 and reaches end of life on 2028-04-30. Node 26 "Lithium" became Active LTS on 2026-10-28. Latest 24.x seen was v24.24.0 (2026-12-07). | [Node.js Release schedule](https://github.com/nodejs/Release/blob/main/schedule.json) and [nodejs.org dist index](https://nodejs.org/dist/index.json) | Official. The repo pins `>=24 <25`, so Node 26 is out of scope until that changes. |
 | Ubuntu 24.04 LTS: the archive has `nginx` 1.24.0 and `mysql-server` 8.0.x (source package `mysql-8.0`), and no 8.4. | [packages.ubuntu.com noble nginx](https://packages.ubuntu.com/noble/nginx), [noble mysql-server](https://packages.ubuntu.com/noble/mysql-server) | Official package index. MySQL 8.4 therefore needs a vendor repository or tarball. |
 | Support dates: Ubuntu 24.04 to 2029-05-31, MySQL 8.4 to 2032-04-30, Debian 12 to 2028-06-30. | [endoflife.date](https://endoflife.date/) API | Secondary aggregator. Confirm on [Ubuntu](https://ubuntu.com/about/release-cycle), [MySQL](https://www.mysql.com/support/supportedplatforms/database.html) and [Debian](https://www.debian.org/releases/) pages before relying on a date. |
-| systemd 255.4 (Ubuntu 24.04) accepts the directives in the sketch below, including `LoadCredential=`, `ProtectSystem=strict`, `NoNewPrivileges=` and `RestrictAddressFamilies=`. | Test run: `systemd-analyze verify` on the sketch in this document (systemd 255.4-1ubuntu8.18). The only complaint was the absent binary. Directive reference: [systemd.exec](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) | Syntax only. No unit was started. Sandboxing behaviour on the target is unproven. |
+| systemd 255.4 (Ubuntu 24.04) accepts directives including `LoadCredential=`, `ProtectSystem=strict`, `NoNewPrivileges=` and `RestrictAddressFamilies=`. | The initial sketch was checked with `systemd-analyze verify` (systemd 255.4-1ubuntu8.18). The only complaint reported was the absent binary. Directive reference: [systemd.exec](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) | Syntax only. No unit was started. Sandboxing behaviour on the target is unproven. |
 | `nginx -s reload` checks the new configuration. If it fails, nginx keeps the old one. Old workers finish existing clients. `worker_shutdown_timeout` (since 1.11.11) bounds that wait and then closes open connections. `Upgrade` is hop-by-hop, so the WebSocket route must set it explicitly. | [Nginx control](https://nginx.org/en/docs/control.html), [core module](https://nginx.org/en/docs/ngx_core_module.html#worker_shutdown_timeout), [WebSocket proxying](https://nginx.org/en/docs/http/websocket.html) | Documentation only. A prior local Nginx run is recorded in the [T10 research](../research/t10-godaddy-vps-research.md). |
 | MySQL `skip_networking` allows only local, non-TCP connections. The `auth_socket` plugin authenticates by operating-system user name. | [MySQL 8.4 server variables](https://dev.mysql.com/doc/refman/8.4/en/server-system-variables.html), [socket authentication](https://dev.mysql.com/doc/refman/8.4/en/socket-pluggable-authentication.html) | Documentation only. Whether the X Plugin listener is also disabled is not shown here. This ADR requires a listener check instead of assuming. |
 | Ports published by Docker bypass the rules of host firewall front ends such as `ufw`. | [Docker packet filtering](https://docs.docker.com/engine/network/packet-filtering-firewalls/) | Documentation only. |
@@ -48,7 +48,7 @@ Each choice lists what was rejected, what happens when it fails, and the securit
 - Managed Node hosting. Optional and unverified (ADR 0001). Not evaluated here.
 - Bare `nohup` or a process manager such as pm2. Rejected: no sandbox, no ordering, new dependency.
 
-**Failure behaviour.** `Restart=on-failure` with a start-rate limit. A crash loop ends in a failed unit, which the readiness check and alerts see. The edge keeps serving the previous slot (D6).
+**Failure behaviour.** `Restart=on-failure` with a start-rate limit. A crash loop ends in a failed unit, which the readiness check and alerts see. Before the switch, the edge keeps its current route. After the switch, an operator reconciles and recovers under D6.
 
 **Security.** Each unit runs as its own account with `NoNewPrivileges`, `ProtectSystem=strict`, `PrivateTmp`, restricted address families and explicit writable paths. Systemd sandboxing is a mitigation, not a boundary against a kernel flaw. Distribution packages for Nginx and MySQL receive vendor security updates through the package manager.
 
@@ -81,11 +81,14 @@ Each choice lists what was rejected, what happens when it fails, and the securit
 | `/opt/guildboard/incoming/` | `root:root`, `0700` | Artifact files being verified. Never served or executed from here. |
 | `/etc/guildboard/guildboard.env`, `slot-a.env`, `slot-b.env` | `root:guildboard-api`, `0640` | Non-secret settings (`NODE_ENV`, `DISCORD_CLIENT_ID`, per-slot loopback `PORT`). |
 | `/etc/guildboard/secrets/<name>` | `root:root`, directory `0700`, files `0600` | One file per secret (D4). |
-| `/var/lib/guildboard/assets/quarantine/`, `/final/` | `guildboard-api:guildboard-api`, `0700` | Private asset storage on one filesystem, so finalizing is a same-filesystem rename. T5/T9 define the protocol. Outside every Nginx root. |
-| `/var/lib/guildboard/state/` | `root:root`, `0700` | Rollout fence lock, switch-intent file, promotion records. |
+| `/var/lib/guildboard/` | `root:guildboard-assets`, `0750` | Private parent traversable by the API and backup identities. |
+| `/var/lib/guildboard/assets/` | `root:guildboard-assets`, `0750` | One filesystem for quarantine and finalization, outside every Nginx root. |
+| `/var/lib/guildboard/assets/quarantine/` | `guildboard-api:guildboard-api`, `0700` | Owner-only staging area. |
+| `/var/lib/guildboard/assets/final/` | `guildboard-api:guildboard-assets`, `2750` | Finalized assets. Nested directories use the same owner, group and mode. Finalized files are `guildboard-api:guildboard-assets`, `0640`. |
+| `/var/lib/guildboard/state/` | `root:root`, `0700` | Rollout lock, switch intent, admission state, promotion records and deferred TLS reload marker. |
 | `/var/lib/mysql/` | `mysql:mysql` | SQL data. |
 | `/run/mysqld/` | `mysql:guildboard-db`, `0750` | The unix socket. Only members of `guildboard-db` can reach it. |
-| `/etc/nginx/conf.d/guildboard-upstream.inc` | `root:root`, `0644` | The one line naming the active slot's loopback port. |
+| `/etc/nginx/conf.d/guildboard-route.inc` | `root:root`, `0644` | One generation binding the static root, API upstream and loaded route identity, or the empty application route. |
 | `/var/www/acme/` | `root:root`, `0755` | HTTP-01 challenge files only. |
 
 Accounts (system accounts, no login shell, no home):
@@ -95,15 +98,17 @@ Accounts (system accounts, no login shell, no home):
 | `guildboard-api` | API and collaboration service, both slots | Application: data changes only, no DDL | Writes assets. |
 | `guildboard-bot` | Bot adapter, if T8 makes it a separate process | Application, narrowed by T8 | Same sandbox profile. No asset write. |
 | `guildboard-migrate` | One-shot migration unit | Migration: DDL and journal on the application schema only | Not enabled at boot. Started only by the deploy procedure under the fence. |
-| `guildboard-backup` | Backup unit and timer | Backup: read-only, plus what the dump method needs | Reads `assets/final/` through a group; no access to `quarantine/`. Holds the backup encryption key and the off-host credential, which the serving accounts never see. |
+| `guildboard-backup` | Backup unit and timer | Backup: read-only, plus what the dump method needs | Reads `assets/final/` through the supplementary `guildboard-assets` group. Holds the backup encryption key and the off-host credential, which the serving accounts never see. |
 | `www-data` (Nginx) | Nginx workers | none | Reads only the public static web bundle in the release directory and the challenge directory. |
 | `mysql` | MySQL | n/a | Package default. |
 
 People use named personal accounts with key-only SSH and `sudo`. There is no shared deploy account and no deploy key stored on the host. Exact SQL `GRANT` lists belong to T5 (the existing schema tool already requires separate migration, writer, backup and audit grants).
 
+Only `guildboard-api` and `guildboard-backup` join `guildboard-assets`. During finalization, set the validated file's group to `guildboard-assets` and its mode to `0640` before the same-filesystem rename, while the file is still inside owner-only quarantine. Set the owner, group and mode of finalized directories explicitly as they are created. The rename preserves the inode's group and mode, and the unit's `UMask=0077` does not grant backup access. If setting permissions fails, leave the file in quarantine and fail finalization under the T5/T9 protocol.
+
 **Alternatives.** One account for everything (rejected: a bug in the bot would reach migration rights and backups). `DynamicUser=` units (attractive, but private asset ownership across units, backup reads and socket groups need stable IDs; rejected for v1). Running Nginx and the app as the same account (rejected).
 
-**Failure behaviour.** A wrong owner or mode is caught by the preflight (`stat` checks against this table) before any service is started. A unit whose account cannot read its files fails at start, not later.
+**Failure behaviour.** Check provisioned ownership and modes before starting units. In staging, exercise finalization and verify traversing and reading the finalized tree, and denial of quarantine reads and traversal, under the backup unit's identity and group configuration. A backup with missing asset coverage cannot verify a recovery cut.
 
 **Security.** Separate accounts give separate SQL roles, so a compromise of the serving process cannot run DDL, read backups or read other secrets. The static web bundle is the only content Nginx serves from disk. It is public by design. Assets and quarantine are never reachable by Nginx, so every asset read goes through the server's tenant check.
 
@@ -129,11 +134,11 @@ SQL authentication on the socket uses `auth_socket` (identity by OS account). Wi
 
 ### D5. Artifacts addressed by SHA-256, previous one kept
 
-**Decision.** CI builds one tar file per commit. The artifact's identity is `sha256:<64 hex>` of that file, the same form as the promotion record. The artifact contains the production build output, production dependencies, the static web bundle, migration files, the bundled Node runtime and `manifest.json` (source commit, Node version, supported schema-compatibility identifiers such as `schema-v1`, migration digests). Entries use fixed timestamps and sorted order, so a rebuild is checkable. The digest the operator verifies comes from the protected promotion record, never only from the downloaded file's side file.
+**Decision.** An authorized release build produces one tar file from the exact reviewed commit (D10). The artifact's identity is `sha256:<64 hex>` of that file, the same form as the promotion record. The artifact contains the production build output, production dependencies, the static web bundle, migration files, the bundled Node runtime and `manifest.json` (source commit, Node version, supported schema-compatibility identifiers such as `schema-v1`, migration digests and expected web entry point and asset content hashes). Entries use fixed timestamps and sorted order, so a rebuild is checkable. The operator takes the expected digest from the protected promotion record.
 
-On the host: copy to `incoming/`, compute the SHA-256, compare with the promotion record, unpack into `releases/<hex>/` as root, make it read-only, then check `manifest.json` against the record. Only then may a slot point at it.
+After the read-only prerequisites in D6 pass, copy the selected artifact to `incoming/`, compute the SHA-256 and compare with the promotion record. Unpack as root into a disposable tree on the release filesystem. Keep the tree outside the served roots and slot references. Check the manifest against the record and the unpacked contents. Give the isolated configuration check read access as the candidate service account. Only after manifest and configuration validation may the operator make the tree read-only and atomically rename it to `releases/<hex>/`. On a retry, reuse an existing release only after verifying it against the same evidence. Never replace an installed directory in place.
 
-Retention: keep the release that is active and the one directly before it. A third (the candidate) exists only during a rollout. Remove a release only after the replacement `previous` is verified ready, and never while a slot symlink or the switch intent refers to it. Preflight requires free space for one more release, using the measured size, before unpacking.
+Retention: keep the active release and the immediately previous release. Budget space for the candidate and temporary files before unpacking. Pin each release and slot mapping while a slot, loaded edge generation (including draining workers), or unresolved switch intent can still reference it. Prune older releases only after the previous release is verified ready. Check referenced web asset URLs in D6 before pruning.
 
 **Alternatives.**
 
@@ -143,39 +148,47 @@ Retention: keep the release that is active and the one directly before it. A thi
 - Container images by digest. Equivalent addressing but tied to Compose (D1).
 - Signed provenance (attestations or detached signatures). Not chosen yet. A digest proves integrity, not who built it. Adding signature verification at deploy time is an open item (see limits).
 
-**Failure behaviour.** Digest mismatch, a corrupt or truncated tar, bad `manifest.json` or no free space: stop before changing anything, `PREREQUISITE_UNAVAILABLE` or `CONFIG_INVALID`. A partly unpacked directory is removed or ignored, because a release directory is created under a temporary name and renamed once complete and checked.
+**Failure behaviour.** On digest mismatch, invalid tar or manifest, insufficient space or invalid application configuration, refuse and remove all files staged by this attempt. Leave the installed release store, slots, SQL and route intact. Under the lock, reconcile an interrupted attempt and remove its abandoned temporary files before retrying. Use `PREREQUISITE_UNAVAILABLE` or `CONFIG_INVALID` as applicable.
 
 **Security.** Read-only root-owned releases cannot be altered by the service accounts. Because the artifact is data to be unpacked, extraction must refuse absolute paths, `..`, links leaving the tree and special files. Anything outside the tree is a failed verification.
 
 ### D6. Migration order and rollout (blue/green slots)
 
-**Decision.** Two slots, `a` and `b`, as templated units `guildboard-api@a` and `guildboard-api@b`, each on its own loopback port. One slot is active. The other holds the candidate or, after a switch, the previous release kept warm. Nginx includes the active slot's port from one include file.
+**Decision.** Two slots, `a` and `b`, as templated units `guildboard-api@a` and `guildboard-api@b`, each on its own loopback port. One slot admits application traffic at a time. The other holds the candidate or the warm previous release. One Nginx route generation binds the release's immutable static root, API upstream and loaded route identity (D7).
 
-Order for a normal replacement, all under one exclusive lock on `/var/lib/guildboard/state/rollout.lock`, one rollout per host:
+Every Nginx reload takes the same rollout lock at `/var/lib/guildboard/state/rollout.lock`. Serialize route changes, including rollback and isolation, with renewal, maintenance and any other action that can load the include. Start or restart after an interruption only with a reconciled configuration under the same fence. An unresolved intent allows only the activation authorized by the recorded change or its reconciliation. Gate package hooks, service management and operator paths that can load the include on the same procedure.
 
-1. Verify and unpack the artifact (D5). Preflight: host identity, mounts, owner and mode checks, free space and headroom for two running slots, firewall and listener check (D10), the recovery-cut reference required by the T10 promotion record, and for production the staging pass for this exact digest.
-2. Validate configuration for the candidate as its own account with no listener bound (`CONFIG_INVALID` stops here).
-3. Confirm the recovery cut the record refers to is verified (not only completed) and still within the approved maximum age. Take and verify a new one if not.
-4. Run migrations in the candidate release's migration unit as `guildboard-migrate`: expand and backfill only, which the previous binary can still run with. The tool is idempotent: it checks the journal and the actual catalog before each step. A failed step leaves the database fenced and stops the rollout.
-5. Start the candidate slot (not routed). Wait for readiness (D7).
-6. Write the switch intent (file written, fsynced, renamed), then rewrite the include file with the candidate's port, run `nginx -t`, then reload. If `nginx -t` fails nothing is reloaded.
-7. Read back the effective route from the edge-readback listener (D7). It must report the candidate digest. Run post-switch HTTPS, WSS, reconnect and integrity checks. Only then record success.
-8. Keep the previous slot running for the rollback window. Then stop it with a bounded drain. The default window is proposed as 24 hours and must be set from T11 measurements.
+Record durable intent and render a fresh activation ID in the route include for every reload, even when the route generation itself stays the same. Hold the lock until fresh edge readback returns that activation ID, the reload definitively fails, or the attempt is left durably unresolved. A reload signal returning successfully or readback of the old activation ID does not establish that the master finished loading the include. Reconcile a pending activation before any further include edits or unrelated reloads.
 
-First release: the other slot is absent, the route is verified empty, and step 8 has nothing to retire.
+Under that lock, run the following steps for a normal promotion:
+
+1. **Check prerequisites.** Verify the authorized release build, target, mounts, owner and modes, free space, slot headroom, firewall and listeners (D8), and the approved DNS, edge, mapping and resource profiles. For production, verify the pass from approved staging for this target and exact candidate digest before copying or unpacking on production. The referenced recovery cut must already be verified and within its approved age. Obtain a new verified cut before retrying if needed. Reconcile any outstanding intent and check the loaded route is the planned previous release or verified empty for a first release. Verify the replacement compatibility plan against the observed database generation.
+2. **Stage and validate.** Verify the artifact in a disposable tree (D5). Validate configuration as the candidate service account without binding a listener or modifying shared state. On refusal, remove the newly staged files and leave the installed store and slot references intact.
+3. **Install the release.** Atomically install the validated tree (or reuse the checked release). Assign the inactive slot only when earlier edge workers can no longer use its mapping.
+4. **Expand and verify the schema.** Run the candidate release's migration unit as `guildboard-migrate`. Expand and backfill only. Verify the journal and catalog before each step, and confirm the resulting schema and migration postconditions. A partial migration stops rollout and requires reconciliation with affected writes fenced.
+5. **Prepare the candidate.** Start the candidate without public traffic and with application admission closed. Verify its loopback preparation checks (D7).
+6. **Fence the previous slot.** For a replacement, verify read/write, protocol and asset compatibility through the rollback window, including reconnect and cached Activity shells fetching referenced bundles. If evidence is missing, hold the switch. Record durable intent with the old and proposed generations and the admission state before fencing or editing the include. Close previous-slot admission, including existing WebSockets, and drain admitted work within the bound. Close or fence remaining connections and verify previous-slot quiescence and work accounting before moving on. For a first release, record the verified empty route and closed candidate admission in the intent.
+7. **Switch the route.** Atomically replace the include with the candidate generation, switching the static root and API upstream together. Run `nginx -t` and request a reload. Confirm the new loaded generation via D7 before opening candidate admission.
+8. **Open candidate admission.** Open only after the loaded route is verified and any previous slot's quiescence and work accounting are established. First check the served bundle and private API readiness with admission closed. If an old edge connection still tries to use the previous slot, it must reconnect and reauthorize on the new route.
+9. **Verify serving paths.** Verify the served bundle and API against the candidate through D7. Run scoped post-switch HTTPS, WSS, reconnect and integrity checks. Record success and resolve the intent after the checks pass.
+10. **Keep the previous slot warm.** Keep it fenced for the rollback window and stop it after the window and the edge drain. Set the window from T11 measurements. A first release has no previous slot to retire.
+
+Admission is a service-side fence that applies to HTTP and WebSocket requests, protected deliveries, writes and any bot commands dispatched to the slot. A socket established before the fence has to honor it. Persist admission decisions in the protected rollout state. Each process starts with admission closed, and only the operator's protected control path can open it after verifying the recorded state for that slot. Use the existing policy and transaction boundaries to drain or fence admitted work. A prepared or warm slot can answer private probes while its application admission stays closed. A normal switch interrupts collaboration while the previous slot drains and the candidate route is verified.
 
 Contraction (dropping old columns or representations) is never part of a normal rollout. It ships in a later release, after the rollback window, after old writers are fenced, and after a reviewed repair path exists (T5 §2).
 
-Rollback is a binary rollback only: the previous slot is switched back with the same fenced procedure, and only when the promotion record says previous compatibility and previous readiness are `true`. SQL and assets are not reverted. A database that cannot be served by the previous binary gives `HOLD_FOR_RECOVERY`, with forward repair or an isolated restore under separate approval (T10 decision table). The decision outcomes and their actions are exactly those of the T10 table. This section adds only the mechanics:
+Binary rollback requires verified previous compatibility and readiness to resume against the current schema, assets and dependencies. Recheck those before switching and revalidate readiness after reopening. Preserve SQL, assets and durable receipts. If previous compatibility or readiness is missing, hold for a reviewed forward repair or an isolated restore under separate approval (T10 decision table).
+
+Fence candidate admission under the lock, including on existing WebSockets, before rerouting or shutting that slot down. Drain admitted work within the configured bound and then close or fence remaining connections and in-flight work so they cannot serve requests or mutate state. Account for every admitted attempt, including work accepted before failure. Preserve durable commits and original receipts, and retain each commit-unknown attempt's original scoped operation identity, digest and preconditions for safe reconciliation. Before recording recovery or isolation complete, verify the effective route, candidate quiescence and an accounted inventory of all admitted work. Keep recovery pending if any of that evidence is missing and follow the [T11 recovery handoff](../specifications/GB-T11-S1-sre-operations-contract.md#incident-roles-and-handoffs), including when the previous route was already loaded.
 
 | T10 outcome | Mechanics |
 | --- | --- |
-| `READY_TO_SWITCH` | Steps 6 and 7 may run. |
-| `VERIFY_CANDIDATE` | Read back the route and digest, run the checks, do not rewrite the include file. |
-| `KEEP_PREVIOUS` | Stop admission to the candidate slot (it is not in the include file, so no new edge traffic), drain, stop it, verify previous readiness. |
-| `ROLL_BACK_BINARY` | Rewrite the include file to the previous slot, `nginx -t`, reload, wait for the old edge workers' drain bound, stop and quiesce the candidate slot, read back the route. |
-| `RECONCILE_ROUTE` | Read the include file, the edge-readback digest and both slots' readiness. Do not switch again until they agree. |
-| `HOLD_FOR_RECOVERY` | Fence writes. The service answers readiness `not ready` for writes. Nothing automatic is attempted. |
+| `READY_TO_SWITCH` | Record intent and run steps 6–9. |
+| `VERIFY_CANDIDATE` | Reconcile intent, admission and migration effects against the loaded candidate generation. Verify the same admission and serving-path requirements as in steps 8–9 and D7. Record the outcome without repeating the switch. |
+| `KEEP_PREVIOUS` | Fence candidate admission first. Drain or fence candidate work and account for it. Verify the previous generation remains loaded. Once the candidate is quiescent and the previous slot is ready to resume, allow previous admission and verify the served bundle and API. |
+| `ROLL_BACK_BINARY` | Fence candidate admission first. Verify the loaded generation still points to the candidate and reconfirm previous readiness and compatibility. With durable intent, switch the static root and API upstream together to the previous release, validate, reload and read back the loaded route. Drain or fence candidate work and account for it before reopening the ready previous slot. Verify the served bundle and API. |
+| `RECONCILE_ROUTE` | Read the loaded edge route even when a slot is down. Compare it with the switch intent and the include on disk. Separately check responding slots, admission and durable migration effects. Fence affected admission while the route or data integrity is uncertain. Resolve any pending on-disk configuration under the lock before a retry or unrelated reload. |
+| `HOLD_FOR_RECOVERY` | Fence candidate admission first and fence any other affected writes. On a failed first release, load an empty application route under recorded intent and verify it is empty through D7. Verify isolation, quiescence and work accounting before closing isolation. Keep the target isolated until readiness and durable integrity are verified. On replacement without a viable previous release, keep recovery pending for reviewed repair. |
 
 **Alternatives.**
 
@@ -186,34 +199,40 @@ Rollback is a binary rollback only: the previous slot is switched back with the 
 
 **Failure behaviour.**
 
-- Crash or loss of the SSH session between steps: the lock is released by the kernel, and the switch-intent file records how far it got. The next run must reconcile, never repeat the switch blindly.
-- `nginx -t` or reload fails: Nginx keeps serving the old configuration (Nginx control documentation). The include file is restored from the intent record.
-- Candidate crash loop: the edge is unaffected until step 6.
+- Crash or loss of the SSH session releases the lock. Keep the fsynced, atomically written switch intent until the loaded generation, on-disk configuration, admission state and migration effects have been reconciled.
+- If `nginx -t` fails, the running generation stays loaded. A reload request alone does not prove which generation loaded. When readback verifies the old generation is still loaded and a reload is no longer pending, restore its include under the lock. Keep intent unresolved when the loaded generation is unknown and fence affected admission.
+- A candidate crash loop before the switch leaves the loaded route in place. A crash after the switch leaves the route readable independently of the candidate and triggers the T10 failure decision.
 - Migration partly applied: fenced, no switch.
-- Existing WebSocket connections stay on the previous slot after a reload until the old Nginx workers close, which `worker_shutdown_timeout` bounds. After the bound, clients reconnect through the new route and re-authorize. Accepted operations are durable and retried by identity (system contract).
+- Old Nginx workers may retain previous connections until `worker_shutdown_timeout`. Their upstream stays fenced. Clients reconnect through the new route, reauthorize and retry unsettled operations by original identity (system contract).
 
 **Security.** A request on either slot passes the same current session, tenant and policy checks, so the switch grants no authority. Slot ports are loopback only. Both slots use the same secrets and the same database. The lock and the intent file are root-only, so the serving accounts cannot forge rollout state.
 
 ### D7. Health and readiness checks
 
-**Decision.** Three kinds of check, none on a public route.
+**Decision.** Check loaded route identity separately from the application and bundle it serves. The public edge exposes no health or route diagnostics.
 
 | Check | Where | Passes when |
 | --- | --- | --- |
 | Liveness | `GET /healthz/live` on the slot's loopback port | The process answers. Used only to decide a restart. |
-| Readiness | `GET /healthz/ready` on the slot's loopback port | The reported artifact digest equals the expected one. The migration journal is activated and its compatibility identifier is in the manifest. SQL works over the socket. The asset directories are writable on one filesystem. Configuration is valid. The slot is not draining and not fenced. The body has only status, digest and compatibility identifier, with no paths, versions of dependencies or secrets. |
-| Edge readback | A second Nginx `server` on `127.0.0.1` only, sharing the upstream include and proxying only `/healthz/ready` | The digest returned is the digest the edge currently routes to. This is "read the active digest from the serving path" in T10. |
+| Slot readiness | `GET /healthz/ready` on the slot's loopback port | The process reports the expected artifact digest and compatibility identifier. It has valid configuration, an activated compatible migration journal, working SQL over the socket and writable asset directories on one filesystem. Status distinguishes prepared with admission closed, ready and admitting, and unavailable (including a draining slot or an integrity fence). The body contains only status, digest and compatibility identifier. |
+| Loaded edge route | Operator makes fresh requests on a protected Unix socket. Nginx answers directly without contacting the upstream. | The loaded generation and activation ID identify the selected slot and artifact digest, or a verified empty application route for that generation. Fresh requests must agree. Missing, mixed or unexpected readback is unknown. |
+| Served bundle | Fetch through the public HTTPS virtual host on fresh connections, bypassing caches. | The served Activity shell and its versioned entry assets match the expected release manifest by content hashes. Check actual response bytes, including assets named by the shell. |
+| Served API | Private Nginx probe using the same API upstream as the public route | The proxied readiness response comes from the expected release and reports the expected digest, compatibility identifier and readiness for the current phase. Check the scoped public HTTPS and WSS routes as well. |
 | External synthetic | From outside the host | HTTPS and a WSS upgrade on the public name succeed, an unknown host is rejected, and an unapproved route is rejected. A real Discord launch is separate evidence. |
 
-The public server block does not proxy `/healthz/`. The edge-readback listener and the health endpoints must be proven unreachable from outside with the listener check below.
+Render the private route response from the same loaded configuration that sets the public static root and API upstream. Use one route definition for the approved public virtual host across all published address families and the private probes. Verify loaded responses from fresh connections against the expected generation in the intent. The include on disk is evidence of what was written. An upstream `502` fails the served-API check while the loaded-route probe can still identify the selected slot for recovery. For an empty route, verify the loaded empty marker and confirm that public Activity, API and WSS paths no longer serve the application on new connections. Keep ACME and HTTPS handling available.
+
+The public server block does not proxy `/healthz/`. Keep the Nginx probe socket in a root-only directory, and prove the probes and slot health endpoints unreachable from outside. Verify the actual public serving paths on each published address family for promotion, rollback and `KEEP_PREVIOUS` recovery.
+
+At process start, resolve the slot to its verified immutable release and pin that release's digest for readiness. Derive the digest from the installed release identity, since the tar file's digest is computed after its manifest is written.
 
 There is no `Type=notify` readiness because Node has no built-in support and no new dependency is allowed. The deploy procedure polls readiness with a bounded timeout. Timeout means not ready.
 
 **Alternatives.** A public `/health` route (rejected: discloses state and release and invites probing). Readiness that only checks "process up" (rejected: T10 requires expected artifact, schema and private dependencies). Platform watchdog (`WatchdogSec`) (needs the app to speak the notify protocol; deferred).
 
-**Failure behaviour.** Any check that cannot run is a failed check, never a pass. A failed readiness never changes the route.
+**Failure behaviour.** Failed serving checks hold promotion or recovery open. Unknown loaded identity requires reconciliation. A failed API readiness probe alone cannot establish which route is loaded.
 
-**Security.** The health bodies are minimal and the listeners are loopback. The readback listener is not an administration interface: it has one route.
+**Security.** Slot health is on loopback. The operator's socket exposes only loaded route identity and proxied readiness, with no control endpoints.
 
 ### D8. Host network and firewall
 
@@ -231,7 +250,9 @@ Nginx baseline (required behaviour, not a deployable file): `server_tokens off`;
 
 ### D9. TLS issuance and renewal
 
-**Decision.** Certbot from the distribution package, with HTTP-01 through the webroot `/var/www/acme/` served on port 80, and its packaged systemd timer. A `--deploy-hook` runs `nginx -t` and then a reload. Hosted environments use separate names and separate certificates. Private keys stay root-only in Certbot's directory. Enable ACME Renewal Information where the installed Certbot supports it. If it does not, the twice-daily timer remains compatible with 64-day and 45-day lifetimes.
+**Decision.** Certbot from the distribution package, with HTTP-01 through the webroot `/var/www/acme/` served on port 80, and its packaged systemd timer. Hosted environments use separate names and separate certificates. Private keys stay root-only in Certbot's directory. Enable ACME Renewal Information where the installed Certbot supports it. If it does not, the twice-daily timer remains compatible with 64-day and 45-day lifetimes.
+
+The deploy hook acquires the rollout lock and checks for unresolved switch intent, unresolved activation or an unconfirmed route. If any is present it records the pending TLS reload and defers without reloading. After reconciliation, retry the pending reload under the same lock. Proceed only when the on-disk route matches the confirmed loaded route and no activation is pending. Use the D6 activation procedure with a fresh activation ID and the same application route generation. Track the pending renewal until the served chain and expiry are confirmed, including on retry when no further Certbot renewal is due.
 
 Monitoring is external, from outside the host: alert when the served leaf expires in 14 days or less, and after every renewal check the served chain and expiry on both address families. The 14-day figure is a proposal for 90 and 64-day certificates and must be reviewed before the 45-day change on 2028-02-16.
 
@@ -242,13 +263,15 @@ Monitoring is external, from outside the host: alert when the served leaf expire
 - A certificate bought from the provider. Renewal and delivery are manual and unevaluated; fallback only.
 - Nginx's own ACME support. Not evaluated.
 
-**Failure behaviour.** A failed renewal leaves the current certificate serving until expiry, so the external expiry alert is the signal. A hook that fails `nginx -t` leaves Nginx on the running config and the new certificate unused. Closed port 80 or wrong DNS makes HTTP-01 fail.
+**Failure behaviour.** A failed renewal leaves the current certificate serving until expiry, so the external expiry alert is the signal. A deferred reload or a failed `nginx -t` leaves the running configuration in place and the certificate load pending. Alert on a pending reload and use the guarded retry after reconciliation. Closed port 80 or wrong DNS makes HTTP-01 fail.
 
 **Security.** Port 80 serves only the redirect and the challenge directory, which holds no secrets. The web server account cannot read private keys, because Nginx master starts as root and the workers do not need the key files.
 
 ### D10. What CI may do
 
-**Decision.** CI for deployment work may only: check out a pinned commit, install locked dependencies, run the repository checks, build the artifact, compute and publish its SHA-256 as a workflow artifact, and run dry runs. Dry runs render unit files and Nginx configuration from templates with `guildboard.example` into a scratch directory, run `systemd-analyze verify` and `nginx -t` there, check the permissions table (D3) against the rendered tree, and run the static topology and rollback fixture (`tests/research/test_t10_deployment_contract.py`).
+**Decision.** CI for deployment work may only check out a pinned commit, install locked dependencies, run the repository checks, build the artifact, compute and publish its SHA-256 with the workflow artifact, and run dry runs. Dry runs render unit files and Nginx configuration from templates with `guildboard.example` into a scratch directory, run `systemd-analyze verify` and `nginx -t` there, check the permissions table (D3) against the rendered tree, and run the static T10 tests.
+
+The protected promotion record binds the artifact digest to the exact reviewed commit and an authorized release build from that commit in the canonical repository's approved release workflow on a protected ref. Before approving the record, the operator verifies the repository, workflow, run and artifact identities, successful required checks and review evidence from the trusted source and run metadata. Select the artifact from that run and verify its bytes against the approved digest before installing it. Store build and review evidence through protected opaque references scoped to the target and decision, using the T10 record. Fork and untrusted pull request build outputs are ineligible for promotion even if their commits or checksums match.
 
 CI must not: use an SSH key, host name, host key, production or staging credential, or deploy token; run a job in an environment with deployment approval; use `pull_request_target` with untrusted code; or touch a VPS in any way. The workflow permission is `contents: read`. The SQL-backed tests run in CI on a throwaway database service, never against a real one.
 
@@ -258,11 +281,11 @@ This campaign never runs an SSH deployment. Release operators perform the real d
 
 **Failure behaviour.** A failed dry run fails the CI job. It cannot change a host, because CI holds no way in.
 
-**Security.** A compromised workflow, dependency or fork pull request can at worst produce a bad artifact. It cannot reach a host. The operator's digest comparison against the protected promotion record catches an artifact swapped after the build.
+**Security.** CI has no direct deployment access. An operator can still deploy code from an authorized build, and compromise of an authorized build or its dependencies remains a risk while signing or attestation is undecided. The build and review checks bind the selected artifact to its release workflow. The protected digest detects later substitution of its bytes.
 
 ### D11. Service unit profile and backup unit
 
-**Decision.** Units share this sandbox baseline. The API slot below is a sketch of the intent. The directives were accepted by `systemd-analyze verify` (systemd 255.4); limits are placeholders that T11 must replace with measured values.
+**Decision.** Units share this sandbox baseline. The API slot below is a sketch of the intent. T11 must replace the placeholder limits with measured values.
 
 ```ini
 [Unit]
@@ -274,7 +297,7 @@ Wants=network-online.target mysql.service
 Type=simple
 User=guildboard-api
 Group=guildboard-api
-SupplementaryGroups=guildboard-db
+SupplementaryGroups=guildboard-db guildboard-assets
 EnvironmentFile=/etc/guildboard/guildboard.env
 EnvironmentFile=/etc/guildboard/slot-%i.env
 LoadCredential=session-secret:/etc/guildboard/secrets/session-secret
@@ -302,7 +325,7 @@ TasksMax=512
 LimitNOFILE=8192
 ```
 
-`TimeoutStopSec` must exceed the application's drain bound. On `SIGTERM` the service stops admitting, drains within that bound and keeps commit-unknown work reconcilable (system contract). The entry path `app/main.mjs` is illustrative; the apps decide. Outbound Internet access is needed for Discord calls, so address families cannot be narrowed to local only. The migration unit uses `Type=oneshot`, its own account, no network family other than `AF_UNIX`, and write access to nothing but its temporary directory. The backup unit and timer run as `guildboard-backup` with its own credentials and a verification step that T11 specifies. A backup job that did not verify is not a recovery point.
+`TimeoutStopSec` must exceed the application's drain bound. On `SIGTERM` the service stops admitting, drains within that bound and keeps commit-unknown work reconcilable (system contract). The entry path `app/main.mjs` is illustrative. Outbound Internet access is needed for Discord calls. The migration unit uses `Type=oneshot`, its own account, network family `AF_UNIX`, and filesystem write access to its temporary directory only. The backup unit runs as `guildboard-backup` with `SupplementaryGroups=guildboard-assets guildboard-db`, its own credentials and a read-only view of finalized assets. Its timer produces a recovery point only after T11 verification of the matching SQL cut and asset manifest.
 
 **Alternatives.** Looser sandboxes for speed of writing (rejected). `systemd-analyze security` scores as a gate (informative only; a number does not prove the profile fits the app).
 
@@ -334,50 +357,60 @@ Invariants this ADR adds, each checkable by a preflight or a dry run:
 2. The SQL socket is the only SQL listener. No TCP port is bound by MySQL.
 3. Secrets exist only as root-only files and as per-unit credentials. None appear in the artifact, the env files or the journal.
 4. A slot runs only from a read-only, root-owned `releases/<digest>/` whose directory name equals the artifact's SHA-256.
-5. At most one rollout runs per host. The switch intent is written before the route changes and read before any retry.
+5. Rollouts and all Nginx reloads share one lock per host. Durable intent precedes route changes and governs reconciliation and retry. A loaded route generation binds the static root, API upstream and route identity.
 6. Normal rollouts apply expand-only migrations. No step reverses DDL or restores data as part of a binary rollback.
-7. CI holds no host credential.
+7. CI holds no host credential. Promotion requires authorized build and exact source review evidence tied to the verified digest.
 
 Error outcomes use the T10 names. Diagnostics name fields and files, never values.
 
-Fixtures the implementers should add (none exist yet; this ADR builds none):
+The [static ADR tests](../../tests/research/test_t10_deployment_adr.py) check the written procedure. Implementers still need the operational fixtures below.
 
 | Fixture | Expected result |
 | --- | --- |
 | Artifact whose bytes do not match the record | Refused, no release directory left, route unchanged. |
+| Matching digest from a fork or wrong commit or build | Refused before staging. |
 | Tar containing `..`, an absolute path, an outside link or a device node | Refused. |
+| Missing or mismatched staging receipt | Production refuses before copying or unpacking, with the release store unchanged. |
+| Invalid candidate configuration | Validation runs in the disposable tree, staging files are removed and the installed release store unchanged. |
 | Wrong owner or mode on `secrets/`, a slot symlink or a release directory | Preflight fails before any unit starts. |
-| Kill the rollout between writing intent and reload; between reload and readback | Rerun reconciles with `RECONCILE_ROUTE` or `VERIFY_CANDIDATE`, never switches twice. |
+| Asset finalized by rename under `UMask=0077` | The backup identity can traverse finalized directories and read the renamed file for its manifest. Quarantine traversal and reads are denied. |
+| Kill the rollout between writing intent and reload, or between reload and readback | Rerun resolves the loaded generation, migration effects and admission using the intent before taking another action. |
 | Second rollout while the lock is held | Refused immediately, no changes. |
-| `nginx -t` fails on the new include | Old route keeps serving, include restored. |
+| `nginx -t` fails on the new include | Verify the old generation is still loaded and restore its include. Reconcile admission using the applicable recovery outcome. |
 | Candidate readiness reports another digest or an unknown schema identifier | Not routed. |
+| Right API digest with a stale shell or asset on promotion or rollback | Serving-path verification fails and the outcome stays pending. |
+| Previous WebSocket remains connected during promotion | Its slot stops admission and reaches quiescence before the candidate admits work. Reconnect uses the current route and reauthorizes. |
+| Candidate crashes after Nginx reload | Loaded readback still identifies its generation. Served readiness fails. Use the observed route and previous readiness and compatibility for the recovery decision. |
 | Migration stops after DDL but before the journal | Retry accepts the recorded prefix (T5), no switch until it finishes. |
 | Rollback when previous compatibility is `false` or unknown | `HOLD_FOR_RECOVERY`. |
+| Candidate has an existing socket and admitted work when rollback begins or when the previous route is already loaded | Candidate admission stops before reroute or shutdown. Recovery stays pending until previous serving paths, candidate quiescence and complete work accounting are verified. Commit-unknown work retains scoped retry evidence. |
+| Failed first release is still routed | Fence candidate admission, load and verify the empty application route, and require quiescence and work accounting before recording isolation. |
 | Rollback uses secrets restored with the old release | Not possible by layout: secrets are not in the release. |
 | Listener check with MySQL TCP on, or a health route proxied publicly | Preflight fails. |
 | Missing secret file | Unit does not start, no secret value in the journal. |
+| Renewal after an interrupted switch wrote the pending include | The hook defers and the loaded route and current certificate stay unchanged. After reconciliation, a guarded retry loads the certificate and verifies the served chain and expiry. |
+| Renewal has signaled Nginx but only the old activation ID is visible | The reload remains unresolved and a rollout cannot write a new include even though the application route generation matches. |
 | CI workflow containing `ssh`, a deploy secret or `pull_request_target` | Workflow lint fails (owned by the workflow job). |
 
-Deny paths and no-side-effect cases apply to the deploy procedure itself. A refused rollout must leave the route, the slots, the database and the release store as they were. Application authorization is untouched by this ADR. HTTP, WSS and bot paths keep the system contract's checks.
+Deny paths and no-side-effect cases apply to pre-installation refusals. A pre-installation refusal leaves the route, slots, database and installed release store as they were, and removes temporary files from the attempt. Failures after installation enter fenced reconciliation. Preserve durable migration effects and admitted work under T10. HTTP, WSS and bot paths keep the system contract's authorization checks.
 
 ## Consumer handoffs and acceptance
 
-No review has been done. This ADR is a proposal. Reviews required on the exact merged revision: Platform Engineering (functional), security (secrets, accounts, firewall, CI boundary), and consuming engineering below. This document records none of them. A merge would still not prove any item in the unproven list.
+This ADR is proposed. Require fresh independent Platform Engineering, security and consumer review on the exact revision before merge. Platform and device acceptance require the evidence listed below.
 
 | Consumer | Needs to review or supply |
 | --- | --- |
 | T5 Data | SQL role grants, `auth_socket` use, socket URL form, migration unit shape, the 8.4 patch manifest, backup method and cut. |
-| T1 and T8 | Entry point reading credentials and port from the unit, `/healthz` behaviour, drain on `SIGTERM`, heartbeat versus Nginx and Discord idle limits, Nginx header and cookie policy. |
-| T9 Security | Account split, sandbox profile, secret handling, CI boundary, extraction rules. |
-| T11 SRE | Backup unit, rollback window, resource limits, alert thresholds, restore evidence. |
+| T1 and T8 | Entry point reading credentials and port from the unit, readiness and admission fencing, reconnect and cached bundle compatibility, drain on `SIGTERM`, heartbeat versus Nginx and Discord idle limits, Nginx header and cookie policy. |
+| T9 Security | Account split and asset permissions, sandbox profile, secret handling, CI trust boundary and build evidence, extraction rules. |
+| T11 SRE | Backup unit, switch and recovery receipts, guarded reloads, rollback window, resource limits, alert thresholds, restore evidence. |
 | T12 and T13 | Dry-run workflow, the fixtures above, release evidence format. The workflow files belong to other jobs. |
 
 ## Consequences and follow-up
 
 - Compose is not used in v1. `infra/godaddy/services/README.md` can say so once this is accepted. This job does not edit it.
 - Two running slots need memory headroom. If measured headroom is too small, fall back to the emergency in-place mode and accept downtime per release. That is a new decision for the owner.
-- Bundling Node makes each artifact larger and makes Node updates a release. Disk need for two releases must be measured.
-- The ADR index, workflows, lockfile and shared packages are untouched. The index entry belongs to another job.
+- Bundling Node makes each artifact larger and makes Node updates a release. Measure storage for active, previous and candidate releases and temporary files.
 
 ### Still unproven
 
@@ -391,8 +424,9 @@ None of the following was tested here. Evidence must come from the stated place.
 | Any systemd unit actually starts and sandboxes correctly on the target (only syntax was checked) | Staging VPS |
 | `LoadCredential=` behaviour with a missing file, and credential reads by the app | Staging VPS |
 | MySQL 8.4 from the vendor repository installs on the image; `auth_socket` works with the chosen driver; X Plugin has no TCP listener | Staging VPS and T5 |
-| Nginx reload and `worker_shutdown_timeout` drain WebSocket clients as described | Staging VPS with a real client |
-| Certbot issuance and renewal, ARI support, reachability of the CA, the external expiry alert | Staging VPS and DNS owner |
+| Loaded route and served release readback, dual-slot fencing, `worker_shutdown_timeout` and reconnect with WebSocket clients | Staging VPS with real clients |
+| Certbot issuance and renewal, guarded reload and retry, ARI support, reachability of the CA, the external expiry alert | Staging VPS and DNS owner |
+| Finalization permissions and matched asset manifest under the backup unit identity | Staging VPS, T5 and T11 |
 | Two warm slots fit in memory and disk with real data; rollback window and drain bounds | T11 measurements |
 | Artifact authenticity (signing or attestation) | Owner decision, later ADR |
 | Support dates taken from a secondary aggregator | Reviewer check against vendor pages |
