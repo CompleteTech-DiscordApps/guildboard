@@ -159,3 +159,90 @@ test("invalid setup and verifier errors fail closed without exposing metrics", a
     false,
   );
 });
+
+test("rejected handoff waits for the journal before reporting failure", async () => {
+  let finishJournal;
+  const f = fixture({
+    journal: () =>
+      new Promise((resolve) => {
+        finishJournal = resolve;
+      }),
+    finalWindow: () => {
+      throw new Error("handoff failed");
+    },
+  });
+  const service = createTelemetry(f.options);
+  service.logs.report({
+    schema_version: 1,
+    utc: "2026-12-26T00:00:00Z",
+    component: "api",
+    event: "journey",
+    outcome: "success",
+  });
+  let finished = false;
+  const shutdown = service.shutdown().then((result) => {
+    finished = true;
+    return result;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(finished, false);
+  finishJournal();
+  assert.equal((await shutdown).telemetry, "failed");
+});
+
+test("only shutdown controls journal flushing and its deadline aborts the sink", async () => {
+  let journalSignal;
+  const f = fixture({
+    flushMs: 40,
+    journal: (_line, signal) => {
+      journalSignal = signal;
+      return new Promise(() => {});
+    },
+  });
+  const service = createTelemetry(f.options);
+  assert.equal(service.logs.flush, undefined);
+  assert.equal(service.logs.close, undefined);
+  service.logs.report({
+    schema_version: 1,
+    utc: "2026-12-26T00:00:00Z",
+    component: "api",
+    event: "journey",
+    outcome: "success",
+  });
+  const result = await service.shutdown();
+  assert.ok(["failed", "deadline-elapsed"].includes(result.telemetry));
+  assert.equal(journalSignal.aborted, true);
+  assert.equal(service.logs.snapshot().pending, 1);
+});
+
+test("stalled access checks time out, stay counted, and are aborted on shutdown", async () => {
+  const pending = [];
+  const f = fixture({
+    access: (_outcome, signal) => new Promise((resolve) => pending.push({ signal, resolve })),
+  });
+  const service = createTelemetry(f.options);
+  const { port } = await service.listen();
+  const url = `http://127.0.0.1:${port}/metrics`;
+  const request = () => fetch(url, { headers: { authorization: "Bearer secret" } });
+  const first = Array.from({ length: 16 }, request);
+  while (pending.length < 16) await new Promise((resolve) => setTimeout(resolve, 5));
+  const overloaded = await request();
+  assert.equal(overloaded.status, 503);
+  assert.equal(await overloaded.text(), "");
+  const responses = await Promise.all(first);
+  for (const response of responses) {
+    assert.equal(response.status, 503);
+    assert.equal(await response.text(), "");
+  }
+  assert.ok(pending.every(({ signal }) => signal.aborted));
+  assert.equal((await request()).status, 503);
+  assert.equal(pending.length, 16);
+  pending[0].resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  const next = request();
+  while (pending.length < 17) await new Promise((resolve) => setTimeout(resolve, 5));
+  await service.shutdownCoordinator.shutdown();
+  assert.equal(pending[16].signal.aborted, true);
+  await next.catch(() => {});
+  pending.forEach(({ resolve }) => resolve());
+});

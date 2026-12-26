@@ -25,7 +25,7 @@ type Options = Readonly<{
   /** Trusted runtime credential verifier. */
   authenticate: (authorization: string) => boolean;
   /** Restricted accountable access evidence; a failure prevents a successful scrape. */
-  access: (outcome: "allowed" | "denied") => PromiseLike<void> | void;
+  access: (outcome: "allowed" | "denied", signal: AbortSignal) => PromiseLike<void> | void;
   /** Seal coverage evidence and confirm authenticated exact-window receipt or encrypted durable spool. */
   finalWindow: (window: Window, signal: AbortSignal) => PromiseLike<boolean> | boolean;
   drainMs: number;
@@ -71,6 +71,10 @@ export function createTelemetry(options: Options) {
     snapshot: recorder.snapshot,
     status: recorder.status,
   });
+  // Bound both sockets and evidence operations, including callbacks that ignore abort.
+  const maxAccessChecks = 16;
+  const accessTimeoutMs = 1000;
+  const checks = new Set<AbortController>();
   const server: Server = createServer((req, res) => {
     void (async () => {
       let allowed = false;
@@ -85,10 +89,35 @@ export function createTelemetry(options: Options) {
       } catch {
         /* Fail closed. */
       }
-      try {
-        await access(allowed ? "allowed" : "denied");
-      } catch {
+      if (stopping || checks.size >= maxAccessChecks) {
         res.writeHead(503).end();
+        return;
+      }
+      const controller = new AbortController();
+      checks.add(controller);
+      const deadline = performance.now() + accessTimeoutMs;
+      const timer = setTimeout(() => controller.abort(), accessTimeoutMs);
+      const onClose = () => controller.abort();
+      res.once("close", onClose);
+      const evidence = Promise.resolve()
+        .then(() => {
+          if (controller.signal.aborted) throw new Error("Access cancelled");
+          return access(allowed ? "allowed" : "denied", controller.signal);
+        })
+        .then(
+          () => true,
+          () => false,
+        )
+        .finally(() => checks.delete(controller));
+      const aborted = new Promise<false>((resolve) => {
+        controller.signal.addEventListener("abort", () => resolve(false), { once: true });
+      });
+      const recorded = await Promise.race([evidence, aborted]);
+      clearTimeout(timer);
+      if (performance.now() >= deadline) controller.abort();
+      res.removeListener("close", onClose);
+      if (!recorded || controller.signal.aborted || stopping) {
+        if (!res.destroyed) res.writeHead(503).end();
         return;
       }
       if (!allowed) {
@@ -102,11 +131,16 @@ export function createTelemetry(options: Options) {
       res.end();
     });
   });
+  server.maxConnections = 32;
+  server.headersTimeout = 5000;
+  server.requestTimeout = 5000;
+  server.keepAliveTimeout = 1000;
   let listening = false;
   let started = false;
   let stopping = false;
   function closeListener() {
     stopping = true;
+    for (const check of checks) check.abort();
     if (listening) {
       server.close();
       server.closeAllConnections();
@@ -127,7 +161,9 @@ export function createTelemetry(options: Options) {
         // Start both operations under the same deadline; a slow journal cannot consume the handoff budget.
         const remaining = Math.max(1, Math.floor(deadline - performance.now()));
         const logFlush = logs.close(remaining, signal);
-        const handoff = Promise.resolve().then(() => finalWindow(window, signal));
+        const handoff = Promise.resolve()
+          .then(() => finalWindow(window, signal))
+          .catch(() => false);
         const [logResult, confirmed] = await Promise.all([logFlush, handoff]);
         if (signal.aborted || logResult.outcome !== "drained" || confirmed !== true)
           throw new Error("Telemetry incomplete");
@@ -137,10 +173,19 @@ export function createTelemetry(options: Options) {
       }
     },
   });
+  const shutdown = () => {
+    closeListener();
+    return shutdownCoordinator.shutdown();
+  };
   return Object.freeze({
-    logs,
+    logs: Object.freeze({
+      issueCorrelation: logs.issueCorrelation,
+      report: logs.report,
+      reportError: logs.reportError,
+      snapshot: logs.snapshot,
+    }),
     metrics,
-    shutdownCoordinator,
+    shutdownCoordinator: Object.freeze({ ...shutdownCoordinator, shutdown }),
     listen: () =>
       new Promise<{ address: string; port: number }>((resolve, reject) => {
         if (started || stopping || !shutdownCoordinator.isAcceptingWork()) {
@@ -166,6 +211,6 @@ export function createTelemetry(options: Options) {
           resolve({ address: address.address, port: address.port });
         });
       }),
-    shutdown: shutdownCoordinator.shutdown,
+    shutdown,
   });
 }
