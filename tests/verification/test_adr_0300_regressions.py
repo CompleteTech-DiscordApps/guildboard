@@ -111,9 +111,12 @@ class ADR0300RegressionTests(unittest.TestCase):
                      'verify uninterrupted marker coverage through the publication fence',
                      'even when the asset manifest is empty',
                      'regenerate the bytes, manifest and bound proof, or discard',
+                     'Use a fresh object reference for reconciled bytes',
                      'before it can serve as a replay base or justify compaction'):
             with self.subTest(obligation=text):
                 self.assertIn(text, snapshots)
+        compaction = ADR.split('**Event compaction.**')[1].split('### D5.')[0]
+        self.assertIn('Serialize each batch with T9 deletion', compaction)
 
     def test_asset_and_snapshot_destinations_are_immutable(self):
         assets = ADR.split('### D5.')[1].split('## Contracts and security implications')[0]
