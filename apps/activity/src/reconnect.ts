@@ -47,18 +47,18 @@ export class ActivityReconnect {
     this.dispose(previous);
     if (this.active !== operation) return;
 
-    operation.timeout = this.clock.setTimeout(() => {
-      if (this.active !== operation) return;
-      this.active = undefined;
-      this.currentState = "timed_out";
-      this.dispose(operation);
-    }, this.timeoutMs);
-    if (this.active !== operation) {
-      this.dispose(operation);
-      return;
-    }
-
     try {
+      operation.timeout = this.clock.setTimeout(() => {
+        if (this.active !== operation) return;
+        this.active = undefined;
+        this.currentState = "timed_out";
+        this.dispose(operation);
+      }, this.timeoutMs);
+      if (this.active !== operation) {
+        this.dispose(operation);
+        return;
+      }
+
       const cancelled = new Promise<void>((resolve) => {
         operation.controller.signal.addEventListener("abort", () => resolve(), { once: true });
       });
