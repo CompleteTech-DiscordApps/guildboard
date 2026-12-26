@@ -44,3 +44,22 @@ test("restore disclosure covers prior deletions, exposure races and revocations"
   assert.match(restore, /current revocations must be reapplied/);
   assert.match(restore, /stays isolated/);
 });
+
+test("board version restore applies current deletions before anyone can see it", () => {
+  const restore = paragraph("Before an earlier board version");
+  assert.match(restore, /checks current deletions/);
+  assert.match(restore, /removes affected data and references before anyone can see it/);
+  assert.match(restore, /stays hidden if these checks cannot be verified/);
+});
+
+test("receipt disclosure distinguishes board restore from disaster recovery", () => {
+  const receipts = paragraph("- **Receipts and history identifiers");
+  assert.match(
+    receipts,
+    /restoring an earlier board version preserves existing receipts, including those for later edits/,
+  );
+  assert.match(
+    receipts,
+    /After disaster recovery, a missing receipt can leave it unclear whether an edit was accepted/,
+  );
+});
