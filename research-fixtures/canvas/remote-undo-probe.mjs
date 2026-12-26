@@ -1,0 +1,137 @@
+// Standalone synthetic research: full editor scenes, not canonical operations.
+import assert from 'node:assert/strict';
+import {isDeepStrictEqual} from 'node:util';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {browserLaunchOptions, isFixtureNetworkRequest, startFixtureServer} from './fixture-runtime.mjs';
+import {assertLocalBrowserEnvironment} from './clipboard-probe.mjs';
+
+const names = ['control', 'separate', 'same'];
+const checkpoints = ['beforeLocal', 'beforeRemote', 'beforeUndo', 'afterUndo'];
+const find = (scene, id) => scene.find(element => element.id === id);
+
+function sceneValid(scene) {
+  assert.ok(Array.isArray(scene));
+  const ids = new Set();
+  for (const e of scene) {
+    assert.ok(e && typeof e.id === 'string' && e.id && !ids.has(e.id));
+    ids.add(e.id);
+    assert.equal(typeof e.type, 'string');
+    for (const key of ['x', 'y', 'width', 'height', 'version']) assert.ok(Number.isFinite(e[key]), key);
+    assert.equal(typeof e.isDeleted, 'boolean');
+  }
+}
+
+export function validateEvidence(evidence) {
+  assert.deepEqual(evidence.trials.map(t => t.name), names);
+  assert.deepEqual(evidence.blockedRequests, []);
+  assert.deepEqual(evidence.pageErrors, []);
+  for (const t of evidence.trials) {
+    assert.equal(t.overflow, false);
+    assert.ok(typeof t.localId === 'string' && t.localId);
+    for (const key of checkpoints) {
+      const scene = t.snapshots[key]; sceneValid(scene);
+      assert.equal(find(scene, 'dead')?.isDeleted, true, `${t.name} ${key}: tombstone`);
+    }
+    assert.ok(Array.isArray(t.callbacks));
+    assert.ok(t.callbacks.some(c => c.phase === 'local'), 'local callbacks required');
+    for (const callback of t.callbacks) {
+      assert.ok(['local', 'remote', 'undo'].includes(callback.phase));
+      sceneValid(callback.elements);
+    }
+    const {beforeLocal, beforeRemote, beforeUndo, afterUndo} = t.snapshots;
+    assert.equal(find(beforeLocal, t.localId), undefined);
+    assert.equal(find(beforeRemote, t.localId)?.isDeleted, false);
+    assert.equal(find(beforeRemote, 'remote')?.isDeleted, false);
+    if (t.name === 'control') {
+      assert.ok(isDeepStrictEqual(beforeRemote, beforeUndo));
+      assert.notEqual(find(afterUndo, t.localId)?.isDeleted, false, 'control must undo local edit');
+    } else {
+      const target = t.name === 'same' ? t.localId : 'remote';
+      assert.equal(find(beforeUndo, target)?.x, find(beforeRemote, target).x + 70, 'remote update must arrive');
+      const other = t.name === 'same' ? 'remote' : t.localId;
+      assert.ok(isDeepStrictEqual(find(beforeUndo, other), find(beforeRemote, other)), 'other object must be retained');
+    }
+  }
+  return evidence;
+}
+
+async function frame(page) {
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+export async function runRemoteUndo() {
+  assertLocalBrowserEnvironment();
+  const {chromium} = await import('playwright');
+  const server = await startFixtureServer(fileURLToPath(new URL('.', import.meta.url)));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  const evidence = {trials: [], blockedRequests: [], pageErrors: []};
+  try {
+    assertLocalBrowserEnvironment();
+    browser = await chromium.launch(browserLaunchOptions(process.env.CHROMIUM_PATH));
+    evidence.browser = browser.version();
+    for (const name of names) {
+      const page = await browser.newPage({viewport: {width: 1200, height: 800}, serviceWorkers: 'block'});
+      try {
+        page.on('pageerror', e => evidence.pageErrors.push(e.message));
+        await page.route('**/*', route => {
+          const url = route.request().url();
+          if (isFixtureNetworkRequest(url, origin)) return route.continue();
+          evidence.blockedRequests.push(url); return route.abort();
+        });
+        await page.goto(origin);
+        await page.waitForFunction(() => window.editor && !window.editor.getAppState().isLoading);
+        await page.evaluate(() => {
+          const [live, dead] = window.makeElements([
+            {id: 'remote', type: 'rectangle', x: 300, y: 250, width: 80, height: 80},
+            {id: 'dead', type: 'rectangle', x: 150, y: 250, width: 40, height: 40},
+          ]);
+          window.editor.updateScene({elements: [live, {...dead, isDeleted: true}], captureUpdate: window.capture.NEVER});
+        });
+        await frame(page);
+        await page.evaluate(() => {
+          window.editor.history.clear();
+          window.probePhase = 'local'; window.probeCallbacks = []; window.probeOverflow = false;
+          window.observeFixtureChange = elements => {
+            if (window.probeCallbacks.length >= 500) { window.probeOverflow = true; return; }
+            window.probeCallbacks.push({phase: window.probePhase, elements: structuredClone(elements)});
+          };
+        });
+        const snapshot = () => page.evaluate(() => structuredClone(window.editor.getSceneElementsIncludingDeleted()));
+        const beforeLocal = await snapshot();
+        await page.keyboard.press('r');
+        await page.waitForFunction(() => window.editor.getAppState().activeTool.type === 'rectangle');
+        await page.mouse.move(700, 400); await page.mouse.down();
+        await page.mouse.move(800, 500, {steps: 5}); await page.mouse.up();
+        await page.waitForFunction(() => window.editor.getSceneElements().length === 2);
+        await frame(page);
+        const beforeRemote = await snapshot();
+        const local = beforeRemote.find(e => !beforeLocal.some(old => old.id === e.id));
+        assert.ok(local && !local.isDeleted, 'pointer edit must create an element');
+        await page.evaluate(() => { window.probePhase = 'remote'; });
+        if (name !== 'control') await page.evaluate(({id}) => {
+          const elements = window.editor.getSceneElementsIncludingDeleted().map(e =>
+            e.id === id ? {...e, x: e.x + 70, version: e.version + 1} : e);
+          window.editor.updateScene({elements, captureUpdate: window.capture.NEVER});
+        }, {id: name === 'same' ? local.id : 'remote'});
+        await frame(page);
+        const beforeUndo = await snapshot();
+        await page.evaluate(() => { window.probePhase = 'undo'; });
+        await page.keyboard.press('Control+z');
+        await frame(page);
+        const afterUndo = await snapshot();
+        const {callbacks, overflow} = await page.evaluate(() => ({callbacks: window.probeCallbacks, overflow: window.probeOverflow}));
+        evidence.trials.push({name, localId: local.id, snapshots: {beforeLocal, beforeRemote, beforeUndo, afterUndo}, callbacks, overflow});
+      } finally { await page.close(); }
+    }
+    // Emit observations before validation so a failed precondition or divergence is inspectable.
+    console.log(JSON.stringify(evidence, null, 2));
+    validateEvidence(evidence);
+    return evidence;
+  } finally {
+    try { await browser?.close(); }
+    finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await runRemoteUndo();
