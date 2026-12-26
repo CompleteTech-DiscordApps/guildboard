@@ -257,7 +257,9 @@ class OperationTransactionTests(unittest.TestCase):
                 pending.result()  # Surface a worker SQL/assertion failure first.
                 self.fail("contender finished without the required scoped engine lock wait")
             # Poll pacing is not success evidence; only the native wait edge is.
-            time.sleep(0.02)
+            # The engines cache these views and refresh them only after 0.1 s without
+            # a read, so polling faster can keep an early, empty snapshot forever.
+            time.sleep(0.15)
         self.fail("no engine lock wait linking the contender to the owned board-fence holder")
 
     def test_generation_first_denies_waiting_old_generation_edit(self):
