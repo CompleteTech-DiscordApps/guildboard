@@ -20,6 +20,34 @@ class ADR0300RegressionTests(unittest.TestCase):
                      'withholds release and leaves the outcome unresolved'):
             self.assertIn(text, ADR)
 
+    def test_release_witness_and_handoff_share_cutover_admission(self):
+        interface = ADR.split('### D2.')[1].split('### D3.')[0]
+        for text in ('acquire shared release admission',
+                     'before validating the witness',
+                     'hold both fences through the transport handoff',
+                     'a worker that loses admission cannot complete a handoff',
+                     'hold release admission for the generation that supplied the verified receipt inventory through handoff'):
+            self.assertIn(text, interface)
+        cutover = ADR.split('**Storage cutover fence')[1].split('Failure behavior:')[0]
+        self.assertIn('close old-generation admission to new writes and releases', cutover)
+        self.assertIn('drain admitted handoffs or revoke admission and verify transport exclusion', cutover)
+        self.assertIn('pause a new ACK and an outbox release after witness validation', ADR)
+        self.assertIn('recovered cut that lacks the operation', ADR)
+
+    def test_permanently_fenced_outbox_work_can_retire(self):
+        interface = ADR.split('### D2.')[1].split('### D3.')[0]
+        for text in ('transition `pending` to terminal `suppressed`',
+                     'Under current storage write admission and the same board/lineage and T9 deletion fences',
+                     'permanently ineligible for every permitted delivery',
+                     'Recipient-specific denial, temporary failure or uncertain evidence leaves the row pending'):
+            self.assertIn(text, interface)
+        compaction = ADR.split('**Event compaction.**')[1].split('### D5.')[0]
+        self.assertIn('delete eligible terminal outbox rows (`delivered` or `suppressed`) before deleting their events', compaction)
+        self.assertIn('preserve the required suppression, deletion and audit evidence', compaction)
+        self.assertIn('Preserve original receipts', compaction)
+        self.assertIn('a permanently suppressed oldest pending event on an active lineage', ADR)
+        self.assertIn('extending the `pending` and `delivered` states in migration 0001', ADR)
+
     def test_empty_manifest_cut_pin(self):
         for text in ('cut pin is required even for an empty asset manifest',
                      'compaction must preserve the tail needed by every live cut pin',
@@ -34,7 +62,7 @@ class ADR0300RegressionTests(unittest.TestCase):
             self.assertIn(text, ADR)
 
     def test_compaction_foreign_key_order(self):
-        for text in ('delete eligible delivered outbox rows first',
+        for text in ('before deleting their events in foreign-key order',
                      'Pending outbox rows and their events remain protected',
                      'against migration 0001'):
             self.assertIn(text, ADR)
@@ -129,6 +157,37 @@ class ADR0300RegressionTests(unittest.TestCase):
             with self.subTest(obligation=text):
                 self.assertIn(text, assets)
         self.assertNotIn('Rename into `objects/`', assets)
+
+    def test_new_shard_directory_entries_are_durable_before_publication(self):
+        publication = ADR.split('**Immutable publication.**')[1].split('**Accepted content.**')[0]
+        for text in ('Before either an asset or a snapshot can gain a SQL reference',
+                     'sync the parent of every newly created directory',
+                     'up to a verified durable ancestor',
+                     'Apply this check on exact retries too',
+                     'Finding an existing directory does not prove its entry is durable'):
+            self.assertIn(text, publication)
+        self.assertIn('first publication into a new shard for both object kinds', ADR)
+        self.assertIn('after the shard sync but before the parent sync', ADR)
+
+    def test_upload_finalization_orders_subject_deletion(self):
+        upload = ADR.split('**Upload protocol (finalization).**')[1].split('**Read.**')[0]
+        self.assertIn('bind the stage to the trusted, server-derived attribution', upload)
+        finalization = upload.split('5. In one SQL transaction')[1].split('6. Return')[0]
+        for text in ('serialize finalization through commit with applicable T9 subject deletion',
+                     'using the bound stage attribution and current authoritative markers',
+                     'a covering marker or missing, stale or gapped marker coverage blocks publication'):
+            self.assertIn(text, finalization)
+        self.assertIn('Check the applicable T9 fences in the source and destination scopes', upload)
+        self.assertIn('a subject marker recorded after validation while ordinary upload permission still passes', ADR)
+
+    def test_png_cannot_bypass_the_animation_pixel_limit(self):
+        content = ADR.split('**Accepted content.**')[1].split('**Quota.**')[0]
+        for text in ('PNG is accepted only as a static image',
+                     'reject PNGs containing `acTL`, `fcTL` or `fdAT` chunks',
+                     'even if the default image alone decodes successfully',
+                     'validate every frame and enforce the 40,000,000-pixel limit cumulatively'):
+            self.assertIn(text, content)
+        self.assertIn('an animated PNG with a valid canvas and excessive total frame pixels', ADR)
 
     def test_per_migration_journal_preserves_installation(self):
         for text in ('per-migration journal table', 'Preserve `schema_installation` as the installation record for 0001',
