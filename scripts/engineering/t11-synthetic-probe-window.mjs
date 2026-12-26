@@ -1,3 +1,5 @@
+import { types } from "node:util";
+
 // Pure fixture: epoch milliseconds, half-open window, one expected probe per UTC minute.
 // Invalid declarations or observations yield no result, rather than partial evidence.
 const MINUTE_MS = 60_000;
@@ -7,7 +9,13 @@ const isMinute = (value) => Number.isSafeInteger(value) && value >= 0 && value %
 export function evaluateSyntheticProbeWindowV1(window, observations) {
   if (!window || typeof window !== "object") return;
   const { start, end, schedule } = window;
-  if (!Array.isArray(schedule) || !Array.isArray(observations)) return;
+  if (
+    types.isProxy(schedule) ||
+    types.isProxy(observations) ||
+    !Array.isArray(schedule) ||
+    !Array.isArray(observations)
+  )
+    return;
   const scheduleLength = schedule.length;
   const observationLength = observations.length;
   if (

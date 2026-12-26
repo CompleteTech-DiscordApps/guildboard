@@ -79,6 +79,24 @@ test("a custom observation iterator cannot hide an invalid outcome", () => {
   assert.equal(evaluateSyntheticProbeWindowV1(windowFor(2), observations), undefined);
 });
 
+test("rejects proxy-wrapped arrays before reading their lengths", () => {
+  const hideLength = { get: (target, key) => (key === "length" ? 1 : target[key]) };
+  const observations = new Proxy([sample(0, "good"), sample(1, "invalid")], hideLength);
+  assert.equal(evaluateSyntheticProbeWindowV1(windowFor(2), observations), undefined);
+
+  const input = windowFor(1);
+  input.schedule = new Proxy([0, 0], hideLength);
+  assert.equal(evaluateSyntheticProbeWindowV1(input, []), undefined);
+
+  const revoked = Proxy.revocable([], {});
+  revoked.revoke();
+  assert.equal(evaluateSyntheticProbeWindowV1(windowFor(0), revoked.proxy), undefined);
+  assert.equal(
+    evaluateSyntheticProbeWindowV1({ ...windowFor(0), schedule: revoked.proxy }, []),
+    undefined,
+  );
+});
+
 test("rejects duplicate, contradictory, unsolicited, misaligned and invalid observations", () => {
   for (const observations of [
     [sample(0, "good"), sample(0, "good")],
