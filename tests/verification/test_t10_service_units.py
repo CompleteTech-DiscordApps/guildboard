@@ -46,8 +46,17 @@ class ServiceUnits(unittest.TestCase):
             u = unit(name)
             self.assertEqual(u['Service']['Type'], 'oneshot')
             self.assertNotIn('Install', u)
-        self.assertEqual(unit('guildboard-migrate@.service')['Service']['ReadWritePaths'], '/var/lib/guildboard/migrate-tmp')
+        migrate = unit('guildboard-migrate@.service')['Service']
+        self.assertEqual(migrate['RuntimeDirectory'], 'guildboard-migrate')
+        self.assertEqual(migrate['RuntimeDirectoryMode'], '0700')
+        self.assertNotIn('ReadWritePaths', migrate)
         self.assertNotIn('ReadWritePaths', unit('guildboard-backup@.service')['Service'])
+    def test_backup_temporary_storage_is_documented(self):
+        backup = unit('guildboard-backup@.service')['Service']
+        self.assertEqual(backup['PrivateTmp'], 'yes')
+        readme = (UNITS / 'README.md').read_text()
+        self.assertIn('read-only view of finalized assets', readme)
+        self.assertIn('private `/tmp` and `/var/tmp` writable', readme)
     def test_credentials_are_separated(self):
         for name, expected in [('guildboard-api@.service', {'session-secret', 'discord-client-secret'}), ('guildboard-migrate@.service', set()), ('guildboard-backup@.service', {'backup-key', 'offhost-backup-credential'})]:
             contents = (UNITS / name).read_text()
