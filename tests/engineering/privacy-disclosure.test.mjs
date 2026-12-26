@@ -38,18 +38,51 @@ test("restore disclosure covers prior deletions, exposure races and revocations"
   const restore = paragraph("Before a restored backup");
   assert.match(
     restore,
-    /earlier deletions are verified in the recovered data or reconciled from a verified earlier point/,
+    /earlier deletions are independently verified in the recovered data or reconciled from an independently verified earlier point/,
   );
   assert.match(restore, /new deletions through the moment access opens/);
-  assert.match(restore, /current revocations must be reapplied/);
+  assert.match(restore, /reapply current access revocations and check current permissions/);
   assert.match(restore, /stays isolated/);
 });
 
 test("board version restore applies current deletions before anyone can see it", () => {
   const restore = paragraph("Before an earlier board version");
-  assert.match(restore, /checks current deletions/);
-  assert.match(restore, /removes affected data and references before anyone can see it/);
-  assert.match(restore, /stays hidden if these checks cannot be verified/);
+  assert.match(
+    restore,
+    /The version must exclude affected content and references, and affected assets and exports must stay hidden/,
+  );
+  assert.match(
+    restore,
+    /If the board itself is marked for deletion, or if the deletion record or cleanup cannot be verified, the restored version stays hidden/,
+  );
+});
+
+test("board version restore verifies earlier deletions and applies new ones through publication", () => {
+  const restore = paragraph("Before an earlier board version");
+  assert.match(
+    restore,
+    /independently verify which earlier deletions were applied to that exact saved version or reapply them starting from an independently verified earlier point/,
+  );
+  assert.match(
+    restore,
+    /Publication must be coordinated with new deletions so Guildboard can verify it has a complete deletion record and apply every outstanding deletion through the moment the version becomes visible/,
+  );
+});
+
+test("backup release requires verified board history and receipt evidence", () => {
+  const restore = paragraph("Before a restored backup");
+  assert.match(
+    restore,
+    /Before opening access, Guildboard must also verify the restored board history and what the available receipts can establish about past edits/,
+  );
+  assert.match(
+    restore,
+    /Guildboard must also check the integrity of audit records and retained assets/,
+  );
+  assert.match(
+    restore,
+    /If any required check fails or cannot be completed,.*the restored copy stays isolated/,
+  );
 });
 
 test("receipt disclosure distinguishes board restore from disaster recovery", () => {
