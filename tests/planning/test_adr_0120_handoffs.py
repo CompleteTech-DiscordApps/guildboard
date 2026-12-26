@@ -22,6 +22,18 @@ class Adr0120Handoffs(unittest.TestCase):
         self.assertNotIn("closed interaction envelope schema", text)
         self.assertNotIn("Closed Discord HTTP interaction v1 ingress", text)
 
+    def test_setup_permissions_are_independent_of_snowflake_width(self):
+        lines = ADR.read_text(encoding="utf-8").splitlines()
+        evidence = next(line for line in lines if line.startswith("| Discord Permissions (`D6`)"))
+        self.assertIn("variable-length integers encoded as decimal strings", evidence)
+        self.assertNotIn("64-bit", evidence)
+        setup = next(line for line in lines if "signed `member.permissions`" in line)
+        self.assertIn("`BigInt`", setup)
+        self.assertIn("only the bits required by **ADR 0110**", setup)
+        wire = next(line for line in lines if "Every Guildboard-owned object schema" in line)
+        self.assertIn("unsigned 64-bit ASCII decimal strings", wire)
+        self.assertIn("positive 64-bit ASCII decimal strings for Discord snowflakes", wire)
+
     def test_auth_first_message_is_in_every_handoff(self):
         text = ADR.read_text(encoding="utf-8")
         registry = next(line for line in text.splitlines() if "Every Guildboard-owned `/v1` parameter" in line)
