@@ -1,0 +1,28 @@
+[Unit]
+Description=Guildboard fenced migration
+After=mysql.service
+
+[Service]
+StandardOutput=null
+StandardError=null
+Type=oneshot
+User=guildboard-migrate
+Group=guildboard-migrate
+SupplementaryGroups=guildboard-db
+ExecStart=/opt/guildboard/slots/%i/runtime/bin/node /opt/guildboard/slots/%i/app/migrate.mjs
+RestrictAddressFamilies=AF_UNIX
+RuntimeDirectory=guildboard-migrate
+RuntimeDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+UMask=0077

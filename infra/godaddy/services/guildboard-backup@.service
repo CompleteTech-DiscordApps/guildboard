@@ -1,0 +1,29 @@
+[Unit]
+Description=Guildboard backup (requires verified recovery cut)
+After=network-online.target mysql.service
+Wants=network-online.target mysql.service
+
+[Service]
+StandardOutput=null
+StandardError=null
+Type=oneshot
+User=guildboard-backup
+Group=guildboard-backup
+SupplementaryGroups=guildboard-assets guildboard-db
+LoadCredential=backup-key:/etc/guildboard/secrets/backup-key
+LoadCredential=offhost-backup-credential:/etc/guildboard/secrets/offhost-backup-credential
+ExecStart=/opt/guildboard/slots/%i/runtime/bin/node /opt/guildboard/slots/%i/app/backup.mjs
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+UMask=0077

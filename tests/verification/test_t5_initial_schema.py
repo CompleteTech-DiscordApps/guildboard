@@ -210,7 +210,26 @@ class EngineTests(unittest.TestCase):
             f"INSERT INTO outbox VALUES ({fields},{counter},'pending'); COMMIT"
         )
         self.sql("DELETE FROM accepted_events", error="1451")
+        # A delivered row still holds the event FK; retire it first while
+        # preserving a different pending delivery and its event.
+        other_receipt = "X'" + "b" * 32 + "'"
+        earlier = counter - 1
+        self.sql(
+            f"INSERT INTO receipts VALUES ({fields},'8',{other_receipt},{earlier},0,1,REPEAT('b',32),1,'accepted'); "
+            f"INSERT INTO accepted_events VALUES ({fields},{earlier},'8',{other_receipt},1,'edit','payload'); "
+            f"INSERT INTO outbox VALUES ({fields},{earlier},'pending'); "
+            f"UPDATE outbox SET delivery_state='delivered' WHERE revision={counter}"
+        )
+        self.sql(f"DELETE FROM accepted_events WHERE revision={counter}", error="1451")
+        self.sql(
+            "START TRANSACTION; "
+            "DELETE FROM outbox WHERE delivery_state='delivered'; "
+            f"DELETE FROM accepted_events WHERE revision={counter}; COMMIT"
+        )
+        self.assertEqual(self.sql("SELECT delivery_state FROM outbox"), "pending")
+        self.assertEqual(self.sql("SELECT revision FROM accepted_events"), str(earlier))
         self.sql("DELETE FROM outbox; DELETE FROM accepted_events")
+        self.sql(f"DELETE FROM receipts WHERE revision={earlier}")
         self.verify(apply=True)
         self.assertEqual(
             self.sql("SELECT revision, policy_generation, canonical_receipt FROM receipts"),
