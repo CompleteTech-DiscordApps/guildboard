@@ -51,7 +51,12 @@ test("ADR index records the proposed T4 decision in numeric order", () => {
   );
   assert.ok(index.indexOf("| `0004` |") < index.indexOf("| `0200` |"));
   assert.doesNotMatch(index, /^(?:<<<<<<<|=======|>>>>>>>)/m);
-  assert.ok(index.indexOf("| `0200` |") < index.indexOf("| `0302` |"));
+  assert.match(
+    index,
+    /\| `0202` \| \[Collaboration modes and presentation\]\(0202-modes-and-presentation\.md\)/,
+  );
+  assert.ok(index.indexOf("| `0200` |") < index.indexOf("| `0202` |"));
+  assert.ok(index.indexOf("| `0202` |") < index.indexOf("| `0302` |"));
   assert.ok(index.indexOf("| `0302` |") < index.indexOf("| `0400` |"));
 });
 
@@ -337,8 +342,8 @@ test("the sequencer pins the ready cut before the final catch-up, even with a tr
 test("both recovery branches install a currently authorized T6 baseline at ready", () => {
   const ready = adr.split("\n").find((line) => line.includes("| `RecoveryLiveReadyV1` |"));
   assert.match(ready, /`revision`.*`policyGeneration`.*`control`/);
-  assert.match(adr, /`\{ mode, controlRevision, presenter \}`/);
-  assert.match(adr, /`\{ userId, streamEpoch, viewport \}`/);
+  assert.match(adr, /`\{ mode, modeEpoch, presentationEpoch, presenter \}`/);
+  assert.match(adr, /`\{ userId, presentationState, viewport, lastAdmittedSequence \}`/);
   assert.match(
     adr,
     /At the serialized ready release.*read the current policy generation.*current authorized T6 control snapshot/,
@@ -407,4 +412,17 @@ test("authority failures prevent new writes but cannot undo acceptance at receip
   assert.match(scenario, /after commit.*policy store.*membership evidence.*trusted time/);
   assert.match(scenario, /DEPENDENCY_UNAVAILABLE.*no receipt disclosure.*pending/);
   assert.match(scenario, /authorized exact retry.*original receipt.*no additional writes/);
+});
+
+test("ready preserves independent T6 epochs and fences presenter rejoin", () => {
+  assert.match(adr, /`mode` is one of `moderated`, `open`, `locked`\./);
+  assert.doesNotMatch(adr + t4, /controlRevision|streamEpoch|control revision/);
+  assert.match(adr, /sequence.*safe integer.*2\^53 - 1/);
+  assert.match(
+    adr,
+    /presenting_connected.*presenting_disconnected_grace.*sole publishing authority/,
+  );
+  assert.match(adr, /Only the rejoining presenter socket receives.*lastAdmittedSequence.*`-1`/);
+  assert.match(adr, /withheld ready.*grace deadline/);
+  assert.match(t4, /presentationEpoch.*lastAdmittedSequence/);
 });

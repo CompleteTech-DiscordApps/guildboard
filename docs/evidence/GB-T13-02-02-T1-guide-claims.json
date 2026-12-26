@@ -49,8 +49,9 @@
       "ownerRole": "Moderation and policy owners, with T2/T6 and editor/user experience T3/T5/T7 consumers",
       "audience": "moderator",
       "revision": "32a7b1ebecbb1b24c0b693531d873e031510b536",
-      "claimStatus": "planned",
-      "evidenceIds": []
+      "claimStatus": "unresolved",
+      "evidenceIds": [],
+      "followUpIssue": "GB-T13.02.02.V1"
     },
     {
       "issue": "GB-T13.02.02.T1",
@@ -59,8 +60,9 @@
       "ownerRole": "Editor and user experience owners, with T3/T5/T7 consumers",
       "audience": "end-user",
       "revision": "32a7b1ebecbb1b24c0b693531d873e031510b536",
-      "claimStatus": "planned",
-      "evidenceIds": []
+      "claimStatus": "unresolved",
+      "evidenceIds": [],
+      "followUpIssue": "GB-T13.02.02.V1"
     },
     {
       "issue": "GB-T13.02.02.T1",
