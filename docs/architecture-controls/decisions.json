@@ -482,6 +482,23 @@
         "tests/engineering/verify-reconnect.test.mjs",
         "tests/engineering/t1-activity-reconnect.test.mjs"
       ]
+    },
+    {
+      "id": "DEC-0028",
+      "revision": 1,
+      "boundary": "packages/config/test/verify-parsers.test.ts",
+      "old_sha256": null,
+      "new_sha256": "af3d5c5aab4cc7be6c13ccc16cd83cee71adb948ba6b5b307e939399e8c371a2",
+      "rationale": "Add independent tests of the existing configuration parsers, including boundary inputs, refusal without coercion or common I/O, and concurrent retries. These tests do not establish connector or deployment behavior.",
+      "alternatives": [
+        "Rely only on the existing configuration tests, leaving these parser contract cases untested."
+      ],
+      "controls": [
+        "planning/configuration-contract.md"
+      ],
+      "test_evidence": [
+        "packages/config/test/verify-parsers.test.ts"
+      ]
     }
   ]
 }
