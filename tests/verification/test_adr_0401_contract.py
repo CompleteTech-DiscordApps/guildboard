@@ -154,6 +154,28 @@ class TestHarnessDecision(unittest.TestCase):
         self.assertIn("checkout does not set `persist-credentials: false`", ADR)
         self.assertIn("Workflow implementation jobs own checkout hardening and any proposed trigger changes", ADR)
 
+    def test_receipt_version_dispatch_follows_global_validation(self):
+        evidence = ADR.split("### 6. ", 1)[1].split("### 7. ", 1)[0]
+        self.assertNotIn("unsupported integer versions return", evidence)
+        self.assertRegex(" ".join(evidence.split()), (
+            r"Validate the entire JSON object against the global structural rules first\. "
+            r"Return `INVALID_RECORD` for malformed input or a missing, non-integer or "
+            r"out-of-range `version` .*?1 through 2,147,483,647.*?"
+            r"For a globally valid object with an integer version from 2 through 2,147,483,647, "
+            r"return `UNSUPPORTED_RECORD_VERSION` before applying V1 field rules"
+        ))
+
+    def test_hot_board_requires_sustained_new_writes_before_latency_can_qualify(self):
+        load = ADR.split("### 7. ", 1)[1].split("## Contracts", 1)[0]
+        self.assertIn("start all 100 scheduled new writes per second throughout the steady window", load)
+        self.assertIn("90,000 starts in 900 seconds", load)
+        self.assertIn("Any scheduled write dropped due to generator saturation fails the profile", load)
+        self.assertIn("Planned fault injections count separately and cannot replace scheduled new writes", load)
+        self.assertIn("In addition to delivering the workload, runs qualify only", load)
+        handoff = " ".join(HANDOFF.split())
+        self.assertIn("Generator drops disqualify the run", handoff)
+        self.assertIn("count planned fault injections separately", handoff)
+
     def test_latency_samples_are_separate_from_arrivals(self):
         self.assertIn("sample count for each p95/p99", ADR)
         self.assertIn("offered, started and completed work", ADR)
