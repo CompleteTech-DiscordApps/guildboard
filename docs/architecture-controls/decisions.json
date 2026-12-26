@@ -486,6 +486,23 @@
     {
       "id": "DEC-0028",
       "revision": 1,
+      "boundary": "packages/config/test/verify-parsers.test.ts",
+      "old_sha256": null,
+      "new_sha256": "af3d5c5aab4cc7be6c13ccc16cd83cee71adb948ba6b5b307e939399e8c371a2",
+      "rationale": "Add independent tests of the existing configuration parsers, including boundary inputs, refusal without coercion or common I/O, and concurrent retries. These tests do not establish connector or deployment behavior.",
+      "alternatives": [
+        "Rely only on the existing configuration tests, leaving these parser contract cases untested."
+      ],
+      "controls": [
+        "planning/configuration-contract.md"
+      ],
+      "test_evidence": [
+        "packages/config/test/verify-parsers.test.ts"
+      ]
+    },
+    {
+      "id": "DEC-0029",
+      "revision": 1,
       "boundary": "database/README.md",
       "old_sha256": "d5c508d75ecd576024f59451ad25f79bccdb0d1eccd76397da885f750af08a98",
       "new_sha256": "c2212ae94eb75ac3745f76da6f88fe388248895dbf584e8872b7bed236d4cd46",
