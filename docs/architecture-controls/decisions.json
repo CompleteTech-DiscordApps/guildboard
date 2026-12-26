@@ -503,6 +503,25 @@
     {
       "id": "DEC-0029",
       "revision": 1,
+      "boundary": "database/README.md",
+      "old_sha256": "d5c508d75ecd576024f59451ad25f79bccdb0d1eccd76397da885f750af08a98",
+      "new_sha256": "c2212ae94eb75ac3745f76da6f88fe388248895dbf584e8872b7bed236d4cd46",
+      "rationale": "Document the hosted zero-skip T5 workflow on isolated digest-pinned MySQL 8.4.11 and MariaDB 11.4.13-MariaDB-ubu2404 fixtures. Native clients let the interrupted ALTER test kill the SQL process holding the migration lock. Hosted execution remains unproven until GitHub Actions runs it.",
+      "alternatives": [
+        "Leave hosted engine CI undocumented in database/README.md, obscuring how the T5 engine suites are exercised without silent skips."
+      ],
+      "controls": [
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t5_initial_schema.py",
+        "tests/verification/test_t5_operation_transaction.py",
+        "tests/verification/test_database_engines_ci.py"
+      ]
+    },
+    {
+      "id": "DEC-0030",
+      "revision": 1,
       "boundary": "apps/activity/README.md",
       "old_sha256": "c9d6de45d306b05b7a1cb1d3af3d18882152b02b0fd6d3650b4219d2b40b3e90",
       "new_sha256": "986320a4b52653ba20e09b4519dc86ebd719bdb841fc016df75440916c824e10",
@@ -518,7 +537,7 @@
       ]
     },
     {
-      "id": "DEC-0030",
+      "id": "DEC-0031",
       "revision": 1,
       "boundary": "apps/activity/package.json",
       "old_sha256": "339976ae187be69e7399dafe82f0806b6dd527320d73874bfdc051fb07a661cf",
@@ -535,7 +554,7 @@
       ]
     },
     {
-      "id": "DEC-0031",
+      "id": "DEC-0032",
       "revision": 1,
       "boundary": "apps/activity/tsconfig.json",
       "old_sha256": "af814ce87fe9582d3bec5140eab3576e3e58bd9530f8e1b537e229c530c3438d",
@@ -552,7 +571,7 @@
       ]
     },
     {
-      "id": "DEC-0032",
+      "id": "DEC-0033",
       "revision": 1,
       "boundary": "apps/activity/index.html",
       "old_sha256": null,
@@ -569,7 +588,7 @@
       ]
     },
     {
-      "id": "DEC-0033",
+      "id": "DEC-0034",
       "revision": 1,
       "boundary": "apps/activity/src/app.ts",
       "old_sha256": null,
@@ -586,7 +605,7 @@
       ]
     },
     {
-      "id": "DEC-0034",
+      "id": "DEC-0035",
       "revision": 1,
       "boundary": "apps/activity/src/main.ts",
       "old_sha256": null,
@@ -603,7 +622,7 @@
       ]
     },
     {
-      "id": "DEC-0035",
+      "id": "DEC-0036",
       "revision": 1,
       "boundary": "apps/activity/src/style.css",
       "old_sha256": null,
@@ -620,7 +639,7 @@
       ]
     },
     {
-      "id": "DEC-0036",
+      "id": "DEC-0037",
       "revision": 1,
       "boundary": "apps/activity/vite.config.mjs",
       "old_sha256": null,

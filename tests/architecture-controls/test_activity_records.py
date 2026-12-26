@@ -1,0 +1,27 @@
+import json
+from pathlib import Path
+import unittest
+
+CONTROLS = Path(__file__).resolve().parents[2] / 'docs/architecture-controls'
+
+
+class ActivityDecisionTests(unittest.TestCase):
+    def test_scaffold_decisions_follow_the_database_workflow_decision(self):
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        expected = [
+            'database/README.md',
+            'apps/activity/README.md',
+            'apps/activity/package.json',
+            'apps/activity/tsconfig.json',
+            'apps/activity/index.html',
+            'apps/activity/src/app.ts',
+            'apps/activity/src/main.ts',
+            'apps/activity/src/style.css',
+            'apps/activity/vite.config.mjs',
+        ]
+        for number, boundary in enumerate(expected, start=29):
+            decision = f'DEC-{number:04d}'
+            with self.subTest(decision=decision):
+                matches = [r['boundary'] for r in records
+                           if r['id'] == decision and r['revision'] == 1]
+                self.assertEqual(matches, [boundary])
