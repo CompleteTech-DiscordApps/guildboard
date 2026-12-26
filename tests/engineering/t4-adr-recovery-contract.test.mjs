@@ -311,3 +311,75 @@ test("a pre-lookup throttle cannot settle an earlier unknown save", () => {
   );
   assert.match(t4, /throttle on a later\s+attempt leaves the original save frozen/);
 });
+
+test("the sequencer pins the ready cut before the final catch-up, even with a trailing reader", () => {
+  const handoff = adr
+    .split("**Catch-up and live handoff**:")[1]
+    .split("**Recovery frame bounds")[0];
+  assert.match(
+    handoff,
+    /fix `R` at the current authoritative head.*before sending any final catch-up batch/,
+  );
+  assert.match(handoff, /read contiguous events from SQL after the last sent revision through `R`/);
+  assert.match(
+    handoff,
+    /When the sent cursor reaches `R`.*without comparing it to the moving head/,
+  );
+  assert.doesNotMatch(handoff, /When the sent cursor matches the authoritative head|Sample again/);
+  assert.match(
+    adr,
+    /commit another edit between each catch-up send and the handoff check.*ready at the pinned `R`/,
+  );
+});
+
+test("both recovery branches install a currently authorized T6 baseline at ready", () => {
+  const ready = adr.split("\n").find((line) => line.includes("| `RecoveryLiveReadyV1` |"));
+  assert.match(ready, /`revision`.*`policyGeneration`.*`control`/);
+  assert.match(adr, /`\{ mode, controlRevision, presenter \}`/);
+  assert.match(adr, /`\{ userId, streamEpoch, viewport \}`/);
+  assert.match(
+    adr,
+    /At the serialized ready release.*read the current policy generation.*current authorized T6 control snapshot/,
+  );
+  assert.match(
+    adr,
+    /Bind the baseline to the verified guild, board, active lineage, resume request and `R`/,
+  );
+  assert.match(
+    adr,
+    /Install the baseline and its policy generation together with the verified canvas/,
+  );
+  assert.match(adr, /Historical control events.*cannot overwrite the baseline/);
+  assert.match(adr, /quiet late join.*locked mode.*active presenter.*zero newer revisions/);
+  assert.match(
+    adr,
+    /change mode and replace the presenter during catch-up.*advance policy again after `R` is pinned.*new generation/,
+  );
+});
+
+test("new receipts and all outbox paths reverify the exact transaction at release", () => {
+  assert.match(
+    adr,
+    /Bind the witness to.*operation identity.*semantic digest.*committed revision.*same transaction/,
+  );
+  assert.match(
+    adr,
+    /verify the exact transaction against the current authoritative storage generation/,
+  );
+  assert.match(
+    adr,
+    /Serialize witness verification and transport release against generation cutover/,
+  );
+  assert.match(
+    adr,
+    /Suppress the new receipt and outbox output.*leave the original outcome pending/,
+  );
+  assert.match(adr, /Retained receipts and digest conflicts follow step 4.*historical retry path/);
+  assert.match(adr, /`readPendingOutbox`.*scoped witness/);
+  assert.match(adr, /including projected entries and paced live delivery/);
+  assert.match(
+    adr,
+    /Hold a new receipt and outbox output.*activate a verified disaster cut.*reader stays authorized/,
+  );
+  assert.match(adr, /zero accepted output.*outbox remains unfinished/);
+});
