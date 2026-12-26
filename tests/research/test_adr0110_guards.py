@@ -207,6 +207,16 @@ class RolesDecisionGuards(unittest.TestCase):
         self.assertIn('`FORBIDDEN`', row(section('### Abuse cases and expected outcomes'), '42')[-1])
         self.assertIn('Allowed', row(section('### Abuse cases and expected outcomes'), '43')[-1])
 
+    def test_adr_index_lists_each_record_once_in_numeric_order(self):
+        records = sorted(path.name[:4] for path in (ROOT / 'docs/adr').glob('[0-9][0-9][0-9][0-9]-*.md'))
+        table = INDEX.split('## ADR index', 1)[1].split('| Number |', 1)[1]
+        entries = []
+        for line in table.splitlines()[2:]:
+            if not line.startswith('|'):
+                break
+            entries.append(line.split('|')[1].strip())
+        self.assertEqual(entries, [f'`{number}`' for number in records])
+
     def test_adr_index_and_workstream_use_the_current_decision(self):
         entry = row(INDEX, '`0110`')
         self.assertIn('0110-roles-permissions-onboarding.md', entry[1])
