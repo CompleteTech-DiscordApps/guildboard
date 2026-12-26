@@ -387,7 +387,7 @@ LimitNOFILE=8192
 
 **Alternatives.** Looser sandboxes for speed of writing (rejected). `systemd-analyze security` scores as a gate (informative only; a number does not prove the profile fits the app).
 
-**Failure behaviour.** Staging uses the same unit profile to catch directives that block needed actions. Use the explicit start limit for serving units with automatic restart. With `RestartSec=2`, five immediate failures place the sixth start request about ten seconds after the first, inside the 60-second window. For repeated early exits within one second, that request still falls within about 15 seconds. The unit must enter failed with `start-limit-hit` and make no further automatic restart, including after the interval elapses. Stage this with an isolated failing entry point before enabling the profile on the host. After correcting the cause, an operator may clear the failed state and retry through the normal readiness and admission checks.
+**Failure behaviour.** Staging uses the same unit profile to catch directives that block needed actions. Use the explicit start limit for serving units with automatic restart. With `RestartSec=2`, five immediate failures place the sixth start request about ten seconds after the first, inside the 60-second window. For repeated early exits within one second, that request still falls within about 15 seconds. Require systemd to refuse the sixth start for rate limiting. Check the manager's rate-limit diagnostic, that the unit remains failed and that there is no further automatic restart, including after the interval elapses. The unit's result can retain the process exit cause. Stage this with an isolated failing entry point before enabling the profile on the host. After correcting the cause, an operator may clear the failed state and retry through the normal readiness and admission checks.
 
 **Security.** The profile removes capabilities, home access, device access and most of the writable file system from every serving process.
 
@@ -455,7 +455,7 @@ The [static ADR tests](../../tests/research/test_t10_deployment_adr.py) check th
 | Warm previous slot holds stale credentials | In both `KEEP_PREVIOUS` and `ROLL_BACK_BINARY` the slot stays fenced. Restart it with the current credentials, verify current credentials for the new invocation and recheck readiness before reopening. |
 | Listener check with MySQL TCP on, or a health route proxied publicly | Preflight fails. |
 | Missing secret file | Unit does not start, no secret value in the journal. |
-| Serving unit repeatedly exits early | In staging start an isolated instance with the D11 restart policy and an entry point that exits nonzero within one second. Verify five starts, terminal failure with `start-limit-hit` on the sixth request, and no automatic restart even after the limit interval. |
+| Serving unit repeatedly exits early | In staging start an isolated instance with the D11 restart policy and an entry point that exits nonzero within one second. Verify five starts, a rate-limit refusal on the sixth request, the failed unit state and no automatic restart even after the limit interval. |
 | Unapproved or absent HTTP Host on port 80 | Reject before any redirect or challenge response on each published address family. Approved hosts can serve the restricted challenge path and redirect only after HTTPS activation. |
 | Approved TLS SNI with an unapproved HTTP Host | TLS succeeds and the HTTP request is rejected on each published address family, with no redirect, challenge, static file or proxy response. Check HTTPS and WSS with approved authority as the positive controls. |
 | Upstream failure with synthetic private identifiers in the request | Send a request with synthetic identifiers in its path and query to a declared proxied route while the upstream is unavailable. The values are absent from access and error logs, ordinary host files, the journal, syslog and exports. Only an allowlisted `dependency unavailable` record or counter describes the failure. |
@@ -501,7 +501,7 @@ None of the following was tested here. Evidence must come from the stated place.
 | `LoadCredential=` behaviour with a missing file, per-invocation credential verification, guarded serving-slot rotation and reopening a warm slot | Staging VPS |
 | MySQL 8.4 from the vendor repository installs on the image; `auth_socket` works with the chosen driver; X Plugin has no TCP listener | Staging VPS and T5 |
 | Loaded route and served release readback, uncached chunk loads in both switch directions, dual-slot fencing, `worker_shutdown_timeout` and scoped admission probes, including authorized rejoin, denial and durable integrity | Staging VPS with real clients |
-| Terminal `start-limit-hit` for repeated early exits and no automatic restart after the limit interval | Staging VPS |
+| Terminal start-limit failure for repeated early exits and no automatic restart after the limit interval | Staging VPS |
 | Migration phase gates and interruption with compatible and incompatible old writers | Staging VPS and T5 |
 | Fenced Nginx recovery after a master-side reload rejection | Staging VPS |
 | HTTP host rejection after TLS, and allowlisted edge telemetry on upstream failures | Staging VPS |

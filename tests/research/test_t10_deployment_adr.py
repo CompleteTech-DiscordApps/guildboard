@@ -159,11 +159,11 @@ class DeploymentAdrTests(unittest.TestCase):
         with self.subTest(exit_after_seconds=1):
             self.assertGreater(interval, burst * (delay + 1))
         self.assertRegex(
-            decision(11), r"failed.*start-limit-hit.*no further automatic restart"
+            decision(11), r"rate-limit diagnostic.*remains failed.*no further automatic restart"
         )
         self.assertRegex(
             table_row(ADR, "Serving unit repeatedly exits early"),
-            r"staging.*nonzero.*start-limit-hit.*no automatic restart.*limit interval",
+            r"staging.*nonzero.*rate-limit refusal.*failed unit state.*no automatic restart.*limit interval",
         )
 
     def test_previous_slot_cannot_serve_during_candidate_admission(self):
