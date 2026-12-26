@@ -1,9 +1,12 @@
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const adr = readFileSync("docs/adr/0100-identity-membership-sessions.md", "utf8");
 const index = readFileSync("docs/adr/README.md", "utf8");
+const indexRows = [
+  ...index.matchAll(/^\| `(\d{4})` \| \[([^\]]+)\]\(([^)]+)\) \| ([^|]+) \| ([^|]+) \|$/gm),
+];
 
 test("real sign-ins require proven provider binding against stolen codes", () => {
   assert.match(adr, /attacker who obtains a victim's unused code/);
@@ -60,15 +63,19 @@ test("identity decision stands alone and defers missing policy and transport dec
   assert.match(adr, /`Authorization` with the bearer scheme/);
 });
 
-test("ADR index includes the proposed identity decision in numeric order", () => {
-  const rows = [
-    ...index.matchAll(/^\| `(\d{4})` \| \[([^\]]+)\]\(([^)]+)\) \| ([^|]+) \| ([^|]+) \|$/gm),
-  ];
-  const ids = rows.map((row) => row[1]);
-  assert.deepEqual(ids, [...ids].sort());
-  const row = rows.find((entry) => entry[1] === "0100");
+test("ADR index lists every numbered decision once and in numeric order", () => {
+  const files = readdirSync("docs/adr")
+    .filter((file) => /^\d{4}-.+\.md$/.test(file))
+    .sort();
+  assert.deepEqual(
+    indexRows.map(([, number, , file]) => [number, file]),
+    files.map((file) => [file.slice(0, 4), file]),
+  );
+});
+
+test("ADR index records the identity decision's proposed status and issue", () => {
+  const row = indexRows.find((entry) => entry[1] === "0100");
   assert.ok(row);
-  assert.ok(existsSync(`docs/adr/${row[3]}`));
   assert.match(row[4], /Proposed.*accepted.*once merged/i);
   assert.match(row[5], /#35/);
 });
