@@ -23,7 +23,8 @@ The immutable result contains sorted `present`, `missing`, and `unresolved`
 acknowledgment rows, separate coverage `gaps`, all rows involved in
 `contradictions`, and a `loss` classification. A position bound to multiple
 identities or an identity bound to multiple positions is contradictory across
-either source; disputed rows cannot establish presence or absence. A missing
+either source, as is any scoped row above the trusted pre-fault high-water
+mark; disputed rows cannot establish presence or absence. A missing
 row requires recovered coverage through its position. Known undisputed losses
 remain in `missing` despite unrelated coverage gaps. `loss` gives priority to
 contradiction, then known loss at or before the cut, then post-cut loss beyond

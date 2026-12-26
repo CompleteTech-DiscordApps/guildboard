@@ -85,7 +85,7 @@ def compare(scope, high_water, cut, bound, acknowledgments, recovered):
     for row in evidence:
         by_identity.setdefault(row.identity, set()).add(row.position)
         by_position.setdefault(row.position, set()).add(row.identity)
-    disputed = {row for row in evidence if len(by_identity[row.identity]) > 1
+    disputed = {row for row in evidence if row.position > high_water or len(by_identity[row.identity]) > 1
                 or len(by_position[row.position]) > 1}
     eligible = expected - disputed
     present = eligible & actual

@@ -60,6 +60,29 @@ class RestoreObservationsTest(unittest.TestCase):
         result = compare(SCOPE, 10, 6, 2, inventory([row(5), row(6, 'op5')]), inventory())
         self.assertTrue(result.contradictions)
 
+    def test_high_water_bounds_both_scoped_inventories(self):
+        at_mark, above = row(10), row(11)
+        for source in ('acknowledgments', 'recovered', 'both'):
+            with self.subTest(source=source):
+                acknowledgments = [at_mark, above] if source != 'recovered' else [at_mark]
+                recovered = [above] if source != 'acknowledgments' else []
+                result = compare(SCOPE, 10, 6, 2, inventory(acknowledgments, 11),
+                                 inventory(recovered, 11))
+                self.assertEqual(result.contradictions, (above,))
+                self.assertEqual(result.loss, 'contradictory')
+                self.assertEqual(result.missing, (at_mark,))
+                self.assertNotIn(above, result.missing)
+                self.assertNotIn(above, result.present)
+                self.assertNotIn(above, result.unresolved)
+        result = compare(SCOPE, 10, 6, 2, inventory([at_mark]), inventory([at_mark]))
+        self.assertEqual(result.present, (at_mark,))
+        self.assertEqual(result.contradictions, ())
+        self.assertEqual(result.loss, 'none')
+        foreign = row(11, scope=('guild', 'board', 'other'))
+        result = compare(SCOPE, 10, 6, 2, inventory([foreign]), inventory([foreign]))
+        self.assertEqual(result.contradictions, ())
+        self.assertEqual(result.loss, 'none')
+
     def test_missing_bound_and_cut_are_unknown_but_conflict_still_reported(self):
         self.assertEqual(compare(SCOPE, 10, 6, None, inventory(), inventory()).loss, 'unknown')
         result = compare(SCOPE, 10, None, 2, inventory([row(5)]), inventory([row(6, 'op5')]))
