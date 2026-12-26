@@ -660,8 +660,8 @@
       "revision": 1,
       "boundary": "apps/activity/vite.config.mjs",
       "old_sha256": null,
-      "new_sha256": "11b241865f9d68ebbce5a6d675c430ad37be0737075576fd9a0625edc8da465a",
-      "rationale": "Pin PostCSS settings inline so Vite cannot load plugins outside the Activity release inputs.",
+      "new_sha256": "c65608d462d4e3efda491f995ce02db89e3ba3ffc25aec8021450527456bcd5e",
+      "rationale": "Disable public directory copying and pin PostCSS settings inline so Vite cannot copy ignored files or load plugins outside the Activity release inputs.",
       "alternatives": [
         "Include a root PostCSS configuration in the build and release inventories."
       ],

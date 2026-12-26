@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 
 export default defineConfig({
+  publicDir: false,
   envPrefix: "GUILDBOARD_PUBLIC_",
   css: { postcss: { plugins: [] } },
   esbuild: { jsx: "automatic" },

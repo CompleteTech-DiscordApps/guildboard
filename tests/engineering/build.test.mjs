@@ -132,7 +132,7 @@ test("a Vite error removes partial Activity outputs and prevents completion", ()
     clean(dir);
   }
 });
-test("successful builds remove stale output and reproduce hashes despite stray PostCSS config", () => {
+test("successful builds remove stale output and ignore stray PostCSS config and public files", () => {
   const dir = copy();
   try {
     linkDependencies(dir);
@@ -175,6 +175,10 @@ test("successful builds remove stale output and reproduce hashes despite stray P
       path.join(dir, "postcss.config.cjs"),
       'throw new Error("unexpected root PostCSS config");',
     );
+    // The release input scan skips dist directories, including those under public.
+    const ignored = path.join(dir, "apps/activity/public/dist");
+    fs.mkdirSync(ignored, { recursive: true });
+    fs.writeFileSync(path.join(ignored, "marker.txt"), "local only");
     // The public workspace build must reproduce production even in a development shell.
     const second = spawnSync("npm", ["run", "build", "--workspace", "@guildboard/activity"], {
       cwd: dir,
@@ -182,6 +186,7 @@ test("successful builds remove stale output and reproduce hashes despite stray P
       env: { ...process.env, NODE_ENV: "development" },
     });
     assert.equal(second.status, 0, second.stderr);
+    assert.ok(!fs.existsSync(path.join(dir, bundle, "dist/marker.txt")));
     assert.equal(
       fs.readFileSync(path.join(dir, "engineering-build/manifest.json"), "utf8"),
       manifest,
