@@ -164,6 +164,34 @@ class DeploymentAdrTests(unittest.TestCase):
             r"before.*probe.*[Ii]nterrupt.*no duplicate",
         )
 
+    def test_scoped_probe_proves_a_fresh_authorized_edit_on_the_selected_route(self):
+        rollout = decision(6)
+        self.assertRegex(
+            table_row(decision(7), "Scoped admission probe"),
+            r"each published address family.*pre-existing committed receipt.*"
+            r"fresh authorized edit.*selected public WSS route.*"
+            r"committed receipt.*read back.*independently recorded expected state",
+        )
+        self.assertRegex(
+            rollout,
+            r"Before submitting.*durably record.*scoped operation identity.*"
+            r"expected canonical state.*prior protected evidence",
+        )
+        self.assertRegex(
+            rollout,
+            r"On interruption, reconcile.*original scoped identity.*"
+            r"new.*binding.*requires a fresh edit",
+        )
+        self.assertRegex(
+            table_row(ADR, "Authorized edit fails after historical reads and denial pass"),
+            r"promotion.*rollback.*rejoin.*denial.*baseline.*[Ff]ail.*edit.*"
+            r"general admission.*closed.*pending",
+        )
+        self.assertRegex(
+            table_row(ADR, "Probe edit commits but its acknowledgment is lost"),
+            r"original scoped identity.*no duplicate.*revision or broadcast",
+        )
+
     def test_probe_after_session_secret_rotation_uses_fresh_login_and_existing_baseline(self):
         self.assertRegex(
             decision(4),
@@ -575,6 +603,37 @@ class DeploymentAdrTests(unittest.TestCase):
         for label in ("Missing or mismatched staging receipt", "Invalid candidate configuration"):
             with self.subTest(label=label):
                 self.assertIn("release store unchanged", table_row(ADR, label))
+
+    def test_production_rehearses_the_verified_replacement_pair_before_changes(self):
+        steps = dict(rollout_steps())
+        preflight = steps["Check prerequisites."]
+        self.assertRegex(
+            preflight,
+            r"read-only.*verify the loaded route.*approved staging.*exact candidate digest.*"
+            r"verified serving digest.*migration, switch, rollback and retained-asset evidence.*"
+            r"before copying.*installing.*fencing.*migrating",
+        )
+        self.assertRegex(
+            preflight, r"first release requires a staging pass.*exact candidate.*empty.*route"
+        )
+        self.assertRegex(
+            steps["Stage and validate."],
+            r"record the verified pair and staging receipt.*rollout intent before staging",
+        )
+        self.assertRegex(
+            decision(6),
+            r"Before resuming.*recheck.*staging receipt.*loaded previous digest.*original replacement pair",
+        )
+        self.assertRegex(
+            steps["Fence the previous slot."],
+            r"recheck.*staging receipt.*fresh loaded route.*candidate digest.*"
+            r"both directions of the retained bundle check.*before fencing",
+        )
+        self.assertRegex(
+            table_row(ADR, "Missing or mismatched staging receipt"),
+            r"A to C.*serves B.*before copying.*unpacking.*release store unchanged.*"
+            r"admission.*database unchanged",
+        )
 
     def test_new_proposed_adr_is_in_main_index(self):
         index = (ADR_DIR / "README.md").read_text(encoding="utf-8")
