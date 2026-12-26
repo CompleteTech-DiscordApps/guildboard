@@ -110,6 +110,10 @@ test("identity decision stands alone and defers missing policy and transport dec
   assert.match(adr, /`Authorization` with the bearer scheme/);
 });
 
+test("ADR index rows form one uninterrupted Markdown table body", () => {
+  assert.ok(index.includes(indexRows.map(([row]) => row).join("\n")));
+});
+
 test("ADR index lists every numbered decision once and in numeric order", () => {
   const files = readdirSync("docs/adr")
     .filter((file) => /^\d{4}-.+\.md$/.test(file))
