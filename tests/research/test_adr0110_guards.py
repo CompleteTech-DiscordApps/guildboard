@@ -42,13 +42,13 @@ class RolesDecisionGuards(unittest.TestCase):
         self.assertEqual(row(order, '`recovery.cancel`')[1:], [
             'guild',
             '`configure`, or fresh Discord owner or Administrator evidence (D3 items 1 to 3)',
-            'pending proposal in this guild; the Discord eligibility path is limited to its proposer',
+            'pending proposal in this guild. The Discord eligibility path is limited to its proposer',
         ])
         self.assertIn('checks either form of eligibility at step 9 before resolving the proposal', order)
         self.assertIn('checks the proposer at step 11', order)
         self.assertIn('The proposer can use `recovery.cancel` without `configure`', recovery)
         case = row(section('### Abuse cases and expected outcomes'), '39')
-        self.assertIn('pending proposal is cleared', case[-1])
+        self.assertIn('The pending proposal is cleared', case[-1])
         self.assertIn('a new proposal can be made', case[-1])
         self.assertIn('`FORBIDDEN`', row(section('### Abuse cases and expected outcomes'), '40')[-1])
 

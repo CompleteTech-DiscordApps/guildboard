@@ -131,7 +131,7 @@ Action registry (anything not listed is denied):
 | `request.withdraw` | board | `read` | own request |
 | `request.approve`, `request.deny` | board | `moderate` | pending request in this board, lineage and mode epoch; requester is not the actor |
 | `grant.issue` | board | `moderate`, no lockdown | recipient is not the actor, is a current member with read, has no edit restriction |
-| `grant.revoke` | board | `moderate`, or the recipient revoking their own grant | grant in this board; the recipient may revoke only their own |
+| `grant.revoke` | board | `moderate`, or the recipient revoking their own grant | grant in this board. The recipient may revoke only their own |
 | `restriction.apply`, `restriction.lift` for `read` or `edit` | board | `moderate` | target is not the actor and its mapped union contains neither `moderate` nor `configure` |
 | `restriction.apply`, `restriction.lift` for `moderate` | board | `configure` | target is not the actor and its mapped union lacks `configure` |
 | `lockdown.engage` | board | `moderate` or `configure` | none |
@@ -140,7 +140,7 @@ Action registry (anything not listed is denied):
 | `mode.set`, `presenter.set`, `board.lock`, `board.unlock` | board | `moderate` or `configure` (as T6 requires "moderator or administrator") | T6 rules |
 | `policy.inspect` (active grants, requests, restrictions) | board | `moderate` or `configure` | none |
 | `policy.mapping.set`, `policy.mapping.remove` | guild | `configure` | D4 rules |
-| `recovery.cancel` | guild | `configure`, or fresh Discord owner or Administrator evidence (D3 items 1 to 3) | pending proposal in this guild; the Discord eligibility path is limited to its proposer |
+| `recovery.cancel` | guild | `configure`, or fresh Discord owner or Administrator evidence (D3 items 1 to 3) | pending proposal in this guild. The Discord eligibility path is limited to its proposer |
 | `board.create` | guild | `configure` | none |
 | `board.default.set` | board | `configure` | board of this guild |
 | `audit.read` | guild or board | `configure`, and T9 audit access rules | none |
@@ -335,9 +335,9 @@ Each must become a test (see the next section). Every refused case has no durabl
 | 36 | Recovery proposer loses eligibility before confirm | No change |
 | 37 | Audit store unavailable during any accepted change | `DEPENDENCY_UNAVAILABLE`; change not committed |
 | 38 | Attempt to seed an administrator by configuration, environment or script | Not a feature; no such input is read |
-| 39 | Eligible proposer without `configure` withdraws their pending proposal, then submits a correction | Allowed; the pending proposal is cleared, its confirmation has no effect and a new proposal can be made |
-| 40 | Another eligible Discord user without `configure`, or a proposer who lost eligibility and lacks `configure`, attempts to cancel | `FORBIDDEN`; proposal stays pending |
-| 41 | A mapping change or recovery confirmation removes the recipient's only `read` mapping, then a later mapping change restores `read` before the old grant expires. The recipient submits a fresh edit using the current generation, with mode and object checks passing and no mapped `edit` | `FORBIDDEN` on every affected board; the old grant stays revoked. A recipient who retains read through another role keeps their grant |
+| 39 | Eligible proposer without `configure` withdraws their pending proposal, then submits a correction | Allowed. The pending proposal is cleared, its confirmation has no effect and a new proposal can be made |
+| 40 | Another eligible Discord user without `configure`, or a proposer who lost eligibility and lacks `configure`, attempts to cancel | `FORBIDDEN`. The proposal stays pending |
+| 41 | A mapping change or recovery confirmation removes the recipient's only `read` mapping, then a later mapping change restores `read` before the old grant expires. The recipient submits a fresh edit using the current generation, with mode and object checks passing and no mapped `edit` | `FORBIDDEN` on every affected board. The old grant stays revoked. A recipient who retains read through another role keeps their grant |
 | 42 | A moderator or administrator applies or lifts a `read` or `edit` restriction on a mapped moderator, including a moderator with a writer role or an active `moderate` restriction | `FORBIDDEN` |
 | 43 | A caller with `configure` and without `moderate` applies or lifts a `moderate` restriction on another mapped moderator who lacks `configure` | Allowed when the other D2 checks pass |
 
