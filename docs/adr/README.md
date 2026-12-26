@@ -1,0 +1,29 @@
+# Architecture Decision Records
+
+Architecture Decision Records (ADRs) in `docs/adr/` capture significant architecture and contract decisions using [`0000-template.md`](0000-template.md) and filenames of the form `NNNN-short-title.md`. Proposal, review routing and maintainer escalation follow [`CONTRIBUTING.md`](../../CONTRIBUTING.md) and [`GOVERNANCE.md`](../../GOVERNANCE.md).
+
+## Number ranges and stream ownership
+
+Existing ADRs `0000` to `0004` keep their numbers. Four campaign work streams write new ADRs at the same time, and each work stream owns a four-digit number range for decisions in its scope:
+
+| Range | Owning work stream and scope |
+| --- | --- |
+| `0000`–`0004` | Existing ADR template and pre-campaign foundation ADRs (numbers kept) |
+| `0100`–`0199` | Identity, roles, API and bot |
+| `0200`–`0299` | Contracts, canvas, collaboration and moderation |
+| `0300`–`0399` | Persistence, security and reliability |
+| `0400`–`0499` | Interface, hosting, tests and release |
+
+New ADRs of this campaign take an unused four-digit number from the owning work stream's range; numbers across `docs/adr/` are unique four-digit identifiers and need not be consecutive.
+
+## ADR index
+
+Each pull request that adds an ADR or changes an ADR's status updates its row in this index in numeric order in the same change.
+
+| Number | Title | Status | Issue |
+| --- | --- | --- | --- |
+| `0000` | [ADR template](0000-template.md) | Template | None (repository template) |
+| `0001` | [Editor, Activity and VPS direction](0001-editor-activity-vps-direction.md) | Accepted direction for a controlled experiment | [GB-T0.R1 (#2)](https://github.com/CompleteTech-DiscordApps/guildboard/issues/2) |
+| `0002` | [Server authority and interaction boundaries](0002-server-authority-and-interactions.md) | Proposed, pending fresh independent architecture, security and consumer review and delegated coordinator acceptance | [GB-T0.01.02.T1 (#9)](https://github.com/CompleteTech-DiscordApps/guildboard/issues/9) |
+| `0003` | [Architecture change controls](0003-architecture-change-controls.md) | Selected within delegated section authority for issue #30; independent architecture, security and consumer review and native maintainer/protected review remain required | [GB-T0.04.02.T1 (#30)](https://github.com/CompleteTech-DiscordApps/guildboard/issues/30) |
+| `0004` | [Editor and database experiment selection](0004-editor-and-database-selection.md) | Section decision for a controlled experiment, 2026-11-16; does not authorize installation or deployment | [GB-T0.02.01.T1 (#13)](https://github.com/CompleteTech-DiscordApps/guildboard/issues/13) |
