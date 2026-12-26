@@ -972,6 +972,204 @@
         "database/test/engine/migration_engine.ts",
         "tests/verification/test_database_engines_ci.py"
       ]
+    },
+    {
+      "id": "DEC-0031",
+      "revision": 2,
+      "boundary": "database/README.md",
+      "old_sha256": "c2212ae94eb75ac3745f76da6f88fe388248895dbf584e8872b7bed236d4cd46",
+      "new_sha256": "1085dfaa2b39aba2c9b5752946e74b7ddd909a5955dbd131366e3ac9dc4cd61f",
+      "rationale": "Document the private maintenance window, nonempty upgrade fence and engine verification requirements.",
+      "alternatives": [
+        "Document an online upgrade only after a compatible writer protocol and scoped backfill exist."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py",
+        "tests/verification/fixtures/t5-show-create.json"
+      ]
+    },
+    {
+      "id": "DEC-0032",
+      "revision": 2,
+      "boundary": "database/migrations/0002_storage_and_migration_journal.sql",
+      "old_sha256": null,
+      "new_sha256": "4117eb988ed80f899cf840484bc7be1542d80649b63cd250a01961666d4edc03",
+      "rationale": "Bind ownership to the scoped stage identity and require complete dimension pairs.",
+      "alternatives": [
+        "Enforce dimension and stage identity checks in every application writer."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py",
+        "tests/verification/fixtures/t5-show-create.json"
+      ]
+    },
+    {
+      "id": "DEC-0035",
+      "revision": 2,
+      "boundary": "database/src/admission.ts",
+      "old_sha256": null,
+      "new_sha256": "39a0b7e89e94324f7a960d1951ad831a555d9d0ce86c50e7f75ccb642a12eb12",
+      "rationale": "Check redo with literal SQL and require the complete journal and matching catalog before serving.",
+      "alternatives": [
+        "Require an independently verified catalog snapshot at startup."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py",
+        "tests/verification/fixtures/t5-show-create.json"
+      ]
+    },
+    {
+      "id": "DEC-0036",
+      "revision": 2,
+      "boundary": "database/src/cli.ts",
+      "old_sha256": null,
+      "new_sha256": "d7a7862cf0b51093e547ba4860f508fb94e267fd987aa80114fbc1074dd36218",
+      "rationale": "Keep unrecognized arguments out of credential-sensitive diagnostics.",
+      "alternatives": [
+        "Report only the position of an unknown argument."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py",
+        "tests/verification/fixtures/t5-show-create.json"
+      ]
+    },
+    {
+      "id": "DEC-0041",
+      "revision": 2,
+      "boundary": "database/src/migrations.ts",
+      "old_sha256": null,
+      "new_sha256": "30dc8196033431cb6ffd2a4424d5c3ee75f3218e71314d27c6eb7c8c7498b1a1",
+      "rationale": "Pin both engine manifests and the revised 0002 digest and ownership keys.",
+      "alternatives": [
+        "Maintain a complete separate catalog snapshot for each prefix."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py",
+        "tests/verification/fixtures/t5-show-create.json"
+      ]
+    },
+    {
+      "id": "DEC-0042",
+      "revision": 2,
+      "boundary": "database/src/runner.ts",
+      "old_sha256": null,
+      "new_sha256": "8613ccd6d9ef5313212dcd7548cf91d145e9356660e961e1e7c5d99b6da46e1d",
+      "rationale": "Check all catalog fingerprints and ordered identities and fence unsafe upgrades before advancing progress.",
+      "alternatives": [
+        "Support populated upgrades after implementing a resumable scoped backfill and binary compatibility checks."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py",
+        "tests/verification/fixtures/t5-show-create.json"
+      ]
+    },
+    {
+      "id": "DEC-0044",
+      "revision": 2,
+      "boundary": "database/test/admission.test.ts",
+      "old_sha256": null,
+      "new_sha256": "25372ab0d7310bb4f989d69133d1d53fc9a8095b8c9e99e39128ec63a3008cf1",
+      "rationale": "Cover incompatible versions, exact catalog verification and the literal redo status query.",
+      "alternatives": [
+        "Run all admission checks against disposable engines only."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py",
+        "tests/verification/fixtures/t5-show-create.json"
+      ]
+    },
+    {
+      "id": "DEC-0046",
+      "revision": 2,
+      "boundary": "database/test/engine/migration_engine.ts",
+      "old_sha256": null,
+      "new_sha256": "36dbae2e0a8c9a831b1476dcc32f6f94a5a09fca006f0ba351d211fdbb3aa0f7",
+      "rationale": "Exercise all 24 tables, stale readers, drift, redo, scope constraints and preservation of populated v1 data.",
+      "alternatives": [
+        "Use separate fixtures for each migration interruption and constraint test."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py",
+        "tests/verification/fixtures/t5-show-create.json"
+      ]
+    },
+    {
+      "id": "DEC-0047",
+      "revision": 2,
+      "boundary": "database/test/migrations.test.ts",
+      "old_sha256": null,
+      "new_sha256": "024ae67140d573ae7a7f97a8df0a44c1695fdbd09288f54993264c7d9dfaa843",
+      "rationale": "Exercise exact catalog recovery, isolation, journal completeness and CLI redaction against captured definitions.",
+      "alternatives": [
+        "Rely exclusively on live engine tests for drift and interruption recovery."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py",
+        "tests/verification/fixtures/t5-show-create.json"
+      ]
     }
   ]
 }

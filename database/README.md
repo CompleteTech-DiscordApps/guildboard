@@ -125,7 +125,7 @@ npm --prefix database test
 
 [`.github/workflows/database-engines.yml`](../.github/workflows/database-engines.yml)
 runs on pull requests and pushes to `main` touching `database/**`,
-`tests/verification/test_t5_*`,
+`tests/verification/test_t5_*`, the captured `tests/verification/fixtures/t5-show-create.json`,
 `scripts/verification/run_t5_engine_tests.py` or the workflow file. Each matrix
 job installs Node 24 and `@guildboard/database` dependencies (`npm ci --ignore-scripts --prefix database`),
 runs the package's typecheck and offline test suite, then starts digest-pinned
@@ -148,14 +148,32 @@ suite (`database/dist/test/engine/migration_engine.js`) with
 the run if any test fails, errors or is skipped:
 
 ```bash
-python3 -B scripts/verification/run_t5_engine_tests.py --use-existing-fixture --run-node-engine-suite
+GB_DISPOSABLE_ENGINE=1 python3 -B scripts/verification/run_t5_engine_tests.py --use-existing-fixture --run-node-engine-suite
 ```
 
-Engine-specific `SHOW CREATE TABLE` catalog digests for migration 0002 remain
-pending capture from hosted CI runs on MySQL 8.4.11 and MariaDB 11.4.13; in the
-meantime the runner enforces structural `information_schema` postconditions on
-every step of migration 0002 alongside the exact `SHOW CREATE TABLE` manifest
-for migration 0001. Hosted CI execution is unproven until GitHub Actions
+Migration 0002 supports only empty, offline installations. Isolate the server
+on a private maintenance socket with networking disabled, drain all other
+clients and set global `read_only=ON` before applying or retrying. Keep the
+socket exclusive throughout. Only the migration account may bypass read-only
+mode during this window. The runner checks those server settings, connection
+count and absence of application rows before writing and advancing phases.
+A nonempty source stays fenced pending a reviewed scoped backfill for existing
+data, including asset charges and attribution. Never clear rows to pass this check.
+After activation restore normal settings under isolation and revalidate the
+schema-v2 binary before reopening. Recovery is forward repair or isolated
+restore with a declared loss cut.
+
+Both pinned engines have mandatory per-step `SHOW CREATE TABLE` digests.
+Every accepted prefix includes unchanged 0001 tables. Admission needs catalog
+visibility and read access to the installation and journal, including permission
+to distinguish an absent journal on v1 from access denied.
+
+Use the existing-fixture command only with `GB_DISPOSABLE_ENGINE=1` on an
+exclusive disposable fixture. The engine tests toggle global read-only mode
+and disable and re-enable MySQL redo to test admission. Never run them against
+persistent data. The hosted container runner sets this variable itself.
+
+Hosted CI execution is unproven until GitHub Actions
 completes a green run on both engines. Passing synthetic fixture suites still do
 not establish runtime authorization, uncertain-`COMMIT` recovery, daemon crash
 durability, production account grants, Discord behavior, or GoDaddy VPS

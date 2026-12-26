@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -13,6 +14,12 @@ import {
   type SqlParameter,
 } from "../src/index.js";
 
+const catalogs = JSON.parse(
+  fs.readFileSync(
+    new URL("../../../tests/verification/fixtures/t5-show-create.json", import.meta.url),
+    "utf8",
+  ),
+) as Record<string, Record<1 | 2, Record<string, string>>>;
 const GEN = "0123456789abcdef0123456789abcdef";
 
 interface AdmissionFixture {
@@ -23,6 +30,7 @@ interface AdmissionFixture {
   syncBinlog: unknown;
   mysqlRedoStatus?: { name: string; value: unknown }[] | "throw";
   installationRow?: Record<string, unknown> | null;
+  future?: boolean;
   migrationRows?: Record<string, unknown>[] | "throw";
 }
 
@@ -43,19 +51,15 @@ function makeExecutor(fixture: AdmissionFixture): SqlExecutor {
           affectedRows: 0,
         };
       }
-      if (sql.startsWith("SHOW GLOBAL STATUS LIKE ?")) {
-        assert.deepEqual(params, ["Innodb_redo_log_enabled"]);
-        if (fixture.mysqlRedoStatus === "throw") {
-          throw new Error("access denied");
-        }
-        const entries = fixture.mysqlRedoStatus ?? [
-          { name: "Innodb_redo_log_enabled", value: "ON" },
-        ];
+      if (sql.includes("information_schema.TABLES"))
         return {
-          rows: entries.map((e) => ({ Variable_name: e.name, Value: e.value })),
+          rows: Object.keys({
+            ...catalogs[fixture.engineVersion]![1],
+            ...catalogs[fixture.engineVersion]![2],
+          }).map((table_name) => ({ table_name, table_type: "BASE TABLE" })),
           affectedRows: 0,
         };
-      }
+      if (sql.includes("information_schema.")) return { rows: [], affectedRows: 0 };
       if (sql.includes("FROM schema_installation")) {
         if (fixture.installationRow === null) {
           return { rows: [], affectedRows: 0 };
@@ -77,6 +81,8 @@ function makeExecutor(fixture: AdmissionFixture): SqlExecutor {
         };
       }
       if (sql.includes("FROM schema_migrations")) {
+        assert.deepEqual(params, []);
+        assert.ok(!sql.includes("WHERE"));
         if (fixture.migrationRows === "throw") {
           throw new Error("table missing");
         }
@@ -106,14 +112,33 @@ function makeExecutor(fixture: AdmissionFixture): SqlExecutor {
               total_steps: 11,
               phase: "activated",
             },
+            ...(fixture.future ? [{ migration_id: 3 }] : []),
           ],
           affectedRows: 0,
         };
       }
       throw new Error(`unexpected SQL in admission fixture: ${sql}`);
     },
-    async executeStatic(): Promise<ExecuteResult> {
-      throw new Error("verifyStorageAdmission must not invoke executeStatic");
+    async executeStatic(sql: string): Promise<ExecuteResult> {
+      if (sql === "SHOW GLOBAL STATUS LIKE 'Innodb_redo_log_enabled'") {
+        if (fixture.mysqlRedoStatus === "throw") {
+          throw new Error("access denied");
+        }
+        const entries = fixture.mysqlRedoStatus ?? [
+          { name: "Innodb_redo_log_enabled", value: "ON" },
+        ];
+        return {
+          rows: entries.map((e) => ({ Variable_name: e.name, Value: e.value })),
+          affectedRows: 0,
+        };
+      }
+
+      const name = sql.split("\`")[1]!;
+      const defs = catalogs[fixture.engineVersion]!;
+      return {
+        rows: [{ Table: name, "Create Table": defs[2][name] ?? defs[1][name] }],
+        affectedRows: 0,
+      };
     },
     async close(): Promise<void> {},
   };
@@ -360,4 +385,26 @@ test("verifyStorageAdmission isolates on unsupported engine, wrong generation, d
   );
   assert.equal(incompatible.status, "isolated");
   assert.equal(incompatible.reason, "BINARY_INCOMPATIBLE");
+});
+
+test("stale binaries and unknown later journal entries stay isolated", async () => {
+  const fixture = {
+    engineVersion: MYSQL_ENGINE_VERSION,
+    currentDb: "guildboard",
+    flushTrx: 1,
+    logBin: 1,
+    syncBinlog: 1,
+  };
+  for (const expectedSchemaVersion of [1, 2] as const) {
+    const result = await verifyStorageAdmission(
+      makeExecutor({ ...fixture, future: expectedSchemaVersion === 2 }),
+      {
+        expectedDatabase: "guildboard",
+        expectedGeneration: GEN,
+        expectedSchemaVersion,
+        compatibleBinarySet: ["schema-v1", "schema-v2"],
+      },
+    );
+    assert.equal(result.status, "isolated");
+  }
 });

@@ -124,7 +124,7 @@ export function parseCliArgs(
         dumpCatalogManifest = true;
         break;
       default:
-        throw new DatabaseTransportError("INVALID_CLI_ARGS", `unrecognized CLI argument: ${arg}`);
+        throw new DatabaseTransportError("INVALID_CLI_ARGS", "unrecognized CLI argument");
     }
   }
 

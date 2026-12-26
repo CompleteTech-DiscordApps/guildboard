@@ -20,12 +20,19 @@ import {
   MigrationFencedError,
   MYSQL_ENGINE_VERSION,
   parseCliArgs,
+  runCli,
   runMigrations,
   type ExecuteResult,
   type SqlExecutor,
   type SqlParameter,
 } from "../src/index.js";
 
+const catalogs = JSON.parse(
+  fs.readFileSync(
+    new URL("../../../tests/verification/fixtures/t5-show-create.json", import.meta.url),
+    "utf8",
+  ),
+) as Record<string, Record<1 | 2, Record<string, string>>>;
 const GEN = "a".repeat(32);
 
 interface SimulatedColumn {
@@ -51,7 +58,7 @@ interface SimulatedJournalRow {
   target_version: number;
   migration_digest: string;
   storage_generation: string;
-  compatible_binary_set: string;
+  compatible_binary_set: string | Buffer;
   owner_epoch: string;
   completed_steps: number;
   total_steps: number;
@@ -76,7 +83,9 @@ class SimulatedDatabase implements SqlExecutor {
   readonly indexes = new Map<string, Map<string, SimulatedIndex>>();
   readonly foreignKeys = new Map<string, Map<string, SimulatedFk>>();
   readonly checkConstraints = new Map<string, Set<string>>();
-  readonly showCreateHashes = new Map<string, string>();
+  readonly definitions = new Map<string, string>();
+  clients = 1;
+  populated = "";
 
   installation0001 = {
     migration_id: 1,
@@ -95,13 +104,8 @@ class SimulatedDatabase implements SqlExecutor {
 
   constructor(engineVersion: string = MYSQL_ENGINE_VERSION) {
     this.engineVersion = engineVersion;
-    // Seed 0001 SHOW CREATE TABLE hashes using synthetic CREATE TABLE strings whose
-    // fingerprint matches the exact 0001 manifest via an override map in SHOW CREATE TABLE.
-    const m1 = this.loaded[0]!;
-    const manifest = MIGRATION_0001_CATALOG_MANIFEST[engineVersion]!;
-    for (let i = 0; i < m1.targets.length; i++) {
-      this.showCreateHashes.set(m1.targets[i]!, manifest[i]!);
-    }
+    for (const [name, ddl] of Object.entries(catalogs[engineVersion]![1]))
+      this.definitions.set(name, ddl);
     // Seed outbox.delivery_state from 0001 so pre-step-11 checks see the original ENUM.
     this.columns.set(
       "outbox",
@@ -117,6 +121,7 @@ class SimulatedDatabase implements SqlExecutor {
   /** Apply step k (1-indexed) of migration 0002 directly to the simulated catalog. */
   applyCatalogStep(stepNumber: number): void {
     const post = MIGRATION_0002_STEP_POSTCONDITIONS[stepNumber - 1]!;
+    this.definitions.set(post.targetTable, catalogs[this.engineVersion]![2][post.targetTable]!);
     if (post.createsTable) {
       this.tables.add(post.targetTable);
     }
@@ -175,15 +180,16 @@ class SimulatedDatabase implements SqlExecutor {
     ) {
       return { rows: [], affectedRows: 0 };
     }
+    if (sql === "SHOW GLOBAL STATUS LIKE 'Threads_connected'")
+      return { rows: [{ Value: String(this.clients) }], affectedRows: 0 };
     const showMatch = /^SHOW CREATE TABLE `([a-z_]+)`$/.exec(sql);
     if (showMatch && showMatch[1]) {
       const table = showMatch[1];
       if (!this.tables.has(table)) {
         throw new Error(`table ${table} does not exist`);
       }
-      // Return a CREATE TABLE body; tests verify exact 0001 hash matching via fingerprint mock below.
       return {
-        rows: [{ Table: table, "Create Table": `CREATE TABLE \`${table}\` (\n  \`id\` int\n)` }],
+        rows: [{ Table: table, "Create Table": this.definitions.get(table) }],
         affectedRows: 0,
       };
     }
@@ -199,6 +205,13 @@ class SimulatedDatabase implements SqlExecutor {
   }
 
   async execute(sql: string, params: readonly SqlParameter[] = []): Promise<ExecuteResult> {
+    if (sql.includes("@@global.skip_networking"))
+      return { rows: [{ private_only: 1, read_only: 1 }], affectedRows: 0 };
+    if (sql.startsWith("SELECT 1 AS present FROM \`"))
+      return {
+        rows: this.populated && sql.includes(this.populated) ? [{ present: 1 }] : [],
+        affectedRows: 0,
+      };
     if (sql.includes("@@session.autocommit")) {
       return {
         rows: [{ engine_version: this.engineVersion, current_db: this.database, autocommit: "1" }],
@@ -296,6 +309,11 @@ class SimulatedDatabase implements SqlExecutor {
     if (sql.includes("FROM schema_installation")) {
       return { rows: [this.installation0001], affectedRows: 0 };
     }
+    if (sql === "SELECT migration_id FROM schema_migrations LIMIT 1") {
+      if (!this.tables.has("schema_migrations"))
+        throw Object.assign(new Error("absent"), { code: "ER_NO_SUCH_TABLE" });
+      return { rows: [], affectedRows: 0 };
+    }
     if (sql.includes("FROM schema_migrations ORDER BY")) {
       const rows = [...this.migrations.values()].sort((a, b) => a.migration_id - b.migration_id);
       return { rows: rows as unknown as Record<string, unknown>[], affectedRows: 0 };
@@ -371,17 +389,6 @@ class SimulatedDatabase implements SqlExecutor {
   async close(): Promise<void> {}
 }
 
-/**
- * Helper to create a SimulatedDatabase that starts with 0001 verified and schema_migrations
- * already bootstrapped at a given step, or cleanly at 0001 using an exact SHOW CREATE shim.
- */
-function withExact0001Catalog(sim: SimulatedDatabase): SqlExecutor {
-  // Override SHOW CREATE TABLE by feeding a wrapper whose 0001 exact hashes are checked
-  // only when schema_migrations does not exist yet. For unit tests of pre-bootstrap 0001,
-  // we supply a custom migrationsDir whose 0001 manifest matches the synthetic CREATE TABLEs.
-  return sim;
-}
-
 test("migration 0001 digest and catalog manifests match database/verify_initial_schema.py exactly", () => {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
   const pySource = fs.readFileSync(
@@ -428,13 +435,12 @@ test("fingerprintShowCreateTable normalizes CONSTRAINT order identically to veri
 test("clean 0002 upgrade bootstraps row 1 from verified 0001, preserves schema_installation, and retries idempotently", async () => {
   const sim = new SimulatedDatabase(MYSQL_ENGINE_VERSION);
   // Start right after step 1 created schema_migrations (empty) to test bootstrap + full upgrade
-  // without needing real mysqld SHOW CREATE TABLE bytes.
   sim.applyCatalogStep(1);
 
   // Verify mode must refuse with zero writes before activation.
   await assert.rejects(
     () =>
-      runMigrations(withExact0001Catalog(sim), {
+      runMigrations(sim, {
         database: sim.database,
         generation: GEN,
         mode: "verify",
@@ -724,23 +730,92 @@ test("runner fails closed without progress on concurrent owners, lost epoch fenc
     (err: unknown) =>
       err instanceof MigrationFencedError && err.code === "UNEXPECTED_CATALOG_OBJECT",
   );
+});
 
-  // 8. requireEngineCatalogManifest refuses 0002 while SHOW CREATE TABLE manifest is uncaptured
-  const strictManifest = new SimulatedDatabase();
-  strictManifest.applyCatalogStep(1);
-  await assert.rejects(
-    () =>
-      runMigrations(strictManifest, {
-        database: strictManifest.database,
-        generation: GEN,
-        mode: "apply",
-        targetVersion: 2,
-        requireEngineCatalogManifest: true,
-      }),
-    (err: unknown) =>
-      err instanceof MigrationFencedError && err.code === "ENGINE_MANIFEST_REQUIRED",
-  );
-  assert.equal(strictManifest.writeLog.length, 0);
+test("offline and empty requirements protect fresh installs and retries", async () => {
+  const sim = new SimulatedDatabase();
+  const apply = () =>
+    runMigrations(sim, {
+      database: sim.database,
+      generation: GEN,
+      mode: "apply",
+      targetVersion: 2,
+    });
+  sim.clients = 2;
+  await assert.rejects(apply, { code: "ISOLATION_REQUIRED" });
+  sim.clients = 1;
+  sim.populated = "assets";
+  await assert.rejects(apply, { code: "BACKFILL_REQUIRED" });
+  sim.applyCatalogStep(1);
+  await assert.rejects(apply, { code: "BACKFILL_REQUIRED" });
+  assert.deepEqual(sim.writeLog, []);
+  sim.populated = "";
+  await apply();
+  const row = sim.migrations.get(2)!;
+  row.phase = "verified";
+  sim.populated = "receipts";
+  await assert.rejects(apply, { code: "BACKFILL_REQUIRED" });
+  assert.equal(row.phase, "verified");
+});
+
+test("complete catalog and journal are mandatory on recovery and activation", async () => {
+  for (const engine of [MYSQL_ENGINE_VERSION, MARIADB_ENGINE_VERSION]) {
+    const sim = new SimulatedDatabase(engine);
+    const run = (mode: "apply" | "verify") =>
+      runMigrations(sim, { database: sim.database, generation: GEN, mode, targetVersion: 2 });
+    sim.applyCatalogStep(1);
+    const original = sim.definitions.get("assets")!;
+    sim.definitions.set("assets", original.replace("fk_asset_board", "wrong"));
+    await assert.rejects(run("apply"), { code: "CATALOG_MISMATCH" });
+    assert.deepEqual(sim.writeLog, []);
+    sim.definitions.set("assets", original);
+    sim.failFenceAtStep = 2;
+    await assert.rejects(run("apply"), { code: "OWNER_FENCE_LOST" });
+    sim.failFenceAtStep = null;
+    sim.definitions.set("assets", original.replace("varbinary(64)", "varbinary(63)"));
+    const writes = sim.writeLog.length;
+    await assert.rejects(run("apply"), { code: "CATALOG_MISMATCH" });
+    assert.equal(sim.writeLog.length, writes);
+    sim.definitions.set("assets", original);
+    await run("apply");
+    const ddl = sim.definitions.get("assets")!;
+    for (const altered of [
+      ddl.replace("unsigned", "signed"),
+      ddl.replace("40000000", "50000000"),
+    ]) {
+      sim.definitions.set("assets", altered);
+      for (const mode of ["verify", "apply"] as const)
+        await assert.rejects(run(mode), { code: "CATALOG_MISMATCH" });
+    }
+    sim.definitions.set("assets", ddl);
+    const row = sim.migrations.get(2)!;
+    const binary = Buffer.from(row.compatible_binary_set);
+    binary[0] = binary[0]! | 128;
+    sim.migrations.set(2, { ...row, compatible_binary_set: binary });
+    await assert.rejects(run("verify"), { code: "MIGRATION_IDENTITY_MISMATCH" });
+    sim.migrations.set(2, row);
+    sim.migrations.set(3, { ...sim.migrations.get(2)!, migration_id: 3, target_version: 3 });
+    for (const mode of ["verify", "apply"] as const)
+      await assert.rejects(run(mode), { code: "UNSUPPORTED_JOURNAL" });
+  }
+});
+
+test("unknown CLI arguments never reach either output stream", async () => {
+  for (const arg of ["mysql://example:sentinel@db.invalid/db", "--password=sentinel"]) {
+    const out: string[] = [],
+      err: string[] = [];
+    assert.equal(
+      await runCli(
+        [arg],
+        {},
+        (line) => out.push(line),
+        (line) => err.push(line),
+      ),
+      1,
+    );
+    assert.deepEqual(out, []);
+    assert.deepEqual(err, ["migration fenced [INVALID_CLI_ARGS]: unrecognized CLI argument"]);
+  }
 });
 
 test("parseCliArgs validates separate migration CLI arguments and rejects MYSQL_PWD or unsafe endpoints", () => {

@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'database/**'
+      - 'tests/verification/fixtures/t5-show-create.json'
       - 'tests/verification/test_t5_*'
       - 'scripts/verification/run_t5_engine_tests.py'
       - '.github/workflows/database-engines.yml'
@@ -10,6 +11,7 @@ on:
     branches: [main]
     paths:
       - 'database/**'
+      - 'tests/verification/fixtures/t5-show-create.json'
       - 'tests/verification/test_t5_*'
       - 'scripts/verification/run_t5_engine_tests.py'
       - '.github/workflows/database-engines.yml'

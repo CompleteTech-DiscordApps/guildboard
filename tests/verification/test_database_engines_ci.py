@@ -48,6 +48,7 @@ class DatabaseEnginesWorkflowPolicyTests(unittest.TestCase):
         self.assertRegex(self.text, r"(?m)^  push:\s*\n    branches:\s*\[main\]\s*$")
         for required_path in (
             "'database/**'",
+            "'tests/verification/fixtures/t5-show-create.json'",
             "'tests/verification/test_t5_*'",
             "'.github/workflows/database-engines.yml'",
         ):
@@ -192,6 +193,23 @@ class ZeroSkipGateTests(unittest.TestCase):
                 ok, _ = RUNNER.execute_zero_skip_suite(suite_dir, f"test_{label}.py", stream=buf)
                 self.assertIs(ok, expected_ok, buf.getvalue())
 
+    def test_real_node_tap_requires_the_engine_cases_and_no_nested_skips(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            suite = Path(tmp) / "suite.cjs"
+            env = {k: v for k, v in os.environ.items() if k != "MYSQL_PWD"}
+            cases = "const test = require('node:test');\n" + "".join(
+                f"test({json.dumps(name)}, () => {{}});\n" for name in RUNNER.NODE_ENGINE_CASES)
+            suite.write_text(cases)
+            RUNNER.run_node_zero_skip_suite(suite, env)
+            suite.write_text("")
+            with self.assertRaisesRegex(RUNNER.RunnerError, "expected cases"):
+                RUNNER.run_node_zero_skip_suite(suite, env)
+            for flag in ("skip", "todo"):
+                with self.subTest(flag=flag):
+                    suite.write_text(cases + f"test('parent', t => t.test('child', {{{flag}:true}}, () => {{}}));")
+                    with self.assertRaisesRegex(RUNNER.RunnerError, "skipped or marked TODO"):
+                        RUNNER.run_node_zero_skip_suite(suite, env)
+
     def test_run_node_zero_skip_suite_enforces_zero_skips_and_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             suite_file = Path(tmp) / "engine.js"
@@ -205,23 +223,20 @@ class ZeroSkipGateTests(unittest.TestCase):
                 RUNNER.run_node_zero_skip_suite(Path(tmp) / "missing.js", base_env)
 
             tap_cases = (
-                ("passing", 0, "TAP version 13\nok 1 - real engine test\n1..1\n", True),
-                ("skipped", 0, "TAP version 13\nok 1 - skipped test # SKIP no db\n1..1\n", False),
-                ("todo", 0, "TAP version 13\nok 1 - todo test # TODO later\n1..1\n", False),
-                ("failed_exit", 1, "TAP version 13\nnot ok 1 - failed\n1..1\n", False),
-                ("empty", 0, "TAP version 13\n1..0\n", False),
+                ("unrelated", 0, "TAP version 13\nok 1 - real engine test\n1..1\n"),
+                ("skipped", 0, "TAP version 13\nok 1 - skipped test # SKIP no db\n1..1\n"),
+                ("todo", 0, "TAP version 13\nok 1 - todo test # TODO later\n1..1\n"),
+                ("failed_exit", 1, "TAP version 13\nnot ok 1 - failed\n1..1\n"),
+                ("empty", 0, "TAP version 13\n1..0\n"),
             )
-            for label, code, stdout, should_pass in tap_cases:
+            for label, code, stdout in tap_cases:
                 with self.subTest(case=label), patch.object(
                     subprocess,
                     "run",
                     return_value=subprocess.CompletedProcess(["node"], code, stdout, ""),
                 ):
-                    if should_pass:
+                    with self.assertRaises(RUNNER.RunnerError):
                         RUNNER.run_node_zero_skip_suite(suite_file, base_env)
-                    else:
-                        with self.assertRaises(RUNNER.RunnerError):
-                            RUNNER.run_node_zero_skip_suite(suite_file, base_env)
 
 
 class ContainerFixtureLifecycleTests(unittest.TestCase):

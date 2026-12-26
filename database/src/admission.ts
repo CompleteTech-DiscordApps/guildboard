@@ -1,7 +1,10 @@
+import { verifyExactCatalog } from "./runner.js";
 import { parseUint64 } from "./counters.js";
 import type { SqlExecutor, SqlRow } from "./client.js";
 import {
   MIGRATION_0001_DIGEST,
+  loadMigrations,
+  MIGRATION_0001_BINARY_SET,
   MIGRATIONS,
   SUPPORTED_ENGINE_VERSIONS,
   type EngineFamily,
@@ -60,7 +63,7 @@ function isolate(reason: AdmissionIsolationReason, detail: string): StorageAdmis
 function readString(row: SqlRow, key: string): string | null {
   const value = row[key];
   if (typeof value === "string") return value;
-  if (Buffer.isBuffer(value)) return value.toString("ascii");
+  if (Buffer.isBuffer(value)) return value.toString("latin1");
   if (typeof value === "number" || typeof value === "bigint") return String(value);
   return null;
 }
@@ -104,6 +107,7 @@ export async function verifyStorageAdmission(
   request: StorageAdmissionRequest,
 ): Promise<StorageAdmissionResult> {
   if (
+    (request.expectedSchemaVersion !== 1 && request.expectedSchemaVersion !== 2) ||
     !GENERATION_HEX.test(request.expectedGeneration) ||
     request.expectedDatabase.length === 0 ||
     request.compatibleBinarySet.length === 0
@@ -129,7 +133,7 @@ export async function verifyStorageAdmission(
   }
 
   const engineVersion = readString(preflightRow, "engine_version");
-  if (!engineVersion || !(engineVersion in SUPPORTED_ENGINE_VERSIONS)) {
+  if (!engineVersion || !Object.hasOwn(SUPPORTED_ENGINE_VERSIONS, engineVersion)) {
     return isolate("UNSUPPORTED_ENGINE", "engine version is not a supported patch version");
   }
   const engine = SUPPORTED_ENGINE_VERSIONS[engineVersion]!;
@@ -158,9 +162,9 @@ export async function verifyStorageAdmission(
   if (engine === "mysql") {
     let redoRows: readonly SqlRow[];
     try {
-      const status = await executor.execute("SHOW GLOBAL STATUS LIKE ?", [
-        "Innodb_redo_log_enabled",
-      ]);
+      const status = await executor.executeStatic(
+        "SHOW GLOBAL STATUS LIKE 'Innodb_redo_log_enabled'",
+      );
       redoRows = status.rows;
     } catch {
       return isolate(
@@ -226,8 +230,15 @@ export async function verifyStorageAdmission(
   }
 
   const instBinarySet = readString(inst, "compatible_binary_set");
+  if (instBinarySet !== MIGRATION_0001_BINARY_SET)
+    return isolate("BINARY_INCOMPATIBLE", "installation binary set differs");
   if (request.expectedSchemaVersion === 1) {
-    if (!instBinarySet || !request.compatibleBinarySet.includes(instBinarySet)) {
+    try {
+      await verifyExactCatalog(executor, engineVersion, loadMigrations(), 0);
+    } catch {
+      return isolate("SCHEMA_INSTALLATION_INVALID", "could not verify a pristine v1 catalog");
+    }
+    if (!request.compatibleBinarySet.includes(instBinarySet)) {
       return isolate("BINARY_INCOMPATIBLE", "serving binary set does not admit schema v1");
     }
     return {
@@ -246,15 +257,15 @@ export async function verifyStorageAdmission(
     };
   }
 
-  // For schema version >= 2, verify per-migration journal rows 1..expectedSchemaVersion.
+  // Read the entire journal so an unknown successor cannot be hidden by the requested version.
   let journalRows: readonly SqlRow[];
   try {
     const res = await executor.execute(
       "SELECT migration_id, source_version, target_version, HEX(migration_digest) AS migration_digest, " +
         "HEX(storage_generation) AS storage_generation, compatible_binary_set, owner_epoch, " +
         "completed_steps, total_steps, phase " +
-        "FROM schema_migrations WHERE migration_id <= ? ORDER BY migration_id ASC",
-      [request.expectedSchemaVersion],
+        "FROM schema_migrations ORDER BY migration_id ASC",
+      [],
     );
     journalRows = res.rows;
   } catch {
@@ -327,6 +338,11 @@ export async function verifyStorageAdmission(
     );
   }
 
+  try {
+    await verifyExactCatalog(executor, engineVersion, loadMigrations(), MIGRATIONS[1]!.totalSteps);
+  } catch {
+    return isolate("SCHEMA_MIGRATIONS_INVALID", "could not verify the activated catalog");
+  }
   return {
     status: "ready",
     engine,

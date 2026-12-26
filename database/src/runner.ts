@@ -27,7 +27,7 @@ export interface MigrationRunOptions {
   readonly mode: MigrationMode;
   readonly targetVersion: 1 | 2;
   readonly migrationsDir?: string;
-  /** When true, refuse to apply a migration whose exact engine SHOW CREATE TABLE manifest is absent. */
+  /** @deprecated Exact engine manifests are always required. */
   readonly requireEngineCatalogManifest?: boolean;
   /** When true, capture and return normalized SHOW CREATE TABLE SHA-256 digests for all tables. */
   readonly captureCatalogDigests?: boolean;
@@ -69,7 +69,7 @@ interface CatalogSnapshot {
 function readString(row: SqlRow, key: string): string | null {
   const value = row[key];
   if (typeof value === "string") return value;
-  if (Buffer.isBuffer(value)) return value.toString("ascii");
+  if (Buffer.isBuffer(value)) return value.toString("latin1");
   if (typeof value === "number" || typeof value === "bigint") return String(value);
   return null;
 }
@@ -122,7 +122,7 @@ async function preflightSession(
   const autocommit = readString(row, "autocommit");
   if (
     !engineVersion ||
-    !(engineVersion in SUPPORTED_ENGINE_VERSIONS) ||
+    !Object.hasOwn(SUPPORTED_ENGINE_VERSIONS, engineVersion) ||
     currentDb !== expectedDatabase ||
     autocommit !== "1"
   ) {
@@ -433,38 +433,77 @@ function matchesMigration0002Prefix(
   return true;
 }
 
-async function verify0001ExactCatalog(
+// Each DDL replaces the expected fingerprint of exactly one table. Preserve
+// every other table, including all constraints inherited from migration 0001.
+export async function verifyExactCatalog(
   executor: SqlExecutor,
-  migration0001: LoadedMigration,
   engineVersion: string,
+  migrations: readonly LoadedMigration[],
+  completedSteps: number,
 ): Promise<void> {
-  const manifest = migration0001.definition.engineCatalogManifests?.[engineVersion];
-  if (!manifest || manifest.length !== migration0001.targets.length) {
-    throw new MigrationFencedError(
-      "MISSING_0001_MANIFEST",
-      "exact catalog manifest for migration 0001 is missing for this engine",
-    );
-  }
-  const expectedByTable = new Map<string, string>();
-  for (let i = 0; i < migration0001.targets.length; i++) {
-    expectedByTable.set(migration0001.targets[i]!, manifest[i]!);
-  }
-  const actualTables = await listCatalogTables(executor);
-  if (actualTables.size !== expectedByTable.size) {
-    throw new MigrationFencedError(
-      "CATALOG_MISMATCH",
-      "catalog tables do not match activated migration 0001",
-    );
-  }
-  for (const [table, expectedHash] of expectedByTable) {
-    if (!actualTables.has(table)) {
-      throw new MigrationFencedError("CATALOG_MISMATCH", `expected 0001 table ${table} is missing`);
+  const expected = new Map<string, string>();
+  for (const migration of migrations) {
+    const manifest = migration.definition.engineCatalogManifests[engineVersion];
+    if (!manifest || manifest.length !== migration.targets.length) {
+      throw new MigrationFencedError(
+        "ENGINE_MANIFEST_REQUIRED",
+        "missing or incomplete engine catalog manifest",
+      );
     }
-    const actualHash = await tableFingerprint(executor, table);
-    if (actualHash !== expectedHash) {
+    const count = migration.definition.id === 1 ? migration.targets.length : completedSteps;
+    for (let i = 0; i < count; i++) expected.set(migration.targets[i]!, manifest[i]!);
+  }
+  // Metadata visibility is privilege-filtered. An inaccessible journal must
+  // never be mistaken for a pristine installation.
+  if (completedSteps === 0) {
+    try {
+      await executor.execute("SELECT migration_id FROM schema_migrations LIMIT 1", []);
+      throw new MigrationFencedError("CATALOG_MISMATCH", "a later migration has started");
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ER_NO_SUCH_TABLE"))
+        throw error;
+    }
+  }
+  const tables = await listCatalogTables(executor);
+  if (tables.size !== expected.size)
+    throw new MigrationFencedError("CATALOG_MISMATCH", "unexpected catalog table set");
+  for (const [name, digest] of expected) {
+    if (!tables.has(name) || (await tableFingerprint(executor, name)) !== digest) {
       throw new MigrationFencedError(
         "CATALOG_MISMATCH",
-        `table ${table} differs from activated migration 0001 catalog manifest`,
+        `table ${name} differs from the engine catalog manifest`,
+      );
+    }
+  }
+}
+
+// Only an offline, empty installation has a defined data transition in 0002.
+// A private maintenance socket excludes reconnects. Check the server fence
+// and drain on every retry and again before advancing the journal.
+async function verifyOfflineEmpty(executor: SqlExecutor): Promise<void> {
+  const settings = await executor.execute(
+    "SELECT @@global.skip_networking AS private_only, @@global.read_only AS read_only",
+    [],
+  );
+  const clients = await executor.executeStatic("SHOW GLOBAL STATUS LIKE 'Threads_connected'");
+  if (
+    settings.rows.length !== 1 ||
+    readString(settings.rows[0]!, "private_only") !== "1" ||
+    readString(settings.rows[0]!, "read_only") !== "1" ||
+    clients.rows.length !== 1 ||
+    readString(clients.rows[0]!, "Value") !== "1"
+  ) {
+    throw new MigrationFencedError(
+      "ISOLATION_REQUIRED",
+      "migration requires a private read-only server with all other clients drained",
+    );
+  }
+  for (const name of await listCatalogTables(executor)) {
+    if (name === "schema_installation" || name === "schema_migrations") continue;
+    if ((await executor.execute(`SELECT 1 AS present FROM \`${name}\` LIMIT 1`, [])).rows.length) {
+      throw new MigrationFencedError(
+        "BACKFILL_REQUIRED",
+        "existing application data requires a reviewed scoped backfill before upgrade",
       );
     }
   }
@@ -547,7 +586,8 @@ export async function runMigrations(
   }
   const generation = options.generation.toUpperCase();
   const loaded = loadMigrations(options.migrationsDir);
-  const migration0001 = loaded[0]!;
+  if (options.targetVersion !== 1 && options.targetVersion !== 2)
+    throw new MigrationFencedError("UNSUPPORTED_VERSION", "unsupported migration target");
   const migration0002 = loaded[1]!;
 
   const { engine, engineVersion } = await preflightSession(executor, options.database);
@@ -572,7 +612,7 @@ export async function runMigrations(
     const installation0001 = await verify0001InstallationRow(executor, generation);
 
     if (options.targetVersion === 1) {
-      await verify0001ExactCatalog(executor, migration0001, engineVersion);
+      await verifyExactCatalog(executor, engineVersion, loaded, 0);
       return {
         status: "verified",
         engine,
@@ -589,31 +629,8 @@ export async function runMigrations(
       };
     }
 
-    if (
-      options.requireEngineCatalogManifest &&
-      !migration0002.definition.engineCatalogManifests?.[engineVersion]
-    ) {
-      throw new MigrationFencedError(
-        "ENGINE_MANIFEST_REQUIRED",
-        `engine catalog manifest for migration 0002 on ${engineVersion} has not been captured`,
-      );
-    }
-
-    const expectedEngineManifest =
-      migration0002.definition.engineCatalogManifests?.[engineVersion] ?? null;
-
-    const verifyExact0002StepManifest = async (stepNumber: number): Promise<void> => {
-      if (!expectedEngineManifest) return;
-      const targetTable = migration0002.targets[stepNumber - 1]!;
-      const expectedDigest = expectedEngineManifest[stepNumber - 1]!;
-      const actualDigest = await tableFingerprint(executor, targetTable);
-      if (actualDigest !== expectedDigest) {
-        throw new MigrationFencedError(
-          "CATALOG_MISMATCH",
-          `table ${targetTable} differs from migration 0002 engine catalog manifest at step ${stepNumber}`,
-        );
-      }
-    };
+    const verifyPrefix = (step: number) =>
+      verifyExactCatalog(executor, engineVersion, loaded, step);
 
     const insertBootstrapAnd0002Rows = async (): Promise<void> => {
       await executor.executeStatic("START TRANSACTION");
@@ -669,13 +686,14 @@ export async function runMigrations(
 
     if (!tablesBefore.has("schema_migrations")) {
       // Pure 0001 catalog must match exact 0001 manifest before any upgrade begins.
-      await verify0001ExactCatalog(executor, migration0001, engineVersion);
+      await verifyExactCatalog(executor, engineVersion, loaded, 0);
       if (options.mode === "verify") {
         throw new MigrationFencedError(
           "MIGRATION_NOT_ACTIVATED",
           "migration 0002 is not activated",
         );
       }
+      await verifyOfflineEmpty(executor);
       // Step 1 creates the per-migration journal table schema_migrations.
       await executor.executeStatic(migration0002.statements[0]!);
       const afterStep1 = await inspectStructuralCatalog(executor);
@@ -685,7 +703,8 @@ export async function runMigrations(
           "schema_migrations catalog postcondition failed after step 1",
         );
       }
-      await verifyExact0002StepManifest(1);
+      await verifyPrefix(1);
+      await verifyOfflineEmpty(executor);
       await insertBootstrapAnd0002Rows();
       ownerEpoch = 1n;
       recordedCompleted = 1;
@@ -708,13 +727,14 @@ export async function runMigrations(
             "empty schema_migrations journal does not match step 1 catalog postcondition",
           );
         }
-        await verifyExact0002StepManifest(1);
+        await verifyPrefix(1);
         if (options.mode === "verify") {
           throw new MigrationFencedError(
             "MIGRATION_NOT_ACTIVATED",
             "migration 0002 journal bootstrap is incomplete",
           );
         }
+        await verifyOfflineEmpty(executor);
         await insertBootstrapAnd0002Rows();
         ownerEpoch = 1n;
         recordedCompleted = 1;
@@ -722,14 +742,18 @@ export async function runMigrations(
         currentPhase = "planned";
         resumedUnjournaledStep = true;
       } else {
-        // Validate bootstrapped migration 1 row against schema_installation.
-        const row1 = existingRows.rows.find((row) => readInt(row, "migration_id") === 1);
-        if (!row1) {
+        if (
+          existingRows.rows.length !== 2 ||
+          readInt(existingRows.rows[0]!, "migration_id") !== 1 ||
+          readInt(existingRows.rows[1]!, "migration_id") !== 2
+        ) {
           throw new MigrationFencedError(
-            "JOURNAL_BOOTSTRAP_MISSING",
-            "schema_migrations is missing the bootstrapped migration 0001 record",
+            "UNSUPPORTED_JOURNAL",
+            "expected exactly migrations 0001 and 0002 in order",
           );
         }
+        // Validate bootstrapped migration 1 row against schema_installation.
+        const row1 = existingRows.rows[0]!;
         if (
           readInt(row1, "source_version") !== 0 ||
           readInt(row1, "target_version") !== 1 ||
@@ -746,13 +770,7 @@ export async function runMigrations(
           );
         }
 
-        const row2 = existingRows.rows.find((row) => readInt(row, "migration_id") === 2);
-        if (!row2) {
-          throw new MigrationFencedError(
-            "MIGRATION_RECORD_MISSING",
-            "schema_migrations is missing the migration 0002 record",
-          );
-        }
+        const row2 = existingRows.rows[1]!;
         if (
           readInt(row2, "source_version") !== migration0002.definition.sourceVersion ||
           readInt(row2, "target_version") !== migration0002.definition.targetVersion ||
@@ -793,7 +811,7 @@ export async function runMigrations(
               "activated migration 0002 catalog drifted from expected postconditions",
             );
           }
-          await verifyExact0002StepManifest(migration0002.definition.totalSteps);
+          await verifyPrefix(migration0002.definition.totalSteps);
           return {
             status: options.mode === "verify" ? "verified" : "already_activated",
             engine,
@@ -819,6 +837,7 @@ export async function runMigrations(
 
         if (
           (phase !== "planned" && phase !== "expanded" && phase !== "verified") ||
+          (phase !== "planned" && recordedCompleted !== migration0002.definition.totalSteps) ||
           recordedCompleted < 1 ||
           recordedCompleted > migration0002.definition.totalSteps
         ) {
@@ -853,6 +872,8 @@ export async function runMigrations(
           );
         }
 
+        await verifyPrefix(actualCompleted);
+        await verifyOfflineEmpty(executor);
         const fenceUpdate = await executor.execute(
           "UPDATE schema_migrations SET owner_epoch = ?, updated_at_utc = UTC_TIMESTAMP(6) " +
             "WHERE migration_id = ? AND owner_epoch = ?",
@@ -867,7 +888,6 @@ export async function runMigrations(
         ownerEpoch = nextEpoch;
 
         if (actualCompleted > recordedCompleted) {
-          await verifyExact0002StepManifest(actualCompleted);
           const reconcileUpdate = await executor.execute(
             "UPDATE schema_migrations SET completed_steps = ?, updated_at_utc = UTC_TIMESTAMP(6) " +
               "WHERE migration_id = ? AND owner_epoch = ?",
@@ -895,7 +915,8 @@ export async function runMigrations(
           `catalog postcondition failed after applying step ${nextStep}`,
         );
       }
-      await verifyExact0002StepManifest(nextStep);
+      await verifyPrefix(nextStep);
+      await verifyOfflineEmpty(executor);
       const progressUpdate = await executor.execute(
         "UPDATE schema_migrations SET completed_steps = ?, updated_at_utc = UTC_TIMESTAMP(6) " +
           "WHERE migration_id = ? AND owner_epoch = ?",
@@ -919,7 +940,7 @@ export async function runMigrations(
           : ["activated"];
 
     for (const nextPhase of phasesToAdvance) {
-      if (nextPhase === "verified") {
+      if (nextPhase === "verified" || nextPhase === "activated") {
         const finalCatalog = await inspectStructuralCatalog(executor);
         if (
           !matchesMigration0002Prefix(
@@ -933,8 +954,9 @@ export async function runMigrations(
             "final catalog verification failed before activation",
           );
         }
-        await verifyExact0002StepManifest(migration0002.definition.totalSteps);
+        await verifyPrefix(migration0002.definition.totalSteps);
       }
+      await verifyOfflineEmpty(executor);
       const phaseUpdate = await executor.execute(
         "UPDATE schema_migrations SET phase = ?, updated_at_utc = UTC_TIMESTAMP(6) " +
           "WHERE migration_id = ? AND owner_epoch = ? AND completed_steps = ?",

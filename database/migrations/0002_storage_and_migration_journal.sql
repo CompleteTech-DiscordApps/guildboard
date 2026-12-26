@@ -101,7 +101,9 @@ ALTER TABLE assets
     ADD CONSTRAINT ck_asset_dimensions CHECK (
         (width_px IS NULL AND height_px IS NULL)
         OR (
-            width_px > 0
+            width_px IS NOT NULL
+            AND height_px IS NOT NULL
+            AND width_px > 0
             AND height_px > 0
             AND width_px <= 40000000
             AND height_px <= 40000000
@@ -134,6 +136,7 @@ CREATE TABLE storage_object_stages (
     state ENUM('staging','installed','published','reclaiming','removed') NOT NULL,
     created_at_utc DATETIME(6) NOT NULL,
     expires_at_utc DATETIME(6) NOT NULL,
+    UNIQUE KEY uq_stage_identity (stage_id, guild_id, board_id, object_kind, logical_id),
     KEY ix_stage_scope (guild_id, board_id, state, stage_id),
     KEY ix_stage_expiry (state, expires_at_utc, stage_id),
     KEY ix_stage_object (object_ref, stage_id),
@@ -162,9 +165,9 @@ CREATE TABLE shared_object_ownership (
     claimed_at_utc DATETIME(6) NOT NULL,
     installed_at_utc DATETIME(6) NULL,
     KEY ix_shared_obj_scope (guild_id, board_id, object_kind, logical_id),
-    KEY ix_shared_obj_stage (stage_id),
+    KEY ix_shared_obj_stage (stage_id, guild_id, board_id, object_kind, logical_id),
     CONSTRAINT fk_shared_obj_board FOREIGN KEY (guild_id, board_id) REFERENCES boards (guild_id, board_id),
-    CONSTRAINT fk_shared_obj_stage FOREIGN KEY (stage_id) REFERENCES storage_object_stages (stage_id),
+    CONSTRAINT fk_shared_obj_stage FOREIGN KEY (stage_id, guild_id, board_id, object_kind, logical_id) REFERENCES storage_object_stages (stage_id, guild_id, board_id, object_kind, logical_id),
     CONSTRAINT ck_shared_obj_bytes CHECK (byte_length > 0),
     CONSTRAINT ck_shared_obj_installed CHECK (
         installation_state NOT IN ('installed','published') OR installed_at_utc IS NOT NULL

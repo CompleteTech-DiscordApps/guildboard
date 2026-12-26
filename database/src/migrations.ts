@@ -21,7 +21,7 @@ export const MIGRATION_0001_BINARY_SET = "schema-v1";
 
 export const MIGRATION_0002_FILENAME = "0002_storage_and_migration_journal.sql";
 export const MIGRATION_0002_DIGEST =
-  "8CB42D5245535D7B4A687D5BE35995C0569D8F746FC8A99D4E551D5DD9A0690F";
+  "4117EB988ED80F899CF840484BC7BE1542D80649B63CD250A01961666D4EDC03";
 export const MIGRATION_0002_BINARY_SET = "schema-v2";
 
 /**
@@ -144,9 +144,8 @@ export interface MigrationDefinition {
   readonly totalSteps: number;
   /**
    * Exact per-engine SHOW CREATE TABLE SHA-256 digests when captured from live supported engines.
-   * null means engine-specific SHOW CREATE TABLE digests have not yet been captured in hosted CI.
    */
-  readonly engineCatalogManifests: Readonly<Record<string, readonly string[]>> | null;
+  readonly engineCatalogManifests: Readonly<Record<string, readonly string[]>>;
   readonly stepPostconditions: readonly MigrationStepPostcondition[];
 }
 
@@ -581,6 +580,12 @@ export const MIGRATION_0002_STEP_POSTCONDITIONS: readonly MigrationStepPostcondi
         { table: "storage_object_stages", name: "PRIMARY", columns: ["stage_id"], unique: true },
         {
           table: "storage_object_stages",
+          name: "uq_stage_identity",
+          columns: ["stage_id", "guild_id", "board_id", "object_kind", "logical_id"],
+          unique: true,
+        },
+        {
+          table: "storage_object_stages",
           name: "ix_stage_scope",
           columns: ["guild_id", "board_id", "state", "stage_id"],
           unique: false,
@@ -712,7 +717,7 @@ export const MIGRATION_0002_STEP_POSTCONDITIONS: readonly MigrationStepPostcondi
         {
           table: "shared_object_ownership",
           name: "ix_shared_obj_stage",
-          columns: ["stage_id"],
+          columns: ["stage_id", "guild_id", "board_id", "object_kind", "logical_id"],
           unique: false,
         },
       ],
@@ -727,9 +732,9 @@ export const MIGRATION_0002_STEP_POSTCONDITIONS: readonly MigrationStepPostcondi
         {
           table: "shared_object_ownership",
           name: "fk_shared_obj_stage",
-          columns: ["stage_id"],
+          columns: ["stage_id", "guild_id", "board_id", "object_kind", "logical_id"],
           referencedTable: "storage_object_stages",
-          referencedColumns: ["stage_id"],
+          referencedColumns: ["stage_id", "guild_id", "board_id", "object_kind", "logical_id"],
         },
       ],
       checkConstraints: [
@@ -779,9 +784,35 @@ export const MIGRATIONS: readonly MigrationDefinition[] = Object.freeze([
     digest: MIGRATION_0002_DIGEST,
     compatibleBinarySet: MIGRATION_0002_BINARY_SET,
     totalSteps: MIGRATION_0002_STEP_POSTCONDITIONS.length,
-    // Exact SHOW CREATE TABLE digests must be captured from live MySQL 8.4.11 and MariaDB 11.4.13
-    // in hosted CI; never invent hashes locally.
-    engineCatalogManifests: null,
+    // Post-DDL target hashes in statement order, captured on the pinned engines.
+    engineCatalogManifests: Object.freeze({
+      [MYSQL_ENGINE_VERSION]: Object.freeze([
+        "62BFDAE841719EF9A4C383AAD464EE988FC55702373F7842EA2C05B048A85037",
+        "DF72EFD4DA50B24C5C38190F757887EAA884E1233E74A6659572787341634CFB",
+        "6EEA4332C4AEDB6E27DBAA8B23519128FF0664BC897E0BF9875303A9567F37BE",
+        "04D61604D6676040E1AB233C294B7733D4E9D96DD5FF3A6E7038363671308F08",
+        "3867728BDAB1491EC589B3ABB146923D0A64FFB7B85E75A73970BCEDBC631B1B",
+        "0EAB9D438AD9C54C5AFBB6384A186362B9221EC44EF22AD142FEA70173F33625",
+        "3709D4AF1C0494FA7CFD2566502B9ADBF11C6555C40089A4C3FA743A17574D91",
+        "5B2733A1A7864669202C30FDC3B5C2D2C4B52DC90D90B9E25C1621A63F2395F2",
+        "1C7450F458379777015D4C6DF1F117C9C2270D270C2DCEAB5B66C09017DC2D73",
+        "24A56408A2AF16A270CC84F446E049E24953F28D023438319AEE7FC533B6C1B1",
+        "221ED8D89843B05BBF01606F68DB4D3B843DAE43AB8B0EFF06F2C3A1277D81D7",
+      ]),
+      [MARIADB_ENGINE_VERSION]: Object.freeze([
+        "E0C44062C79F2230B7D4BAE02E3D831F2B8ADE9268D906276F65E535829C337B",
+        "191AB6C77E615700DBC4B931CF66707446D593F082E02B3FEF199EB3A86FF3C4",
+        "60EB1BAA880A0EDC12E89591307237B0EC5A8B2ADB223481F6874BC0124404B3",
+        "4D5B19C36CB04CF1DE39363B7500ED53CFF06999D663EB13B52317E229C09F33",
+        "D6D57D85425514C4CC8249BE904DD51AF03AF36919F986F1E7D128C366854E3C",
+        "4BB6B01BB6B4401E6ED422D1570A407527C5E9AA04AF91B07C76CB26048B4E1B",
+        "7DF5F5326A3005664E3B81C79512D02AB04DDB237F1D88C4B0B26CD3ED7DFB64",
+        "A231EF90B9FF538B966E5BA2386731D82B74AC23DAC5040BBED5210EC7B424E8",
+        "549BFB6EB5E2F0CAEFBA9F891753EC3A928005BFC765AB350A3F9032AC8B4DE8",
+        "1F78646480148B38D19F2CFEADA1CE97D04B69984FEAF1DB2A3F6F86A4049631",
+        "4684C61A60F65557B6727B38E3ACE2F2D22E3DA633451FB1DDFF4B3E9D99A7E3",
+      ]),
+    }),
     stepPostconditions: MIGRATION_0002_STEP_POSTCONDITIONS,
   }),
 ]);

@@ -287,6 +287,13 @@ def _remove_owned_containers(token: str) -> list[str]:
     return errors
 
 
+NODE_ENGINE_CASES = (
+    "clean 0001 -> 0002 upgrade, startup admission, and 0002 schema constraints on live engine",
+    "interrupted 0002 step retry, concurrent owner lock, and catalog drift fence on live engine",
+    "nonempty v1 upgrade preserves receipts assets and outbox dispositions",
+)
+
+
 def run_node_zero_skip_suite(suite_path: Path, env: dict[str, str], node_bin: str = "node") -> None:
     if "MYSQL_PWD" in env:
         raise RunnerError("MYSQL_PWD must not be set")
@@ -313,24 +320,21 @@ def run_node_zero_skip_suite(suite_path: Path, env: dict[str, str], node_bin: st
     sys.stderr.flush()
     if proc.returncode != 0:
         raise RunnerError(f"Node engine suite {suite_path.name} failed (exit {proc.returncode})")
-    tests_run = 0
-    skipped = 0
-    failed = 0
+    # Node emits a passing file result even when it discovers no test cases.
+    passed = []
     for line in proc.stdout.splitlines():
-        if re.match(r"^ok \d+", line):
-            tests_run += 1
-            if re.search(r"#\s*(?:SKIP|TODO)\b", line, re.IGNORECASE):
-                skipped += 1
-        elif re.match(r"^not ok \d+", line):
-            tests_run += 1
-            failed += 1
-    if tests_run == 0:
-        raise RunnerError(f"Node engine suite {suite_path.name} discovered zero tests")
-    if skipped > 0 or failed > 0:
-        raise RunnerError(
-            f"Node engine suite {suite_path.name} had skipped={skipped} failed={failed}; "
-            "skipped engine tests do not prove engine execution"
-        )
+        result = re.fullmatch(r"\s*(not ok|ok) \d+ - (.+)", line)
+        if not result:
+            continue
+        if result[1] != "ok" or re.search(r"#\s*(?:SKIP|TODO)\b", result[2], re.I):
+            raise RunnerError("Node engine test failed, skipped or marked TODO")
+        passed.append(result[2])
+    if sorted(passed) != sorted(NODE_ENGINE_CASES):
+        raise RunnerError("Node engine suite did not execute exactly the expected cases")
+    for field, count in (("tests", len(passed)), ("pass", len(passed)), ("fail", 0),
+                         ("cancelled", 0), ("skipped", 0), ("todo", 0)):
+        if re.findall(rf"^# {field} (\d+)$", proc.stdout, re.M) != [str(count)]:
+            raise RunnerError(f"Node engine suite has missing or unexpected {field} count")
 
 
 def run_container_fixture(
@@ -543,6 +547,7 @@ def run_container_fixture(
             GB_SCHEMA_CLIENT=str(client_path),
             GB_SCHEMA_SOCKET=str(socket_path),
             GB_SCHEMA_USER=fixture_user,
+            GB_DISPOSABLE_ENGINE="1",
         )
         run_suites_in_subprocesses(suite_dir, patterns, suite_env)
         if node_suite is not None:
