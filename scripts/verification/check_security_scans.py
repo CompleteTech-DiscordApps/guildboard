@@ -11,7 +11,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 # Entries require kind, SHA-256 fingerprint, ISO expiry and a review reason.
-EXCEPTIONS = []
+EXCEPTIONS = [
+    {'kind': 'secret', 'fingerprint': '8420bf75e841235bd50d31b2eb719c5abf202d27479e640dfbd1568b556d2c76', 'expires': '2027-03-31', 'reason': 'T11 recovery contract prose, not a credential.'},
+    {'kind': 'secret', 'fingerprint': '60eb214d247ec020f17d042e835b5a4a9e43e19767e5ab6cf0305c7b36b32568', 'expires': '2027-03-31', 'reason': 'T1 SDK evidence artifact SHA-256 digest, not a token.'},
+    {'kind': 'secret', 'fingerprint': '2dda4201f5d8f796796d110b44917f5b0d422fe827d705159cf745cb4b73e3b9', 'expires': '2027-03-31', 'reason': 'Configuration unit test sentinel, not a credential.'},
+    {'kind': 'secret', 'fingerprint': 'b03a25bd953d00d2afcd719004b261ed5a9c71d2e05e7c480bd43f0221007ef8', 'expires': '2027-03-31', 'reason': 'Configuration verification fixture marker, not a credential.'},
+]
 RULES = '''rules:
   - id: dynamic-code-evaluation
     languages: [javascript, typescript]
@@ -29,6 +34,29 @@ RULES = '''rules:
       - pattern-either:
           - pattern: child_process.exec(...)
           - pattern: child_process.execSync(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: $EXEC(...)
+                  - pattern: $CP.$EXEC(...)
+              - metavariable-regex:
+                  metavariable: $EXEC
+                  regex: ^(exec|execSync)$
+              - pattern-either:
+                  - pattern-inside: |
+                      import { ..., $EXEC, ... } from "node:child_process";
+                      ...
+                  - pattern-inside: |
+                      import * as $CP from "node:child_process";
+                      ...
+          - patterns:
+              - pattern: $ALIAS(...)
+              - pattern-either:
+                  - pattern-inside: |
+                      import { ..., exec as $ALIAS, ... } from "node:child_process";
+                      ...
+                  - pattern-inside: |
+                      import { ..., execSync as $ALIAS, ... } from "node:child_process";
+                      ...
 '''
 
 
@@ -110,6 +138,17 @@ def audit_environment(temp):
     return env
 
 
+def has_semgrepignore(root):
+    def fail(error):
+        raise error
+    for directory, dirs, files in os.walk(root, followlinks=False, onerror=fail):
+        if Path(directory) == root:
+            dirs[:] = [name for name in dirs if name != '.git']
+        if '.semgrepignore' in files or '.semgrepignore' in dirs:
+            return True
+    return False
+
+
 def main():
     with tempfile.TemporaryDirectory() as temp:
         temp = Path(temp)
@@ -132,7 +171,15 @@ def main():
                 '--gitleaks-ignore-path', str(temp), '--ignore-gitleaks-allow', '.'], ROOT))
         else:
             results.append(False)
-        results.append(run_scan('static', ['semgrep', 'scan', '--config', str(config), '--json', '--error', '--metrics=off', '--disable-version-check', '--jobs', '2', '.'], ROOT))
+        try:
+            static_safe = not has_semgrepignore(ROOT)
+        except OSError:
+            static_safe = False
+        if static_safe:
+            results.append(run_scan('static', ['semgrep', 'scan', '--config', str(config), '--json', '--error', '--metrics=off', '--disable-version-check', '--disable-nosem', '--no-rewrite-rule-ids', '--jobs', '2', '.'], ROOT))
+        else:
+            print('static: checkout ignore file is forbidden or cannot be checked')
+            results.append(False)
         for kind, directory in [('audit-root', ROOT), ('audit-canvas', ROOT / 'research-fixtures/canvas')]:
             # Reject project settings rather than letting a checkout alter audit coverage.
             configs = [ROOT / '.npmrc']

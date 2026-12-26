@@ -1,6 +1,8 @@
 import importlib.util
 import json
 import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from datetime import date
@@ -85,6 +87,60 @@ class SecurityScans(unittest.TestCase):
             (canvas / '.npmrc').write_text('registry=https://example.invalid/')
             self.assertEqual(scan.main(), 1)
             self.assertEqual(runner.call_count, 9)
+
+    def test_static_rejects_nested_ignore_files_and_symlinks(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(scan, 'ROOT', Path(directory)), \
+             patch.object(scan, 'run_scan', return_value=True) as runner:
+            nested = Path(directory) / 'nested'
+            nested.mkdir()
+            for symlink in (False, True):
+                ignore = nested / '.semgrepignore'
+                if symlink:
+                    ignore.symlink_to('missing')
+                else:
+                    ignore.write_text('*.js')
+                self.assertEqual(scan.main(), 1)
+                self.assertNotIn('static', [call.args[0] for call in runner.call_args_list])
+                ignore.unlink()
+            self.assertEqual(scan.main(), 0)
+            self.assertIn('static', [call.args[0] for call in runner.call_args_list])
+
+    @unittest.skipUnless(shutil.which('semgrep'), 'pinned Semgrep not installed')
+    def test_real_static_findings_are_stable_and_cannot_be_suppressed(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(scan, 'ROOT', Path(directory)):
+            root = Path(directory)
+            (root / 'named.js').write_text('import { exec, execSync } from "node:child_process";\nexec(x);\nexecSync(x);\n')
+            (root / 'namespace.js').write_text('import * as cp from "node:child_process";\ncp.exec(x);\ncp.execSync(x);\n')
+            (root / 'alias.js').write_text('import { exec as run, execSync as runSync } from "node:child_process";\nrun(x);\nrunSync(x);\n')
+            (root / 'eval.js').write_text('eval(x); // nosemgrep\n')
+            runs = []
+            def execute(kind, command, cwd, *args):
+                if kind == 'static':
+                    result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=120)
+                    runs.append((json.loads(result.stdout), scan.findings(kind, result.stdout, result.returncode)))
+                return True
+            with patch.object(scan, 'run_scan', side_effect=execute):
+                self.assertEqual(scan.main(), 0)
+                self.assertEqual(scan.main(), 0)
+            self.assertEqual(sorted(runs[0][1]), sorted(runs[1][1]))
+            findings = runs[0][0]['results']
+            self.assertEqual(len(findings), 7)
+            self.assertEqual({item['check_id'] for item in findings}, {'dynamic-code-evaluation', 'shell-command-execution'})
+            self.assertEqual(sorted(item['path'] for item in findings), ['alias.js', 'alias.js', 'eval.js', 'named.js', 'named.js', 'namespace.js', 'namespace.js'])
+
+    @unittest.skipUnless(shutil.which('gitleaks'), 'pinned Gitleaks not installed')
+    def test_real_secret_baseline_exceptions_are_exact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / 'gitleaks.toml'
+            config.write_text('[extend]\nuseDefault = true\n')
+            result = subprocess.run(['gitleaks', 'dir', '--no-banner', '--exit-code', '10',
+                                     '--report-format', 'json', '--report-path', '-', '--config', str(config),
+                                     '--gitleaks-ignore-path', directory, '--ignore-gitleaks-allow', '.'],
+                                    cwd=scan.ROOT, capture_output=True, text=True, timeout=120)
+            fingerprints = scan.findings('secret', result.stdout, result.returncode)
+            self.assertTrue(set(entry['fingerprint'] for entry in scan.EXCEPTIONS).issubset(fingerprints))
+            self.assertEqual(scan.unexcepted('secret', fingerprints, scan.EXCEPTIONS, date(2026, 12, 26)), [])
+            self.assertEqual(scan.unexcepted('secret', fingerprints + ['f' * 64], scan.EXCEPTIONS, date(2026, 12, 26)), ['f' * 64])
 
     def test_timeout_and_partial_scan_fail(self):
         with patch.object(scan.subprocess, 'run', side_effect=scan.subprocess.TimeoutExpired('scanner', 1)):
