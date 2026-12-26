@@ -16,7 +16,7 @@ Accountable expertise: Identity & Discord and transport owners; client and
 security consumers review the affected scope. Audience: contributors. The
 [claim register](evidence/GB-T13-01-02-T1-guide-claims.json) pins each explicit
 anchor to historical guide bytes under the [T13 contract](specifications/GB-T13-S1-documentation-release-contract.md#guide-ownership-and-claims).
-The table records those historical statuses. The current text and linked
+The first table records those historical statuses. The current text and linked
 candidate update are pending revalidation under that procedure; affected claims
 are unresolved pending owner and consumer review. The historical register does
 not validate the current bytes.
@@ -29,6 +29,17 @@ not validate the current bytes.
 | [discord-sdk-lifecycle](#discord-sdk-lifecycle) | planned | T1: runtime adoption, lifecycle and credential/session handling. |
 | [discord-http-wss-contract](#discord-http-wss-contract) | planned | T1/T8: published schemas, interface versions and compatibility. |
 | [discord-verification-handoff](#discord-verification-handoff) | unresolved | GB-T13.01.02.V1 #428: every positive/failure scenario and affected scope before D1/G3 handoff. |
+
+### Current status of changed claims
+
+These statuses supersede the historical entries above for the changed text and
+its linked candidates. #428 records the verification evidence and limitations;
+owner and consumer review remains pending.
+
+| Claim anchor | Current status | Verification follow-up |
+| --- | --- | --- |
+| [discord-registration-mappings](#discord-registration-mappings) | unresolved | Under [#428](https://github.com/CompleteTech-DiscordApps/guildboard/issues/428), T1 identity and T10 deployment owners and client and security consumers must review the redirect and transaction binding guidance in [T1 exchange and refresh](discord-transport-candidates.md#t1-exchange-and-refresh), and verify provider behavior, the approved redirect and mappings in the real environment. |
+| [discord-http-wss-contract](#discord-http-wss-contract) | unresolved | Under [#428](https://github.com/CompleteTech-DiscordApps/guildboard/issues/428), T1 identity and T8 transport owners and client and security consumers must review the candidate routes and schemas, subprotocol and identity boundaries in the [T8 transport slice](discord-transport-candidates.md#t8-transport-slice) and [T1 exchange and refresh](discord-transport-candidates.md#t1-exchange-and-refresh), and verify runtime authentication, interface compatibility and HTTP/WSS behavior against running services and real clients and proxy. |
 
 The dated source review, SDK archive/helper experiment and configuration
 checks below retain their original scope. Local helper execution and pure
