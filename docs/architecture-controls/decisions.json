@@ -522,6 +522,23 @@
     {
       "id": "DEC-0030",
       "revision": 1,
+      "boundary": "apps/api/src/telemetry.ts",
+      "old_sha256": null,
+      "new_sha256": "5fd02e709344aa2228b0062425d0aaf246130f5d3de9007cfb1df676eea54184",
+      "rationale": "Compose restricted operational logging, authenticated loopback metrics and bounded shutdown through trusted deployment ports under ADR 0302.",
+      "alternatives": [
+        "Defer composition until the runtime and deployment integrations exist."
+      ],
+      "controls": [
+        "docs/adr/0302-observability-backup-and-recovery.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/t11-telemetry.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0031",
+      "revision": 1,
       "boundary": "apps/activity/README.md",
       "old_sha256": "c9d6de45d306b05b7a1cb1d3af3d18882152b02b0fd6d3650b4219d2b40b3e90",
       "new_sha256": "986320a4b52653ba20e09b4519dc86ebd719bdb841fc016df75440916c824e10",
@@ -537,7 +554,7 @@
       ]
     },
     {
-      "id": "DEC-0031",
+      "id": "DEC-0032",
       "revision": 1,
       "boundary": "apps/activity/package.json",
       "old_sha256": "339976ae187be69e7399dafe82f0806b6dd527320d73874bfdc051fb07a661cf",
@@ -554,7 +571,7 @@
       ]
     },
     {
-      "id": "DEC-0032",
+      "id": "DEC-0033",
       "revision": 1,
       "boundary": "apps/activity/tsconfig.json",
       "old_sha256": "af814ce87fe9582d3bec5140eab3576e3e58bd9530f8e1b537e229c530c3438d",
@@ -571,7 +588,7 @@
       ]
     },
     {
-      "id": "DEC-0033",
+      "id": "DEC-0034",
       "revision": 1,
       "boundary": "apps/activity/index.html",
       "old_sha256": null,
@@ -588,7 +605,7 @@
       ]
     },
     {
-      "id": "DEC-0034",
+      "id": "DEC-0035",
       "revision": 1,
       "boundary": "apps/activity/src/app.ts",
       "old_sha256": null,
@@ -605,7 +622,7 @@
       ]
     },
     {
-      "id": "DEC-0035",
+      "id": "DEC-0036",
       "revision": 1,
       "boundary": "apps/activity/src/main.ts",
       "old_sha256": null,
@@ -622,7 +639,7 @@
       ]
     },
     {
-      "id": "DEC-0036",
+      "id": "DEC-0037",
       "revision": 1,
       "boundary": "apps/activity/src/style.css",
       "old_sha256": null,
@@ -639,7 +656,7 @@
       ]
     },
     {
-      "id": "DEC-0037",
+      "id": "DEC-0038",
       "revision": 1,
       "boundary": "apps/activity/vite.config.mjs",
       "old_sha256": null,

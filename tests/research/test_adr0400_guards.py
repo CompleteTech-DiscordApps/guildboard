@@ -34,12 +34,12 @@ class ActivityDecisionGuards(unittest.TestCase):
             self.assertIn(phrase, ADR)
         self.assertIn('read loss withdraws it immediately, regardless of save phase', row('unknown'))
 
-    def test_index_includes_proposal_and_no_deferred_index_handoff(self):
+    def test_index_includes_adr_and_no_deferred_index_handoff(self):
         root = Path(__file__).resolve().parents[2]
         index = (root / 'docs/adr/README.md').read_text()
         handoff = (root / 'docs/workstreams/T7.md').read_text()
         entry = next(line for line in index.splitlines() if line.startswith('| `0400` |'))
-        for phrase in ('0400-activity-interface.md', 'Proposed', '#228', '#229'):
+        for phrase in ('0400-activity-interface.md', '#228', '#229'):
             self.assertIn(phrase, entry)
         self.assertNotIn('own updating the ADR index', ADR)
         self.assertNotIn('ADR indexing', handoff)

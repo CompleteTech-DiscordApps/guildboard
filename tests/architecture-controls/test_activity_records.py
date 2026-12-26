@@ -6,10 +6,11 @@ CONTROLS = Path(__file__).resolve().parents[2] / 'docs/architecture-controls'
 
 
 class ActivityDecisionTests(unittest.TestCase):
-    def test_scaffold_decisions_follow_the_database_workflow_decision(self):
+    def test_scaffold_decisions_follow_database_and_telemetry_decisions(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
         expected = [
             'database/README.md',
+            'apps/api/src/telemetry.ts',
             'apps/activity/README.md',
             'apps/activity/package.json',
             'apps/activity/tsconfig.json',
