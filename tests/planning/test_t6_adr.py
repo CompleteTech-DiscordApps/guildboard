@@ -1,5 +1,6 @@
 """Regression checks for the proposed T6 documentation and protocol handoff."""
 
+import json
 from pathlib import Path
 import re
 import unittest
@@ -14,6 +15,49 @@ class T6AdrTests(unittest.TestCase):
     def setUpClass(cls):
         cls.adr = ADR_PATH.read_text(encoding="utf-8")
         cls.workstream = (ROOT / "docs/workstreams/T6.md").read_text(encoding="utf-8")
+
+    def test_live_release_rechecks_queued_scope(self):
+        fence = next((line for line in self.adr.splitlines() if "**Live release**" in line), "")
+        self.assertRegex(fence, r"mode snapshot.*presentation update.*viewport frame.*current read access.*active .*lineageId")
+        self.assertRegex(fence, r"viewport.*active .*presentationEpoch.*drop")
+        self.assertRegex(fence, r"Serialize.*transport handoff.*restore cutover.*presentation controls")
+        self.assertRegex(self.adr, r"Queued release.*restore.*same numeric epoch.*reassignment.*no stale bytes")
+
+    def test_reassignment_resets_every_follower_state(self):
+        for state in ("Following", "BrokenAway", "Unfollowed"):
+            with self.subTest(state=state):
+                self.assertRegex(
+                    self.adr, rf"{state} --> Unfollowed .*Presenter reassigned.*install E'"
+                    r".*clear old cache and watermark.*personal",
+                )
+        self.assertRegex(self.adr, r"Unfollowed handoff.*Follow before Bob.*personal.*Alice.*Bob.*seq = 0")
+
+    def test_shutdown_epoch_is_reserved(self):
+        rows = [line.split("|") for line in self.adr.splitlines() if "| Moderator sets presenter " in line]
+        self.assertEqual(len(rows), 3)
+        for row in rows:
+            self.assertIn("presentationEpoch < 2^64 - 2", row[3])
+            self.assertIn("DEPENDENCY_UNAVAILABLE", row[5])
+        self.assertRegex(self.adr, r"Reserve .*2\^64 - 1.*off.*unrelated")
+        self.assertRegex(
+            self.adr, r"Last active epoch.*2\^64 - 2.*expiry.*moderator stop.*read revocation"
+            r".*restart.*off.*2\^64 - 1.*no further designation",
+        )
+
+    def test_changed_guide_claims_await_review(self):
+        guide = (ROOT / "docs/board-user-guide.md").read_text(encoding="utf-8")
+        register = ROOT / "docs/evidence/GB-T13-02-02-T1-guide-claims.json"
+        entries = json.loads(register.read_text(encoding="utf-8"))["guides"]
+        for anchor in ("lock-and-modes", "join-and-draw"):
+            with self.subTest(anchor=anchor):
+                entry, = (item for item in entries if item["claimId"] == anchor)
+                self.assertEqual(entry["claimStatus"], "unresolved")
+                self.assertEqual(entry["followUpIssue"], "GB-T13.02.02.V1")
+                self.assertIn(f"[{anchor}](#{anchor}) | unresolved |", guide)
+                section = guide.split(f'id="{anchor}"')[1].split("<a id=")[0]
+                self.assertIn("**Unresolved ·", section)
+                self.assertIn(entry["revision"], guide)
+        self.assertRegex(" ".join(guide.split()), r"lock-and-modes.*join-and-draw.*historical.*owner and consumer review")
 
     def test_mode_matrix_requires_t2_edit_authority(self):
         matrix = self.adr.split("#### Matrix A:", 1)[1].split("#### Matrix B:", 1)[0]
