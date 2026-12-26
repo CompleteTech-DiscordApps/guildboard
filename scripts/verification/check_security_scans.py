@@ -185,8 +185,13 @@ def main():
             configs = [ROOT / '.npmrc']
             if directory != ROOT:
                 configs.extend([ROOT / 'research-fixtures/.npmrc', directory / '.npmrc'])
+            # npm prefers shrinkwrap even with --package-lock=true.
+            shrinkwrap = directory / 'npm-shrinkwrap.json'
             if any(p.exists() or p.is_symlink() for p in configs):
                 print(f'{kind}: project npm configuration is forbidden')
+                results.append(False)
+            elif shrinkwrap.exists() or shrinkwrap.is_symlink():
+                print(f'{kind}: npm-shrinkwrap.json is forbidden')
                 results.append(False)
             else:
                 results.append(run_scan(kind, ['npm', 'audit', *audit_flags], directory, audit_env))

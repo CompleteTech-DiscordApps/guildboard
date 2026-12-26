@@ -12,7 +12,7 @@ The fingerprints include the full scanner finding, so changes to its details can
 invalidate an exception. Root and canvas exceptions are distinct.
 
 Gitleaks scans the checkout's files rather than full Git history. Its default
-exclusions and Semgrep's default file selection apply. The runner rejects checkout .semgrepignore files and disables inline Semgrep suppressions and rule-ID rewriting. The runner explicitly uses the pinned Gitleaks built-in profile, rejects a root .gitleaksignore and ignores inline allow comments. It rejects project .npmrc files at the root and canvas paths, isolates user/global npm configuration, and requests all dependency types from the public npm registry using lockfiles. Scanner installation and npm audit
+exclusions and Semgrep's default file selection apply. The runner rejects checkout .semgrepignore files and disables inline Semgrep suppressions and rule-ID rewriting. The runner explicitly uses the pinned Gitleaks built-in profile, rejects a root .gitleaksignore and ignores inline allow comments. It rejects project .npmrc files at the root and canvas paths, isolates user/global npm configuration, and requests all dependency types from the public npm registry using lockfiles. Each audit rejects an `npm-shrinkwrap.json` file or symlink in its project directory because npm gives it precedence over `package-lock.json`. Scanner installation and npm audit
 need network access; tools and actions are version pinned, but the scanners'
 transitive installation dependencies are not independently locked. Neither the
 workflow nor its output supplies the authenticated receipts, authority, provenance

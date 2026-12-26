@@ -88,6 +88,30 @@ class SecurityScans(unittest.TestCase):
             self.assertEqual(scan.main(), 1)
             self.assertEqual(runner.call_count, 9)
 
+    def test_shrinkwrap_blocks_only_the_affected_audit(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(scan, 'ROOT', Path(directory)), \
+             patch.object(scan, 'run_scan', return_value=True) as runner:
+            canvas = scan.ROOT / 'research-fixtures/canvas'
+            canvas.mkdir(parents=True)
+            projects = {'audit-root': scan.ROOT, 'audit-canvas': canvas}
+            for project in projects.values():
+                (project / 'package-lock.json').write_text('{"lockfileVersion": 3, "packages": {}}')
+            for kind, project in projects.items():
+                for target in (None, 'package-lock.json', 'missing'):
+                    with self.subTest(kind=kind, target=target):
+                        shrinkwrap = project / 'npm-shrinkwrap.json'
+                        if target is None:
+                            shrinkwrap.write_text('{"lockfileVersion": 3, "packages": {}}')
+                        else:
+                            shrinkwrap.symlink_to(target)
+                        runner.reset_mock()
+                        status = scan.main()
+                        shrinkwrap.unlink()
+                        self.assertEqual(status, 1)
+                        self.assertEqual([(call.args[0], call.args[2]) for call in runner.call_args_list
+                                          if call.args[0].startswith('audit-')],
+                                         [(k, d) for k, d in projects.items() if k != kind])
+
     def test_static_rejects_nested_ignore_files_and_symlinks(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(scan, 'ROOT', Path(directory)), \
              patch.object(scan, 'run_scan', return_value=True) as runner:
