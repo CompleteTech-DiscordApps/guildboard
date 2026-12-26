@@ -177,6 +177,16 @@ Nothing below was run. Each item needs a registered test app, two controlled gui
 
 Until P2 and P4 are run, no document may call the exchange "PKCE protected". Until P5 and P6 are run, the evidence reads are a design, not a verified source of truth.
 
+### Observed once
+
+Seen once on 26 December 2026 in a private test server, with a read-only script using the bot token. The bot had no Administrator right and the privileged member intent was off.
+
+- The server, roles, channels and one-member reads returned 200. An unknown member returned 404.
+- The bot could read the owner ID.
+- The everyone role had the same ID as the server, and the member's role list did not include it. The permission calculation must add that role itself.
+
+Limits: one server and one member, the owner. Not covered: a member who is not the owner, channels with overwrites, a member who left, rate limits, the user sign-in and the Activity itself. P5 stays open for these, and for the minimum permissions the routes need.
+
 ## Needed from other parts
 
 - **`packages/contracts` / T8:** strict codecs for the transaction start, the exchange request and response (session token once), the header name and encoding, the WebSocket first message and its close codes, the logout request, and the public error mapping above. Size limits for the first message and fields. Exact-origin rules.
