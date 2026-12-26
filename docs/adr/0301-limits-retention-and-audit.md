@@ -17,7 +17,7 @@ Constraints taken as given:
 - T0 error names are fixed: `PAYLOAD_TOO_LARGE`, `RATE_LIMITED` (with `retryAfterMs` only for throttling), `DEPENDENCY_UNAVAILABLE`. This ADR adds no code.
 - S1: no implicit receipt expiry; no indefinite backup exception; an unavailable required audit path fails the mutation closed; an unanchored audit suffix does not count as accepted history; deletion markers must be readable independently of a restored generation.
 - Hosting stays the mandatory GoDaddy Linux VPS. Where the stores sit is not decided here.
-- Asset limits belong to ADR 0300, which is being written in parallel and is not on this branch. This ADR only refers to it.
+- Asset limits belong to ADR 0300 (`0300-database-storage-and-recovery.md`). This ADR only refers to it.
 
 ## Evidence
 
