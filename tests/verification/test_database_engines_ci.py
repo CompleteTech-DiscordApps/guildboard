@@ -78,6 +78,11 @@ class DatabaseEnginesWorkflowPolicyTests(unittest.TestCase):
         self.assertIn(f"version: '{SCHEMA.MYSQL}'", self.text)
         self.assertIn(f"version: '{SCHEMA.MARIADB}'", self.text)
         self.assertIn("scripts/verification/run_t5_engine_tests.py", self.text)
+        self.assertIn("actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", self.text)
+        self.assertIn("npm ci --ignore-scripts --prefix database", self.text)
+        self.assertIn("npm --prefix database run typecheck", self.text)
+        self.assertIn("npm --prefix database test", self.text)
+        self.assertIn("--run-node-engine-suite", self.text)
 
     def test_workflow_exports_the_pinned_mysql_binary_for_direct_execution(self):
         preparation = self.text.split("      - name: Prepare SQL client binary\n", 1)[1]
@@ -186,6 +191,37 @@ class ZeroSkipGateTests(unittest.TestCase):
                 buf = io.StringIO()
                 ok, _ = RUNNER.execute_zero_skip_suite(suite_dir, f"test_{label}.py", stream=buf)
                 self.assertIs(ok, expected_ok, buf.getvalue())
+
+    def test_run_node_zero_skip_suite_enforces_zero_skips_and_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_file = Path(tmp) / "engine.js"
+            suite_file.write_text("// synthetic\n", encoding="ascii")
+            base_env = {k: v for k, v in os.environ.items() if k != "MYSQL_PWD"}
+
+            with self.assertRaisesRegex(RUNNER.RunnerError, "MYSQL_PWD"):
+                RUNNER.run_node_zero_skip_suite(suite_file, {**base_env, "MYSQL_PWD": "forbidden"})
+
+            with self.assertRaisesRegex(RUNNER.RunnerError, "missing compiled Node engine suite"):
+                RUNNER.run_node_zero_skip_suite(Path(tmp) / "missing.js", base_env)
+
+            tap_cases = (
+                ("passing", 0, "TAP version 13\nok 1 - real engine test\n1..1\n", True),
+                ("skipped", 0, "TAP version 13\nok 1 - skipped test # SKIP no db\n1..1\n", False),
+                ("todo", 0, "TAP version 13\nok 1 - todo test # TODO later\n1..1\n", False),
+                ("failed_exit", 1, "TAP version 13\nnot ok 1 - failed\n1..1\n", False),
+                ("empty", 0, "TAP version 13\n1..0\n", False),
+            )
+            for label, code, stdout, should_pass in tap_cases:
+                with self.subTest(case=label), patch.object(
+                    subprocess,
+                    "run",
+                    return_value=subprocess.CompletedProcess(["node"], code, stdout, ""),
+                ):
+                    if should_pass:
+                        RUNNER.run_node_zero_skip_suite(suite_file, base_env)
+                    else:
+                        with self.assertRaises(RUNNER.RunnerError):
+                            RUNNER.run_node_zero_skip_suite(suite_file, base_env)
 
 
 class ContainerFixtureLifecycleTests(unittest.TestCase):

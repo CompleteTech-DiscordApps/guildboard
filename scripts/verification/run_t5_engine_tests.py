@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_TOOL = ROOT / "database/verify_initial_schema.py"
 VERIFICATION_DIR = ROOT / "tests/verification"
 ENGINE_SUITES = ("test_t5_initial_schema.py", "test_t5_operation_transaction.py")
+NODE_ENGINE_SUITE = ROOT / "database/dist/test/engine/migration_engine.js"
 FIXTURE_ENV = ("GB_SCHEMA_CLIENT", "GB_SCHEMA_SOCKET", "GB_SCHEMA_USER")
 LABEL_KEY = "tech.complete.guildboard.t5.ci"
 MAX_UNIX_SOCKET_BYTES = 104
@@ -286,6 +287,52 @@ def _remove_owned_containers(token: str) -> list[str]:
     return errors
 
 
+def run_node_zero_skip_suite(suite_path: Path, env: dict[str, str], node_bin: str = "node") -> None:
+    if "MYSQL_PWD" in env:
+        raise RunnerError("MYSQL_PWD must not be set")
+    if not suite_path.is_file():
+        raise RunnerError(f"missing compiled Node engine suite: {suite_path}")
+    proc = subprocess.run(
+        [
+            node_bin,
+            "--test",
+            "--test-concurrency=1",
+            "--test-reporter=tap",
+            str(suite_path),
+        ],
+        cwd=str(ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    if proc.stdout:
+        sys.stderr.write(proc.stdout)
+    if proc.stderr:
+        sys.stderr.write(proc.stderr)
+    sys.stderr.flush()
+    if proc.returncode != 0:
+        raise RunnerError(f"Node engine suite {suite_path.name} failed (exit {proc.returncode})")
+    tests_run = 0
+    skipped = 0
+    failed = 0
+    for line in proc.stdout.splitlines():
+        if re.match(r"^ok \d+", line):
+            tests_run += 1
+            if re.search(r"#\s*(?:SKIP|TODO)\b", line, re.IGNORECASE):
+                skipped += 1
+        elif re.match(r"^not ok \d+", line):
+            tests_run += 1
+            failed += 1
+    if tests_run == 0:
+        raise RunnerError(f"Node engine suite {suite_path.name} discovered zero tests")
+    if skipped > 0 or failed > 0:
+        raise RunnerError(
+            f"Node engine suite {suite_path.name} had skipped={skipped} failed={failed}; "
+            "skipped engine tests do not prove engine execution"
+        )
+
+
 def run_container_fixture(
     engine: str,
     image: str,
@@ -293,6 +340,7 @@ def run_container_fixture(
     explicit_client: Path | None = None,
     suite_dir: Path = VERIFICATION_DIR,
     patterns: tuple[str, ...] = ENGINE_SUITES,
+    node_suite: Path | None = None,
 ) -> None:
     if "MYSQL_PWD" in os.environ:
         raise RunnerError("MYSQL_PWD must not be set")
@@ -497,6 +545,8 @@ def run_container_fixture(
             GB_SCHEMA_USER=fixture_user,
         )
         run_suites_in_subprocesses(suite_dir, patterns, suite_env)
+        if node_suite is not None:
+            run_node_zero_skip_suite(node_suite, suite_env)
     except BaseException as exc:
         fixture_error = exc
         raise
@@ -539,6 +589,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="run the T5 engine suites against an already configured GB_SCHEMA_* environment without skips",
     )
+    parser.add_argument(
+        "--run-node-engine-suite",
+        action="store_true",
+        help="also execute the compiled @guildboard/database Node engine suite with zero skips",
+    )
     parser.add_argument("--run-suite-only", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--suite-dir", type=Path, default=VERIFICATION_DIR, help=argparse.SUPPRESS)
     parser.add_argument("--pattern", help=argparse.SUPPRESS)
@@ -562,6 +617,8 @@ def main(argv: list[str] | None = None) -> int:
             env = dict(os.environ)
             env["PYTHONDONTWRITEBYTECODE"] = "1"
             run_suites_in_subprocesses(args.suite_dir, ENGINE_SUITES, env)
+            if args.run_node_engine_suite:
+                run_node_zero_skip_suite(NODE_ENGINE_SUITE, env)
             return 0
 
         if not args.engine or not args.image:
@@ -572,6 +629,7 @@ def main(argv: list[str] | None = None) -> int:
             scratch=args.scratch,
             explicit_client=args.client,
             suite_dir=args.suite_dir,
+            node_suite=NODE_ENGINE_SUITE if args.run_node_engine_suite else None,
         )
         return 0
     except RunnerError as exc:

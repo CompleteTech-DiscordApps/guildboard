@@ -75,14 +75,61 @@ read-only principal cannot create any migration object.
 python3 -B -m unittest discover -s tests/verification -p test_t5_initial_schema.py -v
 ```
 
+## Database package and forward-only migration runner
+
+Authoritative requirements live in
+[ADR 0300](../docs/adr/0300-database-storage-and-recovery.md) and
+[GB-T5.S1](../docs/specifications/GB-T5-S1-persistence-recovery-contract.md).
+The `@guildboard/database` TypeScript package (`database/package.json`) pins
+`mysql2` `3.27.0` and implements:
+
+- **Transport and driver hardening** (`src/transport.ts`, `src/client.ts`):
+  TCP connections require an explicit DNS hostname (rejecting IPv4/IPv6 literals
+  and numeric aliases before connecting), explicit CA certificates,
+  `rejectUnauthorized: true`, and `verifyIdentity: true`, with no plaintext
+  fallback and no URL query-string overrides. Only an explicitly selected local
+  Unix socket (`mode: "socket"`) bypasses TCP TLS. Value-bearing statements run
+  exclusively through `execute()` prepared statements with
+  `multipleStatements: false`, `supportBigNumbers: true`, and
+  `bigNumberStrings: true`, paired with checked unsigned 64-bit counters
+  (`src/counters.ts`). The generic `DATABASE_URL` parser in `packages/config`
+  remains unchanged.
+- **Startup and promotion admission** (`src/admission.ts`):
+  verifies the exact supported engine version, database name, effective global
+  durability (`innodb_flush_log_at_trx_commit=1`, `sync_binlog=1` whenever
+  `log_bin` is enabled, and MySQL `Innodb_redo_log_enabled=ON`), schema
+  identity, storage generation, activated phase, and compatible binary set.
+- **Forward-only migration runner and migration 0002** (`src/migrations.ts`,
+  `src/runner.ts`, `src/cli.ts`,
+  [`migrations/0002_storage_and_migration_journal.sql`](migrations/0002_storage_and_migration_journal.sql)):
+  runs as a separate command (`npm --prefix database run migrate`) with the
+  migration account, never at API startup. Migration 0001
+  (`migrations/0001_initial_innodb.sql`), `schema_installation`, and
+  `verify_initial_schema.py` remain unchanged. Migration 0002 adds the
+  per-migration journal table `schema_migrations` (bootstrapped from the
+  verified 0001 installation record) along with ADR 0300's additive schema
+  items (a)–(g). Each step is fenced by a connection-held lock and monotonic
+  `owner_epoch`, reconciles recorded progress against live catalog
+  postconditions on retry after an interrupted DDL step, and fails closed on
+  digest, generation, owner, or catalog drift.
+
+Run the offline checks and unit tests with Node 24:
+
+```bash
+npm ci --ignore-scripts --prefix database
+npm --prefix database run typecheck
+npm --prefix database test
+```
+
 ## Hosted engine CI
 
 [`.github/workflows/database-engines.yml`](../.github/workflows/database-engines.yml)
 runs on pull requests and pushes to `main` touching `database/**`,
 `tests/verification/test_t5_*`,
-`scripts/verification/run_t5_engine_tests.py` or the workflow file. One
-matrix job starts digest-pinned MySQL `8.4.11` and another starts
-digest-pinned MariaDB `11.4.13-MariaDB-ubu2404`, each inside an isolated
+`scripts/verification/run_t5_engine_tests.py` or the workflow file. Each matrix
+job installs Node 24 and `@guildboard/database` dependencies (`npm ci --ignore-scripts --prefix database`),
+runs the package's typecheck and offline test suite, then starts digest-pinned
+MySQL `8.4.11` or MariaDB `11.4.13-MariaDB-ubu2404` inside an isolated
 `--network=none` container with `skip_networking=1`, effective-UID mode-`0700`
 socket and `data` directories, `MYSQL_PWD` unset, `root@localhost` locked, and
 a generated passwordless `localhost` fixture account.
@@ -94,18 +141,25 @@ can then send `SIGKILL` directly to the client process that holds the migration
 lock.
 
 [`scripts/verification/run_t5_engine_tests.py`](../scripts/verification/run_t5_engine_tests.py)
-executes `test_t5_initial_schema.py` and `test_t5_operation_transaction.py`
-with `GB_SCHEMA_CLIENT`, `GB_SCHEMA_SOCKET` and `GB_SCHEMA_USER`, and fails
+executes `test_t5_initial_schema.py`, `test_t5_operation_transaction.py`, and
+(with `--run-node-engine-suite`) the compiled `@guildboard/database` engine
+suite (`database/dist/test/engine/migration_engine.js`) with
+`GB_SCHEMA_CLIENT`, `GB_SCHEMA_SOCKET` and `GB_SCHEMA_USER`, and fails
 the run if any test fails, errors or is skipped:
 
 ```bash
-python3 -B scripts/verification/run_t5_engine_tests.py --use-existing-fixture
+python3 -B scripts/verification/run_t5_engine_tests.py --use-existing-fixture --run-node-engine-suite
 ```
 
-This workflow is unproven until GitHub Actions executes a green run on both
-engines. Passing synthetic fixture suites still do not establish runtime
-authorization, uncertain-`COMMIT` recovery, daemon crash durability or GoDaddy
-VPS operation.
+Engine-specific `SHOW CREATE TABLE` catalog digests for migration 0002 remain
+pending capture from hosted CI runs on MySQL 8.4.11 and MariaDB 11.4.13; in the
+meantime the runner enforces structural `information_schema` postconditions on
+every step of migration 0002 alongside the exact `SHOW CREATE TABLE` manifest
+for migration 0001. Hosted CI execution is unproven until GitHub Actions
+completes a green run on both engines. Passing synthetic fixture suites still do
+not establish runtime authorization, uncertain-`COMMIT` recovery, daemon crash
+durability, production account grants, Discord behavior, or GoDaddy VPS
+operation.
 
 Application authorization, transaction ordering, lifecycle transitions,
 stable IDs, canonical payloads, quota admission and append-only audit
