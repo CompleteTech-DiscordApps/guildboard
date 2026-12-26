@@ -23,16 +23,48 @@ class Adr0120Handoffs(unittest.TestCase):
         self.assertNotIn("Closed Discord HTTP interaction v1 ingress", text)
 
     def test_setup_permissions_are_independent_of_snowflake_width(self):
-        lines = ADR.read_text(encoding="utf-8").splitlines()
+        text = ADR.read_text(encoding="utf-8")
+        lines = text.splitlines()
         evidence = next(line for line in lines if line.startswith("| Discord Permissions (`D6`)"))
         self.assertIn("variable-length integers encoded as decimal strings", evidence)
         self.assertNotIn("64-bit", evidence)
-        setup = next(line for line in lines if "signed `member.permissions`" in line)
+        setup = next(line for line in lines if line.startswith('  - Set `default_member_permissions: "0"`'))
         self.assertIn("`BigInt`", setup)
         self.assertIn("only the bits required by **ADR 0110**", setup)
+        self.assertIn("server-side **ADR 0100** role definitions", setup)
+        self.assertNotIn("signed `member.permissions`", text)
+        self.assertNotIn("with one exception: for `/setup`", text)
         wire = next(line for line in lines if "Every Guildboard-owned object schema" in line)
         self.assertIn("unsigned 64-bit ASCII decimal strings", wire)
         self.assertIn("positive 64-bit ASCII decimal strings for Discord snowflakes", wire)
+
+    def test_setup_uses_server_side_adr_0100_evidence_not_interaction_payload(self):
+        text = ADR.read_text(encoding="utf-8")
+        perms = text.split("- **Smallest possible installation permissions**:", 1)[1].split(
+            "- **Command registration and rollback**:", 1
+        )[0]
+        for term in (
+            "`member.permissions`",
+            "`app_permissions`",
+            "`data.resolved.roles`",
+            "untrusted invocation hints with zero Guildboard authority",
+            "no exception for `/setup`",
+            "For `/setup` eligibility and target-role checks at admission and commit",
+            "fresh, strict, compatible server-side **ADR 0100** guild evidence",
+            "member roles, role definitions, guild owner, and durable removal/conflict fences",
+            "within the `60 s` ceiling",
+        ):
+            self.assertIn(term, perms)
+        service = text.split("- **One shared command service", 1)[1].split(
+            "- **Guild-only HTTP mutations**:", 1
+        )[0]
+        self.assertIn("never trusting stale roles, permissions, or resolved role data", service)
+        handoff = text.split("4. **`ADR 0110`", 1)[1].split("5. **`packages/collaboration`", 1)[0]
+        self.assertIn("never from interaction `member.permissions` or `data.resolved.roles`", handoff)
+        acceptance = text.split("Runtime acceptance also requires these focused cases:", 1)[1]
+        self.assertIn("revoke that role or permission seconds later", acceptance)
+        self.assertIn("delayed within the `300 s` window", acceptance)
+        self.assertIn("deferred `/setup` job", acceptance)
 
     def test_auth_first_message_is_in_every_handoff(self):
         text = ADR.read_text(encoding="utf-8")

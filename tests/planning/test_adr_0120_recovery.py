@@ -276,6 +276,24 @@ class Adr0120Recovery(unittest.TestCase):
         self.assertIn('fragmented command totaling 65,537 bytes', acceptance)
         self.assertIn('no JSON parsing or dispatch for the oversized message', acceptance)
 
+    def test_pre_lineage_receipt_keys_are_scoped_by_action_kind(self):
+        idempotency = self.section('**Idempotency, retries, and opaque bot interaction admission**', '1. Upon first authenticated')
+        self.assert_in_order(
+            idempotency,
+            'action-scoped pre-lineage receipt keys `(guildId, actorUserId, kind, operationId)`',
+            'distinct enumerated action kinds for `/setup` and `board.create`',
+            'separate action-specific receipt namespaces',
+            'never collide or disclose each other',
+        )
+        self.assertNotIn('`(guildId, actorUserId, operationId)`', self.text)
+        database = self.section('2. **`database/`', '3. **`ADR 0100`')
+        self.assertIn('`(guild_id, actor_user_id, kind, operation_id)`', database)
+        self.assertIn('without cross-action collision', database)
+        acceptance = self.section('Runtime acceptance also requires these focused cases', '### Review and consumer handoffs')
+        self.assertIn('revoke the actor\'s **ADR 0110** `/setup` outcome visibility while retaining `board.create` authority', acceptance)
+        self.assertIn("using `/setup`'s deterministically derived `operationId`", acceptance)
+        self.assertIn('zero collision with the `/setup` receipt', acceptance)
+
 
 if __name__ == '__main__':
     unittest.main()
