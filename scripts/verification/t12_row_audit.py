@@ -186,5 +186,3 @@ def qualifies(data, key, registry, artifact, observation, inventory, trusted_tim
               and (approval["resourceful"] or inventory["ownedCreated"] == 0)):
             outcome = Outcome.VERIFIED_PASS
     return Qualification(key, evidence["candidateSha"], evidence["scope"], trusted_time, outcome, digest(data))
-
-
