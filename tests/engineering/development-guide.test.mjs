@@ -18,6 +18,18 @@ test("detects missing npm test and deduplicates missing names", () => {
   ]);
 });
 
+test("recognizes run aliases and options before the script", () => {
+  const guide = `\`\`\`bash
+npm run --silent lint
+npm run-script absent
+npm run --workspace @guildboard/config --silent missing
+npm run-script -w @guildboard/config --loglevel=error lint
+npm run --if-present
+npm run -- silent-missing
+\`\`\``;
+  assert.deepEqual(missingScripts(guide, scripts), ["absent", "missing", "silent-missing"]);
+});
+
 test("development guide references existing root package scripts", () => {
   const guide = readFileSync("docs/development.md", "utf8");
   const { scripts: actual } = JSON.parse(readFileSync("package.json", "utf8"));
