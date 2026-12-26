@@ -11,6 +11,8 @@ const fail = (code) => {
   throw new FakeDiscordError(code);
 };
 
+let authoritySequence = 0n;
+
 export function createDiscordFixtures() {
   const guilds = { subject: "guild-subject", foreign: "guild-foreign" };
   const actors = Object.fromEntries(
@@ -70,8 +72,9 @@ export function createFakeDiscord({
   const codes = new Map();
   const sessions = new Map();
   const calls = [];
+  const namespace = ++authoritySequence;
   let fault = null;
-  let sequence = 0;
+  let sequence = 0n;
   function time() {
     let now;
     try {
@@ -105,7 +108,7 @@ export function createFakeDiscord({
       const item = codes.get(code);
       if (!item || item.used || now >= item.expiresAtMs) return fail("INVALID_CODE");
       if (!Number.isSafeInteger(now + sessionTtlMs)) return fail("DEPENDENCY_UNAVAILABLE");
-      const session = `fake-session-${++sequence}`;
+      const session = `fake-session-${namespace}-${++sequence}`;
       sessions.set(session, {
         actorId: item.actorId,
         expiresAtMs: now + sessionTtlMs,

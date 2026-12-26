@@ -81,3 +81,23 @@ test("authority failures and revocation preserve isolated state", () => {
   assert.equal(b.lookupMember(independent, f.guilds.subject).role, "moderator");
   assert.deepEqual(a.callLog(), ["exchangeCode", "lookupMember", "lookupMember"]);
 });
+
+test("session handles cannot cross authority boundaries", () => {
+  const f = createDiscordFixtures();
+  const a = createFakeDiscord({ fixture: f });
+  const b = createFakeDiscord({ fixture: f });
+  a.issueCode("viewer", f.actors.viewer.id, 10);
+  b.issueCode("moderator", f.actors.moderator.id, 10);
+  const viewer = a.exchangeCode("viewer");
+  const moderator = b.exchangeCode("moderator");
+
+  assert.equal(a.lookupMember(viewer, f.guilds.subject).role, "viewer");
+  assert.equal(b.lookupMember(moderator, f.guilds.subject).role, "moderator");
+  assertCode(() => a.lookupMember(moderator, f.guilds.subject), "INVALID_SESSION");
+  assertCode(() => b.lookupMember(viewer, f.guilds.subject), "INVALID_SESSION");
+  assertCode(() => a.revokeSession(moderator), "INVALID_SESSION");
+  assertCode(() => b.revokeSession(viewer), "INVALID_SESSION");
+  a.revokeSession(viewer);
+  assertCode(() => b.lookupMember(viewer, f.guilds.subject), "INVALID_SESSION");
+  assert.equal(b.lookupMember(moderator, f.guilds.subject).role, "moderator");
+});
