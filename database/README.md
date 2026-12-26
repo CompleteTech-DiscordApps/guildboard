@@ -87,6 +87,12 @@ digest-pinned MariaDB `11.4.13-MariaDB-ubu2404`, each inside an isolated
 socket and `data` directories, `MYSQL_PWD` unset, `root@localhost` locked, and
 a generated passwordless `localhost` fixture account.
 
+The suites launch native SQL clients on the runner over the private Unix
+socket. The MySQL client is extracted from the same digest-pinned image and
+checked with `--no-defaults --no-login-paths`. The interrupted ALTER test
+can then send `SIGKILL` directly to the client process that holds the migration
+lock.
+
 [`scripts/verification/run_t5_engine_tests.py`](../scripts/verification/run_t5_engine_tests.py)
 executes `test_t5_initial_schema.py` and `test_t5_operation_transaction.py`
 with `GB_SCHEMA_CLIENT`, `GB_SCHEMA_SOCKET` and `GB_SCHEMA_USER`, and fails

@@ -8,11 +8,13 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import socket as socklib
 import stat
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import patch
 
@@ -76,6 +78,46 @@ class DatabaseEnginesWorkflowPolicyTests(unittest.TestCase):
         self.assertIn(f"version: '{SCHEMA.MYSQL}'", self.text)
         self.assertIn(f"version: '{SCHEMA.MARIADB}'", self.text)
         self.assertIn("scripts/verification/run_t5_engine_tests.py", self.text)
+
+    def test_workflow_exports_the_pinned_mysql_binary_for_direct_execution(self):
+        preparation = self.text.split("      - name: Prepare SQL client binary\n", 1)[1]
+        preparation = preparation.split("\n      - name:", 1)[0]
+        script = textwrap.dedent(preparation.split("        run: |\n", 1)[1])
+        with tempfile.TemporaryDirectory() as temp:
+            temp_dir = Path(temp)
+            docker = temp_dir / "docker"
+            docker.write_text(
+                '#!/bin/bash\n'
+                'set -eu\n'
+                'case "$1" in\n'
+                '  create) test "$*" = "create --pull=never --network=none $ENGINE_IMAGE"; echo fixture ;;\n'
+                '  cp) test "$2" = "-L"; test "$3" = "fixture:/usr/bin/mysql"; cp /bin/true "$4" ;;\n'
+                '  rm) test "$*" = "rm -f fixture"; touch "$RUNNER_TEMP/removed" ;;\n'
+                '  *) exit 1 ;;\n'
+                'esac\n',
+                encoding="ascii",
+            )
+            docker.chmod(0o700)
+            github_env = temp_dir / "github-env"
+            proc = subprocess.run(
+                ["bash", "-c", script],
+                env={
+                    "PATH": f"{temp}:/usr/bin:/bin",
+                    "RUNNER_TEMP": temp,
+                    "ENGINE": "mysql",
+                    "ENGINE_IMAGE": MYSQL_DIGEST_IMAGE,
+                    "GITHUB_ENV": str(github_env),
+                },
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            client = temp_dir / "gb-sql-client" / "mysql"
+            self.assertEqual(github_env.read_text(encoding="utf-8"), f"GB_CLIENT_BIN={client}\n")
+            self.assertEqual(client.read_bytes(), Path("/bin/true").read_bytes())
+            self.assertEqual(stat.S_IMODE(client.stat().st_mode), 0o700)
+            self.assertTrue((temp_dir / "removed").is_file())
 
 
 class ZeroSkipGateTests(unittest.TestCase):
@@ -141,10 +183,10 @@ class ContainerFixtureLifecycleTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name).resolve(strict=True)
         self.mysql_client = self.root / "mysql"
-        self.mysql_client.write_text("#!/bin/sh\nexit 0\n", encoding="ascii")
+        shutil.copyfile("/bin/true", self.mysql_client)
         self.mysql_client.chmod(0o700)
         self.mariadb_client = self.root / "mariadb"
-        self.mariadb_client.write_text("#!/bin/sh\nexit 0\n", encoding="ascii")
+        shutil.copyfile("/bin/true", self.mariadb_client)
         self.mariadb_client.chmod(0o700)
         self.suite_dir = self.root / "suites"
         self.suite_dir.mkdir()
@@ -192,6 +234,18 @@ class ContainerFixtureLifecycleTests(unittest.TestCase):
             with self.assertRaises(RUNNER.RunnerError):
                 RUNNER.run_container_fixture("mariadb", MARIADB_DIGEST_IMAGE, self.root, explicit_client=self.mysql_client)
             run_mock.assert_not_called()
+
+    def test_rejects_client_launchers_before_starting_the_fixture(self):
+        for engine, image, client in (
+            ("mysql", MYSQL_DIGEST_IMAGE, self.mysql_client),
+            ("mariadb", MARIADB_DIGEST_IMAGE, self.mariadb_client),
+        ):
+            with self.subTest(engine=engine):
+                client.write_text("#!/bin/sh\nexit 0\n", encoding="ascii")
+                with patch.object(subprocess, "run", wraps=subprocess.run) as run_mock:
+                    with self.assertRaisesRegex(RUNNER.RunnerError, "native Linux executable"):
+                        RUNNER.run_container_fixture(engine, image, self.root, explicit_client=client)
+                    run_mock.assert_not_called()
 
     def test_simulated_mysql_and_mariadb_lifecycle_enforces_isolation_and_cleans_up(self):
         real_run = subprocess.run

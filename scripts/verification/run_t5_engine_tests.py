@@ -77,6 +77,11 @@ def validate_client_binary(engine: str, client: Path) -> Path:
         or not os.access(client, os.X_OK)
     ):
         raise RunnerError(f"client must be an executable absolute path named {expected_name!r}")
+    # The interrupted ALTER test sends SIGKILL to the process it starts.
+    # Reject script launchers, which can leave the SQL client running.
+    with client.open("rb") as executable:
+        if executable.read(4) != b"\x7fELF":
+            raise RunnerError(f"{expected_name} client must be a native Linux executable")
     probe_args = [str(client), "--no-defaults"]
     if expected_name == "mysql":
         probe_args.append("--no-login-paths")
@@ -507,7 +512,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", choices=("mysql", "mariadb"))
     parser.add_argument("--image", help="digest-pinned engine container image (<engine>@sha256:<64 hex>)")
-    parser.add_argument("--client", type=Path, help="optional absolute path to mysql or mariadb client")
+    parser.add_argument("--client", type=Path, help="optional absolute path to native mysql or mariadb client")
     parser.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))
     parser.add_argument(
         "--use-existing-fixture",

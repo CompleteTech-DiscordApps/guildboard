@@ -54,36 +54,37 @@ jobs:
         run: |
           set -euo pipefail
           client_dir="$RUNNER_TEMP/gb-sql-client"
+          client="$client_dir/$ENGINE"
           mkdir -p "$client_dir"
           chmod 0700 "$client_dir"
+          # Run the extracted client on the runner so the suite can kill the SQL process directly.
+          cid="$(docker create --pull=never --network=none "$ENGINE_IMAGE")"
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          docker cp -L "$cid:/usr/bin/$ENGINE" "$client"
+          docker rm -f "$cid" >/dev/null
+          trap - EXIT
+          chmod 0700 "$client"
           if [ "$ENGINE" = "mysql" ]; then
-            # The runner's client is 8.0 and lacks --no-login-paths, so use the client of the pinned engine image.
-            printf '#!/bin/sh\nexec %s run -i --rm --pull=never --network=none --user %s:%s -v %s:%s --entrypoint mysql %s "$@"\n' \
-              "$(command -v docker)" "$(id -u)" "$(id -g)" "$RUNNER_TEMP" "$RUNNER_TEMP" "$ENGINE_IMAGE" > "$client_dir/mysql"
-            chmod 0700 "$client_dir/mysql"
-            env -i "$client_dir/mysql" --no-defaults --no-login-paths --version
-            echo "GB_CLIENT_BIN=$client_dir/mysql" >> "$GITHUB_ENV"
+            if ! env -i "$client" --no-defaults --no-login-paths --version; then
+              sudo DEBIAN_FRONTEND=noninteractive apt-get update
+              sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libncurses6
+              env -i "$client" --no-defaults --no-login-paths --version
+            fi
           else
-            cid="$(docker create --pull=never --network=none "$ENGINE_IMAGE")"
-            trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
-            docker cp "$cid:/usr/bin/mariadb" "$client_dir/mariadb"
-            docker rm -f "$cid" >/dev/null
-            trap - EXIT
-            chmod 0700 "$client_dir/mariadb"
-            if ! env -i "$client_dir/mariadb" --no-defaults --version >/dev/null 2>&1; then
+            if ! env -i "$client" --no-defaults --version >/dev/null 2>&1; then
               sudo DEBIAN_FRONTEND=noninteractive apt-get update
               sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libmariadb3 libedit2 libncurses6 libtinfo6
-              if ! env -i "$client_dir/mariadb" --no-defaults --version >/dev/null 2>&1; then
+              if ! env -i "$client" --no-defaults --version >/dev/null 2>&1; then
                 stage="$RUNNER_TEMP/gb-mariadb-deb"
                 mkdir -p "$stage"
                 (cd "$stage" && apt-get download mariadb-client-core && dpkg-deb -x mariadb-client-core_*.deb "$stage/root")
-                cp -L "$stage/root/usr/bin/mariadb" "$client_dir/mariadb"
-                chmod 0700 "$client_dir/mariadb"
+                cp -L "$stage/root/usr/bin/mariadb" "$client"
+                chmod 0700 "$client"
               fi
             fi
-            env -i "$client_dir/mariadb" --no-defaults --version
-            echo "GB_CLIENT_BIN=$client_dir/mariadb" >> "$GITHUB_ENV"
+            env -i "$client" --no-defaults --version
           fi
+          echo "GB_CLIENT_BIN=$client" >> "$GITHUB_ENV"
       - name: Run T5 schema and transaction engine suites without skips
         env:
           PYTHONDONTWRITEBYTECODE: '1'
