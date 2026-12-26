@@ -200,6 +200,12 @@ test("older agreeing replies preserve current authority evidence and freshness",
   );
 });
 
+test("a first grant after observed absence needs provider ordering across channels", () => {
+  assert.match(adr, /observed absence.*even if no prior grant.*non-overlapping/);
+  assert.match(adr, /provider evidence orders the grant after.*absence.*all affected channels/);
+  assert.match(adr, /\| P7 \|.*first read.*absent.*verified later grant/);
+});
+
 test("a later REST read cannot restore authority fenced by an observed removal", () => {
   assert.match(adr, /Record the removal durably under the same fence/);
   assert.match(adr, /a later or repeated REST response.*cannot restore the removed authority/);

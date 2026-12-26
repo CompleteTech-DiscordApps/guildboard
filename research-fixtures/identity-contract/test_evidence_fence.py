@@ -131,12 +131,42 @@ class EvidenceFenceTest(unittest.TestCase):
                 self.assertFalse(fence.allows(still_disputed, now=106))
                 self.assertTrue(fence.allows(fence.refresh("member", "independent"), now=106))
 
+    def test_first_seen_role_after_absence_needs_provider_order_across_channels(self):
+        retained = frozenset({"retained-role"})
+        grant = frozenset({"removed-role"})
+        fence = EvidenceFence({"a": grant, "b": grant, "independent": retained})
+        for now in (100, 101):
+            denied = fence.refresh("member", "b", roles=(now, retained), roles_only=True)
+            self.assertFalse(fence.allows(denied, now=now))
+
+        # A consistent but older snapshot arrives without any overlapping request.
+        snapshot = retained | grant
+        for now in (103, 104, 135):
+            stale = fence.refresh("member", "a", roles=(now, snapshot), roles_only=True)
+            self.assertFalse(fence.allows(stale, now=now))
+            self.assertFalse(fence.allows(fence.refresh("member", "b", roles_only=True), now=now))
+            self.assertTrue(fence.allows(fence.refresh("member", "independent", roles_only=True), now=now))
+
+        verified = fence.refresh(
+            "member", "b", roles=(136, snapshot), roles_only=True, roles_order_verified=True
+        )
+        self.assertTrue(fence.allows(verified, now=136))
+        self.assertTrue(fence.allows(fence.refresh("member", "a", roles_only=True), now=136))
+        self.assertFalse(fence.allows(stale, now=136))
+        fence.refresh("member", "a", roles=(137, retained), roles_only=True)
+        self.assertFalse(fence.allows(verified, now=137))
+        replay = fence.refresh("member", "b", roles=(138, snapshot), roles_only=True)
+        self.assertFalse(fence.allows(replay, now=138))
+
     def test_delayed_role_read_also_checks_overlaps_before_the_latest_publication(self):
         no_roles = frozenset()
         with_role = frozenset({"removed-role"})
         self.fence.refresh("member", "channel-b", roles=(100, no_roles), owner=(100, "owner"))
         self.fence.refresh("member", "channel-b", roles=(101, no_roles), completed_at=102)
-        accepted = self.fence.refresh("member", "channel-a", roles=(103, with_role), completed_at=104)
+        accepted = self.fence.refresh(
+            "member", "channel-a", roles=(103, with_role), completed_at=104,
+            roles_order_verified=True,
+        )
         self.assertTrue(self.fence.allows(accepted, now=104))
 
         delayed = self.fence.refresh("member", "channel-a", roles=(101, with_role), completed_at=105)
@@ -154,6 +184,11 @@ class EvidenceFenceTest(unittest.TestCase):
                 queued_release = fence.refresh("member", "channel-b")
                 delayed = fence.refresh("member", "channel-b", roles=(started_at, roles), completed_at=103)
                 self.assertEqual(delayed, queued_release)
+                verified = fence.refresh(
+                    "member", "channel-b", roles=(started_at, roles), completed_at=104,
+                    roles_order_verified=True,
+                )
+                self.assertEqual(verified, queued_release)
                 deadline = 101 + MEMBERSHIP_MAX_AGE_SECONDS
                 for evidence in (prepared_write, queued_release, delayed):
                     self.assertTrue(fence.allows(evidence, now=deadline - 1))

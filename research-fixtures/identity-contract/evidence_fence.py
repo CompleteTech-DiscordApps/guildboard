@@ -5,7 +5,9 @@ overlap; publication versions fence cached evidence independently of the clock.
 The same check models session and signed interaction decisions at commit and
 release. An explicitly verified owner reply stands for synthetic provider proof
 that orders it after the accepted ownership, any conflicts and any removal of
-the candidate owner. No Discord proof source or role regrant path is modeled.
+the candidate owner. A verified role reply orders the complete role set after
+all earlier published observations for that member, including absences and
+disputes. Neither proof source is established for Discord.
 """
 
 from dataclasses import dataclass
@@ -55,12 +57,13 @@ class EvidenceFence:
         owner: tuple[int, str] | None = None,
         completed_at: int | None = None,
         owner_order_verified: bool = False,
+        roles_order_verified: bool = False,
         roles_only: bool = False,
     ) -> Evidence | None:
         if owner is not None:
             self._publish_owner(*owner, completed_at, owner_order_verified)
         if roles is not None:
-            self._publish_roles(member, *roles, completed_at)
+            self._publish_roles(member, *roles, completed_at, roles_order_verified)
         if member not in self.roles or (not roles_only and self.ownership is None):
             return None
         owner_version = None if roles_only else self.owner_version
@@ -91,7 +94,12 @@ class EvidenceFence:
         self.owner_conflict = False
 
     def _publish_roles(
-        self, member: str, started_at: int, roles: frozenset[str], completed_at: int | None
+        self,
+        member: str,
+        started_at: int,
+        roles: frozenset[str],
+        completed_at: int | None,
+        order_verified: bool,
     ) -> None:
         completed_at = started_at if completed_at is None else completed_at
         current = self.roles.get(member)
@@ -99,20 +107,32 @@ class EvidenceFence:
         disputed = self.disputed_roles.setdefault(member, set())
         removed = self.removed_roles.setdefault(member, set())
         previous_disputed_count = len(disputed)
-        # A long-running request can overlap more than the last published reply.
-        for observation in reversed(history):
-            if observation.completed_at < started_at:
-                break
-            disputed.update(observation.value.symmetric_difference(roles) - removed)
+        # A delayed proof that changes no authority cannot replace a fresher read.
+        resolves = order_verified and (
+            current is None or roles != current.value or bool(disputed) or not removed.isdisjoint(roles)
+        )
+        if order_verified:
+            removed.difference_update(roles)
+            disputed.clear()
+        else:
+            # A long-running request can overlap more than the last published reply.
+            for observation in reversed(history):
+                if observation.completed_at < started_at:
+                    break
+                disputed.update(observation.value.symmetric_difference(roles) - removed)
+            if current is not None:
+                # Even the first complete role set observes every omitted role absent.
+                disputed.update(roles - current.value - removed)
+
         reply = Observation(started_at, completed_at, roles)
         history.append(reply)
-        if current is not None and current.completed_at < started_at:
+        if current is not None and (order_verified or current.completed_at < started_at):
             removed.update(current.value - roles - disputed)
 
         newer = current is None or started_at > current.started_at
-        if newer:
+        if newer or resolves:
             self.roles[member] = reply
-        if newer or len(disputed) != previous_disputed_count:
+        if newer or resolves or len(disputed) != previous_disputed_count:
             self.role_versions[member] = self.role_versions.get(member, 0) + 1
 
     def allows(self, evidence: Evidence | None, now: int) -> bool:
