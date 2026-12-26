@@ -47,12 +47,20 @@ export class ActivityReconnect {
     this.dispose(previous);
     if (this.active !== operation) return;
 
-    operation.timeout = this.clock.setTimeout(() => {
+    try {
+      operation.timeout = this.clock.setTimeout(() => {
+        if (this.active !== operation) return;
+        this.active = undefined;
+        this.currentState = "timed_out";
+        this.dispose(operation);
+      }, this.timeoutMs);
+    } catch {
       if (this.active !== operation) return;
       this.active = undefined;
-      this.currentState = "timed_out";
-      this.dispose(operation);
-    }, this.timeoutMs);
+      this.currentState = "offline";
+      this.dispose(operation, false);
+      return;
+    }
     if (this.active !== operation) {
       this.dispose(operation);
       return;
