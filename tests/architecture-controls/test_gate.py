@@ -27,6 +27,14 @@ class GateTests(unittest.TestCase):
         p=root/path
         return hashlib.sha256(p.read_bytes()).hexdigest() if p.exists() else None
     def test_unchanged(self): self.assertEqual(gate.check(self.base,self.head),0)
+    def test_parser_addition_has_a_distinct_decision(self):
+        path = 'packages/config/test/verify-parsers.test.ts'
+        records = json.loads((ROOT/'docs/architecture-controls/decisions.json').read_text())['records']
+        additions = [r for r in records if r['boundary'] == path and r['old_sha256'] is None]
+        self.assertEqual(len(additions), 1)
+        decision = additions[0]
+        self.assertIn(path, decision['test_evidence'])
+        self.assertFalse(any(r['id'] == decision['id'] and r['boundary'] != path for r in records))
     def test_parser_test_addition_has_matching_baseline_and_decision(self):
         path = 'packages/config/test/synthetic-addition.test.ts'
         (self.head/path).write_text('synthetic test')
@@ -48,7 +56,7 @@ class GateTests(unittest.TestCase):
                     self.save(root, 'docs/architecture-controls/baseline.json', {'version':1,'boundaries':gate.inventory(root)})
                     decisions = root/'docs/architecture-controls/decisions.json'
                     data = json.loads(decisions.read_text())
-                    data['records'] = [r for r in data['records'] if r['id'] != 'DEC-0027']
+                    data['records'] = [r for r in data['records'] if r['boundary'] != path]
                     decisions.write_text(json.dumps(data))
                 self.test_parser_test_addition_has_matching_baseline_and_decision()
     def test_changed_requires_matching_record(self):
