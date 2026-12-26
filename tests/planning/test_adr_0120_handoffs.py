@@ -41,6 +41,24 @@ class Adr0120Handoffs(unittest.TestCase):
         for item in ("0120-api-and-bot.md", "Accepted for this campaign once merged", "/issues/260", "/issues/261"):
             self.assertIn(item, row)
 
+    def test_repository_rule_requires_auth_before_websocket_room_access(self):
+        rules = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        ws_rule = rules.split("## Collaboration, persistence and recovery review", 1)[1]
+        ws_rule = " ".join(ws_rule.split("Server-sequence", 1)[0].split())
+        for term in (
+            "0120-api-and-bot.md", "Origin and subprotocol",
+            "closed `AuthV1` first message", "4 KiB", "10 seconds",
+            "session authentication and scoped board-read authorization",
+            "before any room join, command dispatch or protected delivery", "every reconnect",
+        ):
+            self.assertIn(term, ws_rule)
+        t8 = (ROOT / "docs/workstreams/T8.md").read_text(encoding="utf-8")
+        self.assertIn("For runtime WebSocket authentication, follow ADR 0120", t8)
+        self.assertIn("upgrade-authentication fixture", " ".join(t8.split()))
+        decision = ADR.read_text(encoding="utf-8")
+        self.assertIn("no room, command dispatch or protected data", decision)
+        self.assertIn("On every reconnect, repeat the same authentication and scoped read checks", decision)
+
 
 if __name__ == "__main__":
     unittest.main()

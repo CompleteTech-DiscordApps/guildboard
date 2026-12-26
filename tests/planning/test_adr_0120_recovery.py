@@ -156,6 +156,62 @@ class Adr0120Recovery(unittest.TestCase):
         failures = self.section('**Oversized, compressed, or malformed payloads**', '**Missing or stale authority**')
         self.assertIn('discard partial upload quarantine data on size failure', failures)
 
+    def test_registration_renders_and_verifies_each_scope(self):
+        part = self.section('**Staged rollout**', '**Two-stage rollback**')
+        self.assert_in_order(
+            part, 'one set of command names, types, options and permission defaults',
+            'Omit both fields from guild create and edit payloads',
+            'require `integration_types: [0]` and `contexts: [0]` in the global payload',
+            'verify each scope against its own payload',
+            'global readback must explicitly verify both arrays',
+            'before enabling affected production IDs',
+        )
+        self.assertNotIn('promote the identical manifest', part)
+        rollback = self.section('**Two-stage rollback**', '### 3.')
+        self.assertIn('same scope-specific payloads and readback gates', rollback)
+
+    def test_registration_and_rollback_preserve_concurrent_unrelated_edits(self):
+        part = self.section('**Command registration and rollback**', '### 3.')
+        for term in (
+            'Both rollout and rollback use only targeted writes',
+            '`PATCH` and `DELETE` by affected chat-input ID',
+            'Discord treats create as a name-based upsert',
+            'exclusive control of writes to the affected IDs and names',
+            'Scope-wide bulk `PUT` is prohibited',
+        ):
+            self.assertIn(term, part)
+        self.assertIn('Change an unrelated command between the CLI snapshot and write', self.text)
+
+    def test_deferred_mutations_require_durable_discord_acknowledgement(self):
+        part = self.section('**Discord 3-second deadline', '### Alternatives evaluated')
+        self.assert_in_order(
+            part, 'persisted as `PENDING_ACK`', 'Send type 5 via the Discord interaction callback',
+            'Discord callback success for this interaction',
+            'positive `GET` readback of this interaction\'s original ephemeral response',
+            'transition from `PENDING_ACK` to `ACK_CONFIRMED`',
+            'commit fence requires authoritative `ACK_CONFIRMED` state before any fresh mutation',
+        )
+        for term in (
+            'A local send or HTTP `202` is insufficient',
+            'one exclusive send claim', 'verifying that it is the deferred loading response',
+            'never resets either deadline', 'terminate unconfirmed work without a fresh mutation',
+            'positive proof permits one mutation; missing proof permits none',
+        ):
+            self.assertIn(term, self.text)
+
+    def test_nginx_returns_canonical_ingress_errors_and_streams_before_auth(self):
+        part = self.section('**Nginx API ingress**', '**Where authentication and authorization')
+        for term in (
+            'edge-generated `413`', '`application/json`',
+            'fresh canonical lowercase UUID', 'code: "PAYLOAD_TOO_LARGE", retryable: false',
+            'preserve Fastify\'s rejection', '`proxy_request_buffering off`',
+            '`proxy_http_version 1.1`', 'including chunked requests',
+            'without waiting for the complete body',
+        ):
+            self.assertIn(term, part)
+        self.assertIn('withhold the final chunk', self.text)
+        self.assertIn('before releasing the rest of the upload', self.text)
+
 
 if __name__ == '__main__':
     unittest.main()
