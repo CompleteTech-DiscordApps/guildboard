@@ -111,20 +111,20 @@ test("refusal, retry and independent calls do not access environment or common I
 test("concurrent workers independently retry accepted and refused inputs", async () => {
   const moduleUrl = new URL("../src/parsers.js", import.meta.url).href;
   const source = `
-    const { parentPort, workerData } = require('node:worker_threads');
-    (async () => {
-      const { parsePort, parseDatabaseUrl } = await import(workerData);
+    import { parentPort } from 'node:worker_threads';
+    import { parsePort, parseDatabaseUrl } from ${JSON.stringify(moduleUrl)};
+    {
       for (let i = 0; i < 1000; i++) {
         if (parsePort('65536') !== undefined || parsePort('00042') !== 42 ||
             parseDatabaseUrl('mysql://host/') !== undefined ||
             parseDatabaseUrl('mysql://host/db') !== 'mysql://host/db') throw new Error('unexpected result');
       }
       parentPort.postMessage('ok');
-    })().catch(error => { throw error; });
+    }
   `;
   const run = () =>
     new Promise<void>((resolve, reject) => {
-      const worker = new Worker(source, { eval: true, workerData: moduleUrl });
+      const worker = new Worker(new URL(`data:text/javascript,${encodeURIComponent(source)}`));
       let result: unknown;
       worker.on("message", (message: unknown) => {
         result = message;
