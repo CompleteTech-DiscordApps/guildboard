@@ -364,3 +364,9 @@ class DeploymentAdrTests(unittest.TestCase):
         self.assertRegex(
             table_row(index, "`0402`"), r"\(0402-deployment\.md\).*Proposed.*GB-T10\.S1"
         )
+
+    def test_adr_index_lists_each_numbered_file_in_order(self):
+        index = (ADR_DIR / "README.md").read_text(encoding="utf-8")
+        rows = re.findall(r"^\| `([0-9]{4})` \| \[[^\]\n]+\]\(([^)\n]+)\) \|", index, re.M)
+        filenames = sorted(path.name for path in ADR_DIR.glob("[0-9][0-9][0-9][0-9]-*.md"))
+        self.assertEqual(rows, [(name[:4], name) for name in filenames])
