@@ -55,5 +55,48 @@ class ObservabilityRecoveryDecisionTests(unittest.TestCase):
             self.assertIn(requirement, ADR)
 
 
+    def test_replay_endpoint_matches_asset_manifest_even_when_moved_back(self):
+        for requirement in ('exactly matching the captured SQL/asset cut',
+                            'a matching manifest for that exact endpoint or reject the cut'):
+            self.assertIn(requirement, ADR)
+
+    def test_recovery_role_can_decrypt_exact_chain_before_publication(self):
+        for requirement in ('designated recovery role can read and decrypt the exact off-host artifact chain',
+                            'missing or failed proof rejects the cut', 'before advancing the durable cursor'):
+            self.assertIn(requirement, ADR)
+
+    def test_drill_is_isolated_and_promotion_gates_precede_routing(self):
+        self.assertIn('The drill remains isolated and never enables production routing', ADR)
+        promotion = ADR[ADR.index('A separate serving promotion'):ADR.index('Failure or unavailable evidence at any gate')]
+        for gate in ('passing isolated canaries', 'fencing the prior generation from writes',
+                     'persisted receipt coverage together before serving'):
+            self.assertLess(promotion.index(gate), promotion.index('enables routing'))
+
+    def test_scoped_coverage_cannot_be_proved_by_aggregate_counts(self):
+        for requirement in ('same evaluated window, journey and cohort',
+                            'missing, duplicate, late and retry observations',
+                            'Aggregate component/outcome counts alone cannot establish scoped completeness',
+                            'affected scopes remain unknown'):
+            self.assertIn(requirement, ADR)
+
+    def test_fatal_stderr_is_isolated_from_operational_journal(self):
+        for requirement in ('raw stdout and stderr, including runtime fatal diagnostics',
+                            'cannot reach the operational journal',
+                            'synthetic secrets in fatal stderr through the configured capture path'):
+            self.assertIn(requirement, ADR)
+
+    def test_same_host_metrics_access_requires_authentication_and_logging(self):
+        for requirement in ('Require collector authentication', 'successful and denied scrapes',
+                            'Loopback alone is not authorization', 'denied same-host scrapes and access logs'):
+            self.assertIn(requirement, ADR)
+
+    def test_adr_index_contains_proposal_and_both_issues(self):
+        index = (Path(__file__).resolve().parents[2] / 'docs/adr/README.md').read_text()
+        row = next(line for line in index.splitlines() if line.startswith('| `0302` |'))
+        for requirement in ('0302-observability-backup-and-recovery.md', 'Proposed', '/issues/358', '/issues/372'):
+            self.assertIn(requirement, row)
+        self.assertLess(index.index('| `0004` |'), index.index('| `0302` |'))
+
+
 if __name__ == '__main__':
     unittest.main()
