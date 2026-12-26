@@ -41,3 +41,41 @@ test("ADR index includes the proposed identity decision in numeric order", () =>
   assert.match(row[4], /Proposed.*accepted.*once merged/i);
   assert.match(row[5], /#35/);
 });
+
+test("Discord evidence does not claim an undocumented private-server run", () => {
+  assert.doesNotMatch(adr, /### Observed once|private test server|reads returned 200/);
+  assert.match(adr, /P5 \| Get Guild Member by a bot works/);
+  assert.match(adr, /Until P5 and P6 are run, the evidence reads are a design/);
+});
+
+test("source ordering publishes cross-channel invalidations independently of freshness", () => {
+  assert.match(adr, /Order each source against its own last accepted observation/);
+  assert.match(adr, /oldest input time is used only for the combined evidence freshness deadline/);
+  assert.match(
+    adr,
+    /publish each newer membership or role-set observation even if another input is stale/,
+  );
+  assert.match(adr, /invalidates affected evidence across channels in the same transaction/);
+  assert.match(adr, /channel B sees its removal later with role definitions cached at 10:00:10/);
+  assert.match(adr, /reject delayed older member answers/);
+});
+
+test("freshness deadline does not promise a Discord revocation window", () => {
+  assert.match(adr, /At the configured freshness deadline, the server tries one refresh/);
+  assert.match(
+    adr,
+    /Discord REST may continue returning old data; until P7 establishes propagation, that delay is unbounded/,
+  );
+  assert.doesNotMatch(
+    adr,
+    /up to 60 s plus|up to 60 s late revocation|Revocation is bounded at 60 s/,
+  );
+});
+
+test("browser sockets stay blocked until a compatible authenticated upgrade is agreed", () => {
+  assert.match(adr, /require authenticated, scoped read access before upgrade/);
+  assert.match(adr, /missing session gets HTTP 401 and no upgrade/);
+  assert.match(adr, /do not enable the browser board socket until T8 and security agree/);
+  assert.match(adr, /origin, credential handling, limits, status codes and fixtures/);
+  assert.doesNotMatch(adr, /token is sent in the \*\*first message\*\*/);
+});
