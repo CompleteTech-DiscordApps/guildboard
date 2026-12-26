@@ -611,3 +611,28 @@ test("index ordering evidence is separate from editor key compatibility", () => 
   assert.match(order, /grammar.*Excalidraw `0\.18\.1`.*unproven/);
   assert.match(adr, /TC-T4-06.*T3.*generator.*validator.*alphabet.*prefix.*suffix/);
 });
+
+test("command authority follows the verified caller through all three fences", () => {
+  const ordering = adr.split("#### 4.")[1].split("#### 5.")[0];
+  const [entry, write, release] = ordering.split(/\n[67]\. /);
+  assert.match(entry, /HTTP and WSS.*unexpired.*Only WSS.*socketBoardId/);
+  assert.match(entry, /signed interaction.*userId.*guildId.*channelId.*interactionId/);
+  for (const fence of [entry, write, release]) {
+    assert.match(fence, /both caller types.*fresh membership.*scoped read authority/i);
+  }
+  assert.match(write, /current action\/write authorization/);
+  assert.doesNotMatch(ordering, /Verify valid unexpired session|recheck current session validity/);
+  assert.match(adr, /resolveInteraction\(.*invocation channel/);
+  for (const check of ["authorizeRead", "authorizeCommand", "authorizeContentRelease"]) {
+    assert.ok(adr.includes(check + "(caller, boardId,"), check);
+  }
+  assert.match(adr, /readRecoveryControl\(session,/);
+});
+
+test("bot moderation covers sessionless success and invocation-channel loss", () => {
+  const scenario = adr.split("\n").find((line) => line.includes("`TC-T4-21`"));
+  assert.match(scenario, /without an Activity session.*one commit.*receipt/);
+  assert.match(scenario, /invocation channel.*before commit.*NOT_FOUND.*zero writes/);
+  assert.match(scenario, /after commit.*before release.*no receipt.*preserve the commit/);
+  assert.match(t4, /signed interaction.*invocation channel/);
+});
