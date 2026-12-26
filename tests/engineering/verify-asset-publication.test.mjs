@@ -8,7 +8,9 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-const output = mkdtempSync(path.join(os.tmpdir(), "asset-verification-"));
+const output = mkdtempSync(
+  path.join(process.env.ENGINEERING_TEST_TMP || os.tmpdir(), "asset-verification-"),
+);
 after(() => rmSync(output, { recursive: true, force: true }));
 writeFileSync(path.join(output, "package.json"), '{"type":"module"}');
 const build = spawnSync(
