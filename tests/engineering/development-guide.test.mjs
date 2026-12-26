@@ -30,6 +30,50 @@ npm run -- silent-missing
   assert.deepEqual(missingScripts(guide, scripts), ["absent", "missing", "silent-missing"]);
 });
 
+test("recognizes options before the subcommand with existing and missing scripts", () => {
+  const inline =
+    "`npm --loglevel=error run-script absent`, `npm --loglevel=error run-script lint`, `npm --silent run gone`, `npm --silent run lint`, `npm --silent test`";
+  assert.deepEqual(missingScripts(inline, scripts), ["absent", "gone"]);
+  assert.deepEqual(missingScripts("`npm --silent test` and `npm --loglevel=error test`", {}), [
+    "test",
+  ]);
+
+  const fenced = `\`\`\`sh
+npm --workspace @guildboard/config --silent run missing-before
+npm -w @guildboard/config run-script --loglevel=error lint
+npm --prefix . --loglevel error run-script --if-present missing-both
+npm --registry https://registry.npmjs.org --silent run-script format:check
+npm --silent run
+npm -- run after-dash
+npm -- run --silent trailing
+npm --prefix test ci
+\`\`\``;
+  assert.deepEqual(missingScripts(fenced, scripts), [
+    "--silent",
+    "after-dash",
+    "missing-before",
+    "missing-both",
+  ]);
+  assert.deepEqual(missingScripts("`npm --prefix run test` and `npm -- test`", {}), ["test"]);
+  assert.deepEqual(missingScripts("`npm --prefix test ci`", {}), []);
+});
+
+test("checks fenced shell blocks and skips non-shell fences", () => {
+  const guide = `\`\`\`shell
+npm run lint
+npm run absent
+\`\`\`
+
+\`\`\`Shell
+npm --silent run upper-absent
+\`\`\`
+
+\`\`\`json
+{ "note": "use \`npm run ignored\`" }
+\`\`\``;
+  assert.deepEqual(missingScripts(guide, scripts), ["absent", "upper-absent"]);
+});
+
 test("checks punctuation in unquoted script names", () => {
   const guide = "`npm run build/config` and `npm run build+config` and `npm run @scope/task`";
   assert.deepEqual(missingScripts(guide, scripts), ["@scope/task", "build+config", "build/config"]);
