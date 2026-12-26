@@ -1,5 +1,6 @@
 """Guard the proposed ADR's contract obligations; these are not runtime tests."""
 from pathlib import Path
+import re
 import unittest
 
 ADR = (Path(__file__).resolve().parents[2] / 'docs/adr/0300-database-storage-and-recovery.md').read_text()
@@ -378,11 +379,13 @@ class ADR0300RegressionTests(unittest.TestCase):
             self.assertIn(text, row)
 
     def test_adr_index_preserves_proposals_in_order_after_merge(self):
-        index = (Path(__file__).resolve().parents[2] / 'docs/adr/README.md').read_text()
+        directory = Path(__file__).resolve().parents[2] / 'docs/adr'
+        index = (directory / 'README.md').read_text()
+        rows = re.findall(r'^\| `(\d{4})` \| \[.*?\]\(([^)]+)\)', index, re.MULTILINE)
+        expected = sorted((path.name[:4], path.name)
+                          for path in directory.glob('[0-9][0-9][0-9][0-9]-*.md'))
+        self.assertEqual(rows, expected)
         self.assertNotRegex(index, r'(?m)^(?:<<<<<<<|=======|>>>>>>>)')
-        rows = [line.split(' | ', 1)[0] for line in index.splitlines()
-                if line.startswith(('| `0300` |', '| `0302` |', '| `0400` |'))]
-        self.assertEqual(rows, ['| `0300`', '| `0302`', '| `0400`'])
         self.assertIn('[Activity interface stack and UI behaviour](0400-activity-interface.md)', index)
 
 
