@@ -52,20 +52,25 @@ test("capacity failure preserves first correlation identity for retry and origin
     boundary: { maxCorrelations: 1, correlationTtlMs: 100, monotonicNow: () => now },
   });
   const first = scope();
-  const retry = scope();
   assert.equal(logs.issueCorrelation(first), "available");
+  now = 20;
+  const retry = { ...scope(), startedAt: now };
   assert.equal(logs.issueCorrelation(retry), "coverage_unknown");
-  assert.equal(logs.issueCorrelation({ ...retry, board: {} }), "coverage_unknown");
   now = 110;
-  assert.equal(logs.issueCorrelation(retry), "coverage_unknown");
-  const next = { ...scope(), startedAt: 110 };
-  assert.equal(logs.issueCorrelation(next), "available");
-  assert.equal(logs.issueCorrelation(next), "available");
-  assert.equal(logs.report(sample, next), "queued");
-  assert.equal(logs.report(sample, next), "queued");
+  assert.equal(logs.issueCorrelation({ ...retry, board: {} }), "coverage_unknown");
+  assert.equal(logs.issueCorrelation(retry), "available");
+  assert.equal(logs.report(sample, retry), "queued");
+  now = 119;
+  assert.equal(logs.issueCorrelation(retry), "available");
+  assert.equal(logs.report(sample, retry), "queued");
   assert.equal((await logs.flush(1000)).outcome, "drained");
+  assert.equal(typeof records[0].correlation, "string");
+  assert.notEqual(records[0].correlation, "");
   assert.equal(records[0].correlation, records[1].correlation);
-  assert.equal(logs.snapshot().counts.lost, 3);
+  now = 120;
+  assert.equal(logs.report(sample, retry), "coverage_unknown");
+  assert.equal(logs.issueCorrelation(retry), "coverage_unknown");
+  assert.equal(logs.snapshot().counts.lost, 4);
   assert.equal(logs.snapshot().coverage, "unknown");
 });
 
