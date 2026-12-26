@@ -16,6 +16,19 @@ class T6AdrTests(unittest.TestCase):
         cls.adr = ADR_PATH.read_text(encoding="utf-8")
         cls.workstream = (ROOT / "docs/workstreams/T6.md").read_text(encoding="utf-8")
 
+    def test_moderation_audit_respects_the_closed_t9_event(self):
+        security = self.adr.split("### Security effects", 1)[1].split("### Short interfaces", 1)[0]
+        audit = "\n".join(line for line in security.splitlines() if re.search(r"\baudit\b", line, re.I))
+        self.assertNotRegex(audit, r"\b(?:guildId|boardId|lineageId|actorUserId|targetUserId|oldMode|newMode|presentationEpoch)\b")
+        self.assertIn("closed `AuditEventV1`", audit)
+        self.assertIn("opaque `actorRef`", audit)
+        self.assertIn('`{kind: "board", guildRef, boardRef}`', audit)
+        self.assertRegex(audit, r"registered `action`.*`outcome`.*allowed `reason`")
+        self.assertRegex(audit, r"target.*transition.*reviewed T9 extension")
+        case = self.adr.split("`T08` (", 1)[1].split("`T09` (", 1)[0]
+        self.assertRegex(case, r"`grant`.*`accepted`.*`completed`.*`policyGeneration`")
+        self.assertRegex(case, r"`targetUserId`.*validation fails.*no grant.*no outbox")
+
     def test_live_release_rechecks_queued_scope(self):
         fence = next((line for line in self.adr.splitlines() if "**Live release**" in line), "")
         self.assertRegex(fence, r"mode snapshot.*presentation update.*viewport frame.*current read access.*active .*lineageId")
