@@ -30,6 +30,20 @@ npm run -- silent-missing
   assert.deepEqual(missingScripts(guide, scripts), ["absent", "missing", "silent-missing"]);
 });
 
+test("checks punctuation in unquoted script names", () => {
+  const guide = "`npm run build/config` and `npm run build+config` and `npm run @scope/task`";
+  assert.deepEqual(missingScripts(guide, scripts), ["@scope/task", "build+config", "build/config"]);
+  assert.deepEqual(
+    missingScripts(guide, {
+      ...scripts,
+      "build/config": "ok",
+      "build+config": "ok",
+      "@scope/task": "ok",
+    }),
+    [],
+  );
+});
+
 test("development guide references existing root package scripts", () => {
   const guide = readFileSync("docs/development.md", "utf8");
   const { scripts: actual } = JSON.parse(readFileSync("package.json", "utf8"));

@@ -22,7 +22,7 @@ export function missingScripts(markdown, scripts) {
       i += valueOptions.has(words[i]) ? 2 : 1;
     }
     const name = words[i];
-    if (name && /^[\w:.-]+$/.test(name) && !Object.hasOwn(scripts, name)) missing.add(name);
+    if (name && !Object.hasOwn(scripts, name)) missing.add(name);
   }
   return [...missing].sort();
 }
