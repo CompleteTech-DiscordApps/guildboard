@@ -117,7 +117,7 @@ Decision:
 | Check only at login | Rejected by T0 §3. |
 | 30 s window as in the T1 fixture | The fixture's 30 s and 120 s values are test inputs (T1 contract). The ceiling here is 60 s; the fixture need not change. |
 | Longer cache, rely on events | Rejected: events can be lost; D12 approval unknown. |
-| Check on protected HTTP requests with no cache | Not needed, and the rate limits (D13) make it fragile. |
+| Check on every request with no cache | Not needed, and the rate limits (D13) make it fragile. |
 
 ### 4. Sessions: opaque token in memory, header, hash stored, 1 hour hard limit
 
