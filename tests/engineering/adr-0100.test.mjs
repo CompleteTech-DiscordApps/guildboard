@@ -8,9 +8,20 @@ const index = readFileSync("docs/adr/README.md", "utf8");
 test("real sign-ins require proven provider binding against stolen codes", () => {
   assert.match(adr, /attacker who obtains a victim's unused code/);
   assert.match(adr, /session with the victim's identity and real permissions/);
-  assert.match(adr, /Real sign-ins remain disabled until P2 and P4 confirm/);
+  assert.match(adr, /Real authorization transactions stay disabled until P2 and P4 confirm/);
   assert.match(adr, /If verification fails or is unavailable, fail closed/);
   assert.doesNotMatch(adr, /risk is accepted for the experiment|only the PKCE wording changes/);
+});
+
+test("SDK sign-in cannot start without verified application and exact redirect binding", () => {
+  assert.match(
+    adr,
+    /Real authorization transactions stay disabled until P2 and P4 confirm.*S256 verifier, the approved application and the exact approved redirect parameters/,
+  );
+  assert.match(
+    adr,
+    /\| P4 \|.*SDK.*\|.*approved application and exact approved redirect.*different application.*different redirect.*unchanged.*no session/,
+  );
 });
 
 test("unsupported channel types, including threads, fail closed for both callers", () => {
@@ -45,7 +56,7 @@ test("ADR index includes the proposed identity decision in numeric order", () =>
 test("Discord evidence does not claim an undocumented private-server run", () => {
   assert.doesNotMatch(adr, /### Observed once|private test server|reads returned 200/);
   assert.match(adr, /P5 \| Get Guild Member by a bot works/);
-  assert.match(adr, /Until P5 and P6 are run, the evidence reads are a design/);
+  assert.match(adr, /The evidence reads remain unverified until P5 and P6 pass/);
 });
 
 test("source ordering publishes cross-channel invalidations independently of freshness", () => {
@@ -56,8 +67,21 @@ test("source ordering publishes cross-channel invalidations independently of fre
     /publish each newer membership or role-set observation even if another input is stale/,
   );
   assert.match(adr, /invalidates affected evidence across channels in the same transaction/);
-  assert.match(adr, /channel B sees its removal later with role definitions cached at 10:00:10/);
+  assert.match(adr, /channel B sees its removal with role definitions cached at 10:00:10/);
   assert.match(adr, /reject delayed older member answers/);
+});
+
+test("ownership has its own version and transfers invalidate both member fences", () => {
+  assert.match(adr, /monotonic accepted version for each member read, guild ownership read/);
+  assert.match(adr, /ownership transfer.*former and new owners.*across all channels/);
+  assert.match(adr, /\| P7 \|.*ownership.*\|.*former owner's cached channel access/);
+});
+
+test("a later REST read cannot restore authority fenced by an observed removal", () => {
+  assert.match(adr, /Record the removal durably under the same fence/);
+  assert.match(adr, /a later or repeated REST response.*cannot restore the removed authority/);
+  assert.match(adr, /verified provider evidence.*ordered after the recorded removal/);
+  assert.match(adr, /\| P7 \|.*\|.*older value returned by a later request/);
 });
 
 test("freshness deadline does not promise a Discord revocation window", () => {
