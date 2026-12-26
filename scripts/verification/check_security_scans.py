@@ -2,6 +2,7 @@
 """Run scans without publishing scanner output, which may contain secrets."""
 import hashlib
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -84,9 +85,9 @@ def unexcepted(kind, found, exceptions, today):
     return [item for item in found if (kind, item) not in allowed]
 
 
-def run_scan(kind, command, cwd):
+def run_scan(kind, command, cwd, env=None):
     try:
-        result = subprocess.run(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=600, check=False)
+        result = subprocess.run(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=600, check=False, env=env)
         remaining = unexcepted(kind, findings('audit' if kind.startswith('audit-') else kind, result.stdout, result.returncode), EXCEPTIONS, date.today())
         if remaining:
             print(f'{kind}: {len(remaining)} finding(s); redacted fingerprints:')
@@ -100,17 +101,49 @@ def run_scan(kind, command, cwd):
         return False
 
 
+def audit_environment(temp):
+    # Ignore user, global and environment npm configuration, including NODE_ENV.
+    env = {key: value for key, value in os.environ.items()
+           if not key.lower().startswith('npm_config_') and key != 'NODE_ENV'}
+    env['NPM_CONFIG_USERCONFIG'] = str(Path(temp) / 'user.npmrc')
+    env['NPM_CONFIG_GLOBALCONFIG'] = str(Path(temp) / 'global.npmrc')
+    return env
+
+
 def main():
     with tempfile.TemporaryDirectory() as temp:
-        config = Path(temp) / 'rules.yml'
+        temp = Path(temp)
+        config = temp / 'rules.yml'
         config.write_text(RULES, encoding='utf-8')
-        commands = [
-            ('secret', ['gitleaks', 'dir', '--no-banner', '--exit-code', '10', '--report-format', 'json', '--report-path', '-', '.'], ROOT),
-            ('static', ['semgrep', 'scan', '--config', str(config), '--json', '--error', '--metrics=off', '--disable-version-check', '--jobs', '2', '.'], ROOT),
-            ('audit-root', ['npm', 'audit', '--json', '--audit-level=low'], ROOT),
-            ('audit-canvas', ['npm', 'audit', '--json', '--audit-level=low'], ROOT / 'research-fixtures/canvas'),
-        ]
-        return 0 if all([run_scan(*command) for command in commands]) else 1
+        # Explicitly extend the version-pinned scanner's built-in profile.
+        secret_config = temp / 'gitleaks.toml'
+        secret_config.write_text('[extend]\nuseDefault = true\n', encoding='utf-8')
+        # Gitleaks loads the source-root ignore file even with an explicit ignore path.
+        secret_safe = not (ROOT / '.gitleaksignore').is_symlink() and not (ROOT / '.gitleaksignore').exists()
+        if not secret_safe:
+            print('secret: checkout ignore file is forbidden')
+        audit_env = audit_environment(temp)
+        audit_flags = ['--json', '--audit-level=low', '--registry=https://registry.npmjs.org/',
+                       '--package-lock=true', '--include=dev', '--include=optional', '--include=peer']
+        results = []
+        if secret_safe:
+            results.append(run_scan('secret', ['gitleaks', 'dir', '--no-banner', '--exit-code', '10',
+                '--report-format', 'json', '--report-path', '-', '--config', str(secret_config),
+                '--gitleaks-ignore-path', str(temp), '--ignore-gitleaks-allow', '.'], ROOT))
+        else:
+            results.append(False)
+        results.append(run_scan('static', ['semgrep', 'scan', '--config', str(config), '--json', '--error', '--metrics=off', '--disable-version-check', '--jobs', '2', '.'], ROOT))
+        for kind, directory in [('audit-root', ROOT), ('audit-canvas', ROOT / 'research-fixtures/canvas')]:
+            # Reject project settings rather than letting a checkout alter audit coverage.
+            configs = [ROOT / '.npmrc']
+            if directory != ROOT:
+                configs.extend([ROOT / 'research-fixtures/.npmrc', directory / '.npmrc'])
+            if any(p.exists() or p.is_symlink() for p in configs):
+                print(f'{kind}: project npm configuration is forbidden')
+                results.append(False)
+            else:
+                results.append(run_scan(kind, ['npm', 'audit', *audit_flags], directory, audit_env))
+        return 0 if all(results) else 1
 
 
 if __name__ == '__main__':

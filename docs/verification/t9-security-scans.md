@@ -1,7 +1,7 @@
 # T9 pull request security scans
 
 The pull request workflow scans the checked-out source with Gitleaks 8.24.2,
-runs Semgrep 1.115.0 with the two rules in the runner (dynamic evaluation and
+runs Semgrep 1.140.0 (with Pydantic 2.12.5 pinned for compatibility) with the two rules in the runner (dynamic evaluation and
 selected shell calls), and audits the root and canvas lockfiles at low severity
 and above. This is a small static rule set, not a comprehensive security review.
 The runner captures output and emits only counts and SHA-256 finding fingerprints;
@@ -13,7 +13,7 @@ The fingerprints include the full scanner finding, so changes to its details can
 invalidate an exception. Root and canvas exceptions are distinct.
 
 Gitleaks scans the checkout's files rather than full Git history. Its default
-exclusions and Semgrep's file selection apply. Scanner installation and npm audit
+exclusions and Semgrep's file selection apply. The runner explicitly uses the pinned Gitleaks built-in profile, rejects a root .gitleaksignore and ignores inline allow comments. It rejects project .npmrc files at the root and canvas paths, isolates user/global npm configuration, and requests all dependency types from the public npm registry using lockfiles. Scanner installation and npm audit
 need network access; tools and actions are version pinned, but the scanners'
 transitive installation dependencies are not independently locked. Neither the
 workflow nor its output supplies the authenticated receipts, authority, provenance
