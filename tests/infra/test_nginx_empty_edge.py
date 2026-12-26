@@ -82,13 +82,22 @@ class EmptyEdge(unittest.TestCase):
 
     def test_unknown_and_conflicting_authority(self):
         for tls in (False, True):
-            for request in ('GET / HTTP/1.1\r\nHost: evil.example', 'GET http://evil.example/ HTTP/1.1\r\nHost: guildboard.example', 'GET / HTTP/1.0'):
+            for request in (
+                'GET / HTTP/1.1\r\nHost: evil.example',
+                'GET /.well-known/acme-challenge/token HTTP/1.1\r\nHost: evil.example',
+                'GET http://evil.example/ HTTP/1.1\r\nHost: guildboard.example',
+                'GET https://evil.example/ HTTP/1.1\r\nHost: guildboard.example',
+                'GET http://evil.example/.well-known/acme-challenge/token HTTP/1.1\r\nHost: guildboard.example',
+                'GET / HTTP/1.0',
+                'GET /.well-known/acme-challenge/token HTTP/1.0',
+            ):
                 with self.subTest(tls=tls, request=request):
                     response = self.request(request + '\r\nConnection: close\r\n\r\n', tls)
-                    self.assertNotIn(b'200 OK', response)
-                    self.assertNotIn(b'301 Moved', response)
-        with self.assertRaises(ssl.SSLError):
-            self.request('GET / HTTP/1.1\r\nHost: guildboard.example\r\n\r\n', True, 'evil.example')
+                    self.assertEqual(b'', response)
+        for sni in ('evil.example', None):
+            with self.subTest(sni=sni):
+                with self.assertRaises(ssl.SSLError):
+                    self.request('GET / HTTP/1.1\r\nHost: guildboard.example\r\n\r\n', True, sni)
 
     def test_authority_guards_close_connection(self):
         challenge = '/.well-known/acme-challenge/token'
