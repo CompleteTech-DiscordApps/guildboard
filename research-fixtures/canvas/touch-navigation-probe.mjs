@@ -14,17 +14,31 @@ export function checkObservations({viewer, control}) {
       assert.deepEqual(Object.keys(snap.viewport).sort(), ['scrollX', 'scrollY', 'zoom']);
       assert.equal(snap.elements.filter(e => e.id === 'deleted' && e.isDeleted).length, 1);
     }
-    for (const type of ['touchstart', 'touchmove', 'touchend']) {
-      assert.ok(trial.events.some(e => e.type === type && e.trusted && e.touches === (type === 'touchend' ? 0 : count)), `missing trusted ${type} with ${count} contacts`);
+    let phase = 'start';
+    for (const event of trial.events) {
+      assert.ok(event.trusted, 'untrusted touch event');
+      assert.notEqual(event.type, 'touchcancel', 'canceled touch trial');
+      if (phase === 'start' && event.type === 'touchstart') {
+        if (event.touches === count) phase = 'move';
+      } else if (phase === 'move' && event.type === 'touchmove' && event.touches === count) {
+        phase = 'end';
+      } else if (phase === 'end' && event.type === 'touchmove' && event.touches === count) {
+        continue;
+      } else if (phase === 'end' && event.type === 'touchend' && event.touches < count) {
+        if (event.touches === 0) phase = 'done';
+      } else {
+        assert.fail('out-of-order or incomplete touch trial');
+      }
     }
-    assert.ok(trial.events.every(e => e.trusted), 'untrusted touch event');
+    assert.equal(phase, 'done', 'incomplete touch trial');
     assert.deepEqual(trial.after.elements.find(e => e.id === 'deleted'), trial.before.elements.find(e => e.id === 'deleted'));
   }
   assert.deepEqual(viewer.after.elements, viewer.before.elements, 'viewer scene changed');
   for (const callback of viewer.callbacks) assert.deepEqual(callback.elements, viewer.before.elements, 'viewer callback scene changed');
   const beforeIds = new Set(control.before.elements.map(e => e.id));
-  assert.ok(control.after.elements.some(e => !beforeIds.has(e.id) && e.type === 'freedraw' && !e.isDeleted), 'drawing control produced no new freehand element');
-  assert.ok(control.callbacks.some(c => c.elements.some(e => !beforeIds.has(e.id) && e.type === 'freedraw')), 'drawing control did not detect callback change');
+  const liveDrawIds = new Set(control.after.elements.filter(e => !beforeIds.has(e.id) && e.type === 'freedraw' && !e.isDeleted).map(e => e.id));
+  assert.ok(liveDrawIds.size, 'drawing control produced no new freehand element');
+  assert.ok(control.callbacks.some(c => c.elements.some(e => liveDrawIds.has(e.id) && e.type === 'freedraw' && !e.isDeleted)), 'drawing control did not detect callback change');
   for (const seed of control.before.elements) assert.deepEqual(control.after.elements.find(e => e.id === seed.id), seed);
   return {viewportChanged: !isDeepStrictEqual(viewer.before.viewport, viewer.after.viewport),
     viewerSceneChanged: !isDeepStrictEqual(viewer.before.elements, viewer.after.elements),
@@ -41,6 +55,11 @@ async function snapshot(page) {
     return {elements: window.editor.getSceneElementsIncludingDeleted(),
       viewport: {scrollX: state.scrollX, scrollY: state.scrollY, zoom: state.zoom.value}};
   });
+}
+export async function selectFreehand(page) {
+  await page.locator('.excalidraw').click({position: {x: 1050, y: 650}});
+  await page.keyboard.press('p');
+  await page.waitForFunction(() => window.editor.getAppState().activeTool.type === 'freedraw', null, {timeout: 5000});
 }
 async function trial(browser, origin, readonly, blocked, errors) {
   const context = await browser.newContext({viewport: {width: 1200, height: 800}, hasTouch: true, serviceWorkers: 'block'});
@@ -65,8 +84,7 @@ async function trial(browser, origin, readonly, blocked, errors) {
     await page.evaluate(value => window.setReadonly(value), readonly);
     await page.waitForFunction(value => window.editor.getAppState().viewModeEnabled === value, readonly, {timeout: 10000});
     if (!readonly) {
-      await page.keyboard.press('p');
-      await page.waitForFunction(() => window.editor.getAppState().activeTool.type === 'freedraw', null, {timeout: 5000});
+      await selectFreehand(page);
     }
     await frame(page);
     const before = await snapshot(page);

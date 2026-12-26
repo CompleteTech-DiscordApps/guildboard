@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {checkObservations} from './touch-navigation-probe.mjs';
+import {checkObservations, selectFreehand} from './touch-navigation-probe.mjs';
 
 const element = {id: 'seed', isDeleted: false, x: 1};
 const tombstone = {id: 'deleted', isDeleted: true, x: 2};
@@ -38,4 +38,48 @@ test('rejects overflow and invalid viewport values', () => {
     d => d.viewer.after.viewport.zoom = NaN]) {
     const data = sample(); change(data); assert.throws(() => checkObservations(data));
   }
+});
+
+
+test('focuses the editor before selecting and verifying freehand', async () => {
+  const calls = [];
+  const page = {
+    locator(selector) { assert.equal(selector, '.excalidraw'); return {async click() { calls.push('focus'); }}; },
+    keyboard: {async press(key) { assert.equal(key, 'p'); assert.deepEqual(calls, ['focus']); calls.push('shortcut'); }},
+    async waitForFunction() { assert.deepEqual(calls, ['focus', 'shortcut']); calls.push('verify'); },
+  };
+  await selectFreehand(page);
+  assert.deepEqual(calls, ['focus', 'shortcut', 'verify']);
+});
+
+test('requires a callback with the same live new stroke as the final scene', () => {
+  for (const callbackElement of [{id: 'other', type: 'freedraw', isDeleted: false},
+    {id: 'draw', type: 'freedraw', isDeleted: true},
+    {id: 'other', type: 'freedraw', isDeleted: true}]) {
+    const data = sample();
+    data.control.callbacks = [{elements: [...scene, callbackElement]}];
+    assert.throws(() => checkObservations(data));
+  }
+});
+
+test('rejects canceled and out-of-order touch trials', () => {
+  for (const trial of ['viewer', 'control']) {
+    const count = trial === 'viewer' ? 2 : 1;
+    for (const trace of [
+      [{type: 'touchstart', trusted: true, touches: count}, {type: 'touchmove', trusted: true, touches: count},
+        {type: 'touchcancel', trusted: true, touches: count - 1}, {type: 'touchend', trusted: true, touches: 0}],
+      events(count).reverse(),
+      [events(count)[0], events(count)[2], events(count)[1]],
+    ]) {
+      const data = sample(); data[trial].events = trace;
+      assert.throws(() => checkObservations(data));
+    }
+  }
+});
+
+test('accepts sequential contact starts and ends around a two-contact move', () => {
+  const data = sample();
+  data.viewer.events = [{type: 'touchstart', trusted: true, touches: 1}, ...events(2).slice(0, 2),
+    {type: 'touchend', trusted: true, touches: 1}, {type: 'touchend', trusted: true, touches: 0}];
+  assert.doesNotThrow(() => checkObservations(data));
 });
