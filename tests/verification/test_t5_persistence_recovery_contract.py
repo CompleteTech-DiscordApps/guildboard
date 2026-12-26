@@ -159,6 +159,18 @@ class Migration:
 
 
 @dataclass(frozen=True)
+class AuditInventory:
+    """Verified exposure-time inventory outside the restored generation."""
+
+    accepted_head: int = 6
+    # Ordered sequence IDs across all retained segments, including restricted custody.
+    retained_records: tuple[int, ...] = (5, 6)
+
+
+FIXTURE_AUDIT_INVENTORY = AuditInventory()
+
+
+@dataclass(frozen=True)
 class Disaster:
     manifest_verified: bool = True
     source_generation: str = "generation-a"
@@ -173,9 +185,11 @@ class Disaster:
     hidden: bool = True
     revocations_applied: bool = True
     audit_independent: bool = True
+    # Integrity evidence covers every recovered retained record, on both sides of the checkpoint.
     audit_integrity: bool = True
     checkpoint: int = 4
     anchored_head: int = 6
+    audit_before_checkpoint: tuple = ()
     audit_tail: tuple = (5, 6)
     audit_retention_current: bool = True
     audit_hold_custody_verified: bool = True
@@ -329,25 +343,39 @@ def migration_result(case):
 DISASTER_DELETION_PROOF = ("generation-a", "sql-cut-a", "objects-a", "references-a", 4)
 
 
-def disaster_attempt(case, history=History(), target_lineage="lineage-b", proven_complete=frozenset(),
-                     reservation=FIXTURE_RESERVATION, *, allocator=None):
-    restored_cut = (case.source_generation, case.restored_sql_cut, case.restored_object_set,
-                    case.restored_reference_set, case.deletion_cut)
-    publishable_audit = tuple(
-        record for record in case.audit_tail
+def audit_recovery_verified(case, inventory):
+    if inventory is None:
+        return False
+    retained = inventory.retained_records
+    before_checkpoint = tuple(record for record in retained if record <= case.checkpoint)
+    after_checkpoint = tuple(record for record in retained if record > case.checkpoint)
+    continuous_tail = tuple(range(case.checkpoint + 1, inventory.accepted_head + 1))
+    publishable = tuple(
+        record for record in retained
         if record not in case.audit_expired and record not in case.audit_custody_only
     )
+    return all((
+        case.audit_independent, case.audit_integrity,
+        case.checkpoint <= case.anchored_head == inventory.accepted_head,
+        case.audit_before_checkpoint == before_checkpoint,
+        case.audit_tail == after_checkpoint == continuous_tail,
+        case.audit_retention_current, case.audit_hold_custody_verified,
+        case.audit_history == publishable, case.audit_export == publishable,
+    ))
+
+
+def disaster_attempt(case, history=History(), target_lineage="lineage-b", proven_complete=frozenset(),
+                     reservation=FIXTURE_RESERVATION, *, allocator=None,
+                     audit_inventory=FIXTURE_AUDIT_INVENTORY):
+    restored_cut = (case.source_generation, case.restored_sql_cut, case.restored_object_set,
+                    case.restored_reference_set, case.deletion_cut)
     verified = all((
         case.manifest_verified, case.deletion_independent, case.exposure_fence,
         restored_cut == DISASTER_DELETION_PROOF,
-        case.hidden, case.revocations_applied, case.audit_independent,
-        case.audit_integrity, case.generation_fenced, case.lineage_receipts_verified,
+        case.hidden, case.revocations_applied, case.generation_fenced, case.lineage_receipts_verified,
         case.deletion_cut <= case.current_watermark,
         case.applied_markers == tuple(range(case.deletion_cut + 1, case.current_watermark + 1)),
-        case.checkpoint <= case.anchored_head,
-        case.audit_tail == tuple(range(case.checkpoint + 1, case.anchored_head + 1)),
-        case.audit_retention_current, case.audit_hold_custody_verified,
-        case.audit_history == publishable_audit, case.audit_export == publishable_audit,
+        audit_recovery_verified(case, audit_inventory),
     ))
     promoted = history.promote(target_lineage, reservation, proven_complete, allocator=allocator) if verified else None
     if promoted is None:
@@ -355,8 +383,9 @@ def disaster_attempt(case, history=History(), target_lineage="lineage-b", proven
     return "EXPOSED", ["exposure"], promoted
 
 
-def disaster_result(case):
-    outcome, effects, _ = disaster_attempt(case, allocator=AllocatorAuthority())
+def disaster_result(case, *, audit_inventory=FIXTURE_AUDIT_INVENTORY):
+    outcome, effects, _ = disaster_attempt(case, allocator=AllocatorAuthority(),
+                                           audit_inventory=audit_inventory)
     return outcome, effects
 
 
@@ -639,7 +668,8 @@ class ContractScenarios(unittest.TestCase):
         backup_tail = (4, 5, 6)
         backup = Disaster(checkpoint=3, audit_tail=backup_tail,
                           audit_history=backup_tail, audit_export=backup_tail)
-        self.assertEqual(disaster_result(backup), ("EXPOSED", ["exposure"]))
+        before_purge = AuditInventory(retained_records=(4, 5, 6))
+        self.assertEqual(disaster_result(backup, audit_inventory=before_purge), ("EXPOSED", ["exposure"]))
 
         # The eligible backup still has segment 4. The current checkpoint is 4
         # after expiry, and the retained tail still verifies to live head 6.
@@ -687,6 +717,37 @@ class ContractScenarios(unittest.TestCase):
 
         both_expired = replace(older_expired, audit_expired=(5, 6), audit_history=(), audit_export=())
         self.assertEqual(disaster_result(both_expired), ("EXPOSED", ["exposure"]))
+
+    def test_disaster_cannot_skip_retained_audit_records_at_newer_checkpoint(self):
+        for checkpoint, suffix in ((5, (6,)), (6, ())):
+            with self.subTest(checkpoint=checkpoint):
+                recovered = Disaster(checkpoint=checkpoint, audit_tail=suffix,
+                                     audit_history=suffix, audit_export=suffix)
+                self.assertEqual(disaster_result(recovered), ("ISOLATED", []))
+
+                earlier_records = tuple(range(5, checkpoint + 1))
+                verified = replace(recovered, audit_before_checkpoint=earlier_records,
+                                   audit_history=(5, 6), audit_export=(5, 6))
+                self.assertEqual(disaster_result(verified), ("EXPOSED", ["exposure"]))
+                for projection in ("audit_history", "audit_export"):
+                    self.assertEqual(disaster_result(replace(verified, **{projection: suffix})),
+                                     ("ISOLATED", []))
+
+    def test_disaster_requires_older_custody_evidence_until_independent_retirement(self):
+        recovered = Disaster(checkpoint=6, audit_before_checkpoint=(5, 6), audit_tail=(),
+                             audit_expired=(5, 6), audit_custody_only=(5,),
+                             audit_history=(), audit_export=())
+        self.assertEqual(disaster_result(recovered), ("EXPOSED", ["exposure"]))
+        self.assertEqual(disaster_result(replace(recovered, audit_integrity=False)), ("ISOLATED", []))
+        self.assertEqual(disaster_result(recovered, audit_inventory=None), ("ISOLATED", []))
+        missing = replace(recovered, audit_before_checkpoint=())
+        self.assertEqual(disaster_result(missing), ("ISOLATED", []))
+
+        retired = AuditInventory(retained_records=())
+        self.assertEqual(disaster_result(replace(missing, audit_custody_only=()), audit_inventory=retired),
+                         ("EXPOSED", ["exposure"]))
+        stale_head = replace(retired, accepted_head=7, retained_records=(7,))
+        self.assertEqual(disaster_result(missing, audit_inventory=stale_head), ("ISOLATED", []))
 
     def test_disaster_promotion_stays_isolated_for_previously_used_lineages(self):
         allocator = AllocatorAuthority()

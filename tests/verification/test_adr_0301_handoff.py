@@ -41,6 +41,24 @@ class Adr0301HandoffTest(unittest.TestCase):
     def test_index_lists_both_adrs_with_current_status_and_issues_in_order(self):
         self.assert_adr_index(INDEX, ADR_SOURCES)
 
+    def test_decision_version_and_repository_evidence_revision_are_recorded(self):
+        self.assertRegex(ADR, r'(?m)^Version: [1-9][0-9]*\.$')
+        self.assertRegex(ADR, r'(?m)^Repository evidence revision: `[0-9a-f]{40}`\. '
+                              r'All local evidence cited in this ADR is pinned to this revision\.$')
+        paths = {(ADR_DIR / path).resolve() for path in re.findall(r'\]\(([^():]+)\)', ADR)}
+        for source in (
+            'docs/specifications/GB-T0-S1-system-contract.md',
+            'docs/specifications/GB-T5-S1-persistence-recovery-contract.md',
+            'docs/specifications/GB-T9-S1-security-privacy-contract.md',
+            'docs/adr/0004-editor-and-database-selection.md',
+            'apps/api/src/audit-evidence.ts',
+            'apps/api/src/resource-admission.ts',
+            'apps/api/src/deletion-job.ts',
+            'database/migrations/0001_initial_innodb.sql',
+        ):
+            with self.subTest(source=source):
+                self.assertIn(ROOT / source, paths)
+
     def test_index_accepts_matching_status_changes_for_either_adr(self):
         for number, path, _ in ADR_ENTRIES:
             row = next(line for line in INDEX.splitlines() if line.startswith(f'| `{number:04d}` |'))
@@ -162,13 +180,17 @@ class Adr0301HandoffTest(unittest.TestCase):
         self.requires('Before a recovered generation serves audit history or exports',
                       'independently verify and apply the current expiry and approved hold decisions',
                       'expiry and hold changes since the backup',
+                      'Obtain the current inventory of all retained audit segments from that independent evidence',
+                      'Verify every inventoried segment, including those at or before the selected checkpoint',
+                      'derive the expected history and export from the full inventory',
                       'Keep expired records out of history and exports',
                       'only within its approved scope and custody',
-                      'Recheck and reconcile at the exposure fence, ordered against expiry and hold changes')
+                      'Recheck and reconcile at the exposure fence, ordered against inventory, expiry and hold changes')
         acceptance = next(line for line in ADR.splitlines() if line.startswith('| T12 audit restore |'))
         for phrase in ('expired and was purged after the backup',
                        'inaccessible through history and exports',
                        'retained history verifies from the expiry checkpoint through the live accepted head',
+                       'missing older retained records keep recovery isolated',
                        'hold placed or released after the backup',
                        'custody-only evidence can contribute to the integrity proof',
                        'including that evidence in either history or export prevents exposure',
@@ -195,6 +217,22 @@ class Adr0301HandoffTest(unittest.TestCase):
         self.requires('Discord guild ID alone does not identify an installation',
                       'bind each guild deletion fence and restore marker to its recoverable installation lifecycle',
                       'fresh install in the same guild after expiry')
+
+    def test_uninstall_purge_binding_protects_fresh_install_on_retry(self):
+        self.requires('bind the job ID durably and immutably to the verified guild and old installation',
+                      'require current purge authority for that exact job, guild and installation',
+                      'at every phase and retry',
+                      'Pause with no fence, purge or phase change',
+                      'T5 and T9 must prove the durable binding before enabling uninstall purge')
+        acceptance = next((line for line in ADR.splitlines()
+                           if line.startswith('| T12 uninstall purge |')), '')
+        for phrase in ('old purge still pending', 'resume from the last durable phase',
+                       'only the old installation remains fenced and is purged',
+                       'fresh installation remains readable and writable',
+                       'missing or mismatched binding or authority'):
+            self.assertIn(phrase, acceptance)
+        handoff = (ROOT / 'docs/workstreams/T9.md').read_text()
+        self.assertIn('Every phase and retry checks that binding and current authority', handoff)
 
 
 if __name__ == '__main__':
