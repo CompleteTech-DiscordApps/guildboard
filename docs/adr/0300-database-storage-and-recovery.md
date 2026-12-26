@@ -45,8 +45,8 @@ Each decision names its main alternatives. "Open" marks what this ADR leaves to 
 
 - MySQL 8.4 LTS series with InnoDB is the primary engine. MariaDB 11.4 series must pass the same engine suite in CI. A supported engine is an exact patch version with its own catalog manifest, as `database/README.md` already requires. Today those are MySQL 8.4.11 and MariaDB 11.4.13.
 - ADR 0004 names MySQL 8.4.7 and MariaDB 11.8.3 as "historical evaluation pins". This ADR does not amend it. The 11.4 line is chosen because the repository's executed engine evidence is on 11.4.13 and MariaDB lists 11.4 as an LTS series with community maintenance to 29 May 2029. MariaDB 11.8 has no engine evidence here; it can be added later by a new manifest and the same suite.
-- Driver: `mysql2`, with exact version pinned at adoption. Use `execute()` (prepared statements) for all statements that take values; never build SQL by string concatenation; no `multipleStatements`; `supportBigNumbers` and `bigNumberStrings` both on so that unsigned 64-bit counters stay lossless (contract §1); TLS verification stays at the driver default when the connection is not a local socket. No ORM.
-- Migrations: an own forward-only runner that implements contract §2 (ordered ID, expected source and target version, immutable digest, phases `planned` to `contracted`, durable owner fence, retry after checking recorded progress and real catalog effects). It reuses the journal that migration 0001 already created (`schema_installation`). There are no down migrations: the rollback boundary is a verified forward repair or an isolated restore with a declared loss cut. A shipped migration file is never edited; its digest is part of the journal.
+- Driver: `mysql2`, with exact version pinned at adoption. Use `execute()` (prepared statements) for all statements that take values; never build SQL by string concatenation; no `multipleStatements`; `supportBigNumbers` and `bigNumberStrings` both on so that unsigned 64-bit counters stay lossless (contract §1). Every non-socket connection requires an explicit `ssl` configuration with trusted CA certificates, `rejectUnauthorized: true` and `verifyIdentity: true` for certificate and server identity verification. The process refuses to start if a verified TLS connection cannot be established; plaintext fallback is forbidden. No ORM.
+- Migrations: an own forward-only runner that implements contract §2 (ordered ID, expected source and target version, immutable digest, phases `planned` to `contracted`, durable owner fence, retry after checking recorded progress and real catalog effects). A forward migration must create a per-migration journal table to record each ordered migration ID and immutable digest, along with the progress and fencing required by contract §2. Preserve `schema_installation` as the installation record for 0001 and keep its identity and digest unchanged for the independent verifier. Bootstrap the new journal from that verified record and record the journal-creating migration itself; interruption and retry must reconcile the actual catalog and journal before proceeding. There are no down migrations: the rollback boundary is a verified forward repair or an isolated restore with a declared loss cut. A shipped migration file is never edited; its digest is part of the journal.
 - The runner is a separate command run with the migration account. The API process never runs migrations at startup. At startup it only verifies schema identity, generation, compatible binary set and the server durability settings above, and refuses to serve if any is unverifiable.
 - Accounts: separate application writer (DML on the tables it needs, no DDL), migration, backup/restore and audit-read accounts. Exact grants are written with the implementation.
 - Package and files: a new package under `database/` (source, tests, SQL migrations next to the existing `database/migrations/`). The existing `database/verify_initial_schema.py` stays as the independent verifier of migration 0001 and is not replaced.
@@ -145,7 +145,7 @@ Alternative: a non-locking consistent-snapshot read for the cut. Rejected as the
 **Event compaction.** Events may be compacted only when all of these hold:
 
 1. The event is older than 30 days, by the server commit time of the event.
-2. A verified retained snapshot exists at a cut at or after the event's revision, and compaction removes only the contiguous oldest prefix up to the cut of the oldest snapshot that is kept, so that every kept snapshot still has an unbroken tail to the head.
+2. A verified retained snapshot exists at a cut at or after the event's revision. Compaction removes only a contiguous oldest prefix and preserves a continuous tail from the snapshot chosen as the replay base to the head, as well as the tails required by live pins and authorized replay windows. Retained older snapshots and checkpoints remain self-contained restore points at their own cuts; they do not require a continuous tail to the head.
 3. A backup covers the event and the covering snapshot: a restore-verified (in isolation) backup manifest that records the SQL and log chain containing them and the asset digests (contract §5). This evidence must come from a source independent of the database being compacted, because a restored database cannot vouch for itself.
 4. No unfinished outbox row, recovery pin, authorized replay window or backup pin refers to the event.
 5. The retention rules that the contract requires are approved. The 30 days here is a lead proposal, not an approved retention policy; it needs the owner approval that contract §6 demands before compaction is enabled.
@@ -181,7 +181,7 @@ A crash before step 5 leaves only private unreferenced bytes and an expiring res
 
 ## Contracts and security implications
 
-Contract effects: no change to ADR 0004 or GB-T5.S1. Follow-up migrations are additive and forward-only: (a) a server-time commit timestamp on accepted events and snapshots, which the 30-day and 5-minute rules need because migration 0001 has none; (b) guild capacity and upload reservation relations; (c) any stored width and height per asset; (d) durable scoped cut pins and checkpoint deletion proof; (e) scoped stage ownership, expiry and staging budget accounting. None is written here.
+Contract effects: no change to ADR 0004 or GB-T5.S1. Follow-up migrations are additive and forward-only: (a) a server-time commit timestamp on accepted events and snapshots, which the 30-day and 5-minute rules need because migration 0001 has none; (b) guild capacity and upload reservation relations; (c) any stored width and height per asset; (d) durable scoped cut pins and checkpoint deletion proof; (e) scoped stage ownership, expiry and staging budget accounting; (f) the per-migration journal table and verified bootstrap from the 0001 installation record. None is written here.
 
 Security effects:
 
@@ -208,8 +208,9 @@ No consumer has reviewed this ADR. Nothing below is an approval; it lists what e
 
 Acceptance for the implementation work that follows from this ADR (not for the ADR itself):
 
+- Migration tests for journal bootstrap, multiple ordered IDs and digests, interruption and retry, and the unchanged 0001 verifier; TCP tests for verified TLS, rejected certificates and identity mismatch.
 - Engine tests on MySQL 8.4 and MariaDB 11.4 for: lock-first ordering; error 1205 and 1213 handling; crash before and after `COMMIT`; retry with the same operation ID after a lost acknowledgment; two concurrent identical operations; policy change racing a commit; denial leaves no row in any table.
-- Snapshot and compaction tests with empty-manifest cut pins, interruption, concurrent deletion at checkpoint publication, an incomplete backup, and delivered versus pending outbox rows against migration 0001.
+- Snapshot and compaction tests with an early retained checkpoint and later replay base, authorized replay windows, empty-manifest cut pins, interruption, concurrent deletion at checkpoint publication, an incomplete backup, and delivered versus pending outbox rows against migration 0001.
 - Asset tests: type spoofing, SVG, polyglot, trailing bytes, oversize stream, 40-megapixel and decompression-bomb inputs, path traversal, concurrent uploads at the quota edge, crash at each step, expired reservations and abandoned quarantine reclamation, revocation and deletion during finalization, cross-guild read and delete.
 - Isolated restore of SQL plus assets with measured RPO and RTO (contract §6), run on the target VPS.
 
@@ -231,7 +232,7 @@ Open items and who decides:
 | Metadata stripping | T9 with T5 |
 | Where backup coverage evidence is stored and signed | T11 with T5 |
 | Asset root in the configuration contract | Configuration owner |
-| Follow-up migrations (a) through (e) above | T5 implementation under review |
+| Follow-up migrations (a) through (f) above | T5 implementation under review |
 | Retry bound of three, 500 operations and 5 minutes as tuned values | T5 after the first load measurement |
 
 Not proven in this job (no database server, filesystem fixture, browser, Discord or VPS was used): all engine behavior listed in D3, achieved durability on the VPS, real quota-edge concurrency, decoder resource use, fsync and rename behavior, backup and restore timing, and any Discord or GoDaddy behavior. Review by Data Engineering, security and the consumers above, the repository gates on the pull request, and merge are pending.

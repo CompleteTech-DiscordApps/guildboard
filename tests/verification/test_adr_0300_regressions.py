@@ -59,6 +59,32 @@ class ADR0300RegressionTests(unittest.TestCase):
                      'charged to a finite staging budget until deletion is confirmed'):
             self.assertIn(text, ADR)
 
+    def test_compaction_uses_selected_replay_base(self):
+        for text in ('continuous tail from the snapshot chosen as the replay base',
+                     'older snapshots and checkpoints remain self-contained restore points',
+                     'live pins and authorized replay windows'):
+            self.assertIn(text, ADR)
+        self.assertNotIn('cut of the oldest snapshot that is kept', ADR)
+
+    def test_tcp_requires_verified_tls(self):
+        for text in ('explicit `ssl` configuration', '`rejectUnauthorized: true`',
+                     '`verifyIdentity: true`', 'refuses to start if a verified TLS connection cannot be established'):
+            self.assertIn(text, ADR)
+        self.assertNotIn('TLS verification stays at the driver default', ADR)
+
+    def test_per_migration_journal_preserves_installation(self):
+        for text in ('per-migration journal table', 'Preserve `schema_installation` as the installation record for 0001',
+                     'each ordered migration ID and immutable digest'):
+            self.assertIn(text, ADR)
+        self.assertNotIn('reuses the journal that migration 0001 already created', ADR)
+
+    def test_adr_index_entry(self):
+        index = (Path(__file__).resolve().parents[2] / 'docs/adr/README.md').read_text()
+        row = next((line for line in index.splitlines() if line.startswith('| `0300` |')), '')
+        for text in ('[Database storage and recovery](0300-database-storage-and-recovery.md)',
+                     'Proposed', '/issues/144', '/issues/180', '/issues/187'):
+            self.assertIn(text, row)
+
 
 if __name__ == '__main__':
     unittest.main()
