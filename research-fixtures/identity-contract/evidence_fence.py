@@ -76,7 +76,9 @@ class EvidenceFence:
         previous = self.ownership
         previous_owner = self.owner
         differs = owner != previous_owner
-        if previous is not None and not order_verified:
+        # Proof overrides local request order only for a transfer or conflict.
+        resolves = order_verified and (differs or self.owner_conflict)
+        if previous is not None and not resolves:
             if differs:
                 # Invalidate dependent evidence without refreshing the accepted read.
                 self.owner_conflict = True

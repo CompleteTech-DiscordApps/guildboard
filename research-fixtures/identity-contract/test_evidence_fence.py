@@ -278,14 +278,42 @@ class EvidenceFenceTest(unittest.TestCase):
         self.assertFalse(self.fence.allows(evidence, now=130))
 
     def test_delayed_agreeing_owner_read_preserves_the_current_evidence(self):
-        accepted = self.fence.refresh(
-            "owner", "channel-a", roles=(101, frozenset()), owner=(101, "owner"), completed_at=102
+        for start in (100, 101):
+            for verified in (False, True):
+                with self.subTest(start=start, verified=verified):
+                    fence = EvidenceFence({"channel-a": frozenset()})
+                    accepted = fence.refresh(
+                        "owner", "channel-a", roles=(101, frozenset()),
+                        owner=(101, "owner"), completed_at=102,
+                    )
+                    observation = fence.ownership
+                    delayed = fence.refresh(
+                        "owner", "channel-a", owner=(start, "owner"),
+                        completed_at=103, owner_order_verified=verified,
+                    )
+                    self.assertEqual(delayed, accepted)
+                    self.assertEqual(fence.ownership, observation)
+                    deadline = 101 + MEMBERSHIP_MAX_AGE_SECONDS
+                    self.assertTrue(fence.allows(accepted, now=deadline - 1))
+                    self.assertFalse(fence.allows(delayed, now=deadline))
+
+    def test_verified_owner_reply_can_resolve_a_conflict_or_transfer_despite_earlier_start(self):
+        self.fence.refresh(
+            "owner", "channel-a", roles=(101, frozenset()), owner=(101, "owner")
         )
-        delayed = self.fence.refresh("owner", "channel-a", owner=(100, "owner"), completed_at=103)
-        self.assertEqual(delayed, accepted)
-        deadline = 101 + MEMBERSHIP_MAX_AGE_SECONDS
-        self.assertTrue(self.fence.allows(accepted, now=deadline - 1))
-        self.assertFalse(self.fence.allows(accepted, now=deadline))
+        disputed = self.fence.refresh("owner", "channel-a", owner=(102, "other"))
+        self.assertFalse(self.fence.allows(disputed, now=102))
+        resolved = self.fence.refresh(
+            "owner", "channel-a", owner=(100, "owner"), completed_at=103,
+            owner_order_verified=True,
+        )
+        self.assertTrue(self.fence.allows(resolved, now=103))
+        transferred = self.fence.refresh(
+            "other", "channel-a", roles=(104, frozenset()), owner=(100, "other"),
+            completed_at=104, owner_order_verified=True,
+        )
+        self.assertFalse(self.fence.allows(resolved, now=104))
+        self.assertTrue(self.fence.allows(transferred, now=104))
 
     def test_owner_conflict_cannot_renew_accepted_ownership(self):
         deadline = 100 + MEMBERSHIP_MAX_AGE_SECONDS
