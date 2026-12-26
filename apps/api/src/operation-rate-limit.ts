@@ -11,8 +11,9 @@ export interface BucketState {
 }
 
 /** Must serialize updates across all processes for each verified guild/user pair.
- * An undefined state means no existing bucket, not an unavailable store. A
- * result with no state must leave the stored value unchanged. */
+ * Pass undefined only for a confirmed miss; it starts a full bucket. Preserve
+ * depleted state, signal lookup failures, and leave stored state unchanged when
+ * no update is returned. */
 export interface SharedBucketPort {
   transact(
     guildRef: string,
@@ -34,9 +35,9 @@ export async function consumeOperationToken(
 ): Promise<RateDecision> {
   try {
     if (!ref(guildRef) || !ref(userRef)) return unavailable;
-    const now = clock();
-    if (!Number.isSafeInteger(now) || now < 0) return unavailable;
     const decision = await port.transact(guildRef, userRef, (state) => {
+      const now = clock();
+      if (!Number.isSafeInteger(now) || now < 0) return { decision: unavailable };
       if (
         state !== undefined &&
         (!Number.isSafeInteger(state.timestampMs) ||

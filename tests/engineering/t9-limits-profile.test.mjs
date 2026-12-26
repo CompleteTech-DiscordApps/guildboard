@@ -105,3 +105,60 @@ test("bad scope, clock, store failure and clock regression fail closed", async (
   assert.deepEqual(await consumeOperationToken(shared, () => 9, "g", "u"), unavailable);
   assert.deepEqual([...shared.states], before);
 });
+
+test("clock is read in serialized order even when overlapping calls execute in reverse", async () => {
+  const pending = [];
+  let state;
+  let now = 0;
+  const shared = {
+    transact(_guild, _user, update) {
+      return new Promise((resolve) =>
+        pending.push(() => {
+          const result = update(state);
+          if (result.state) state = result.state;
+          resolve(result.decision);
+        }),
+      );
+    },
+  };
+  const first = consumeOperationToken(shared, () => now, "g", "u");
+  now = 1;
+  const second = consumeOperationToken(shared, () => now, "g", "u");
+  pending[1]();
+  now = 2;
+  pending[0]();
+  assert.deepEqual(await Promise.all([first, second]), [{ ok: true }, { ok: true }]);
+  assert.deepEqual(state, { milliTokens: 58030, timestampMs: 2 });
+});
+
+test("confirmed miss starts full; depleted state and failed lookup do not reset it", async () => {
+  const shared = store();
+  assert.deepEqual(await consumeOperationToken(shared, () => 10, "g", "u"), { ok: true });
+  assert.deepEqual(shared.states.get(JSON.stringify(["g", "u"])), {
+    milliTokens: 59000,
+    timestampMs: 10,
+  });
+  shared.states.set(JSON.stringify(["g", "u"]), { milliTokens: 0, timestampMs: 10 });
+  assert.deepEqual(await consumeOperationToken(shared, () => 10, "g", "u"), {
+    ok: false,
+    code: "RATE_LIMITED",
+    retryAfterMs: 34,
+  });
+  assert.deepEqual(shared.states.get(JSON.stringify(["g", "u"])), {
+    milliTokens: 0,
+    timestampMs: 10,
+  });
+  assert.deepEqual(
+    await consumeOperationToken(
+      {
+        transact: async () => {
+          throw Error();
+        },
+      },
+      () => 10,
+      "g",
+      "u",
+    ),
+    unavailable,
+  );
+});
