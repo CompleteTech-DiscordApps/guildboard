@@ -57,11 +57,9 @@ jobs:
           mkdir -p "$client_dir"
           chmod 0700 "$client_dir"
           if [ "$ENGINE" = "mysql" ]; then
-            if ! command -v mysql >/dev/null 2>&1 || ! env -i "$(command -v mysql)" --no-defaults --no-login-paths --version >/dev/null 2>&1; then
-              sudo DEBIAN_FRONTEND=noninteractive apt-get update
-              sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mysql-client-core-8.0
-            fi
-            cp -L "$(command -v mysql)" "$client_dir/mysql"
+            # The runner's client is 8.0 and lacks --no-login-paths, so use the client of the pinned engine image.
+            printf '#!/bin/sh\nexec %s run -i --rm --pull=never --network=none --user %s:%s -v %s:%s --entrypoint mysql %s "$@"\n' \
+              "$(command -v docker)" "$(id -u)" "$(id -g)" "$RUNNER_TEMP" "$RUNNER_TEMP" "$ENGINE_IMAGE" > "$client_dir/mysql"
             chmod 0700 "$client_dir/mysql"
             env -i "$client_dir/mysql" --no-defaults --no-login-paths --version
             echo "GB_CLIENT_BIN=$client_dir/mysql" >> "$GITHUB_ENV"
