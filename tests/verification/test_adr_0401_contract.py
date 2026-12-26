@@ -1,5 +1,6 @@
 """Regression checks for the T12 harness decision and handoff."""
 import json
+import re
 import runpy
 import unittest
 from pathlib import Path
@@ -45,6 +46,16 @@ class TestHarnessDecision(unittest.TestCase):
         self.assertNotIn("ADR index job", ADR)
         self.assertNotIn("ADR index updates", ADR)
         self.assertNotIn("ADR index edit", HANDOFF)
+
+    def test_adr_index_lists_all_numbered_records_once_in_order(self):
+        adr_directory = ROOT / "docs/adr"
+        expected = [
+            (path.name[:4], path.name)
+            for path in sorted(adr_directory.glob("[0-9][0-9][0-9][0-9]-*.md"))
+        ]
+        index = (adr_directory / "README.md").read_text()
+        entries = re.findall(r"^\| `([0-9]{4})` \| \[[^\]]+\]\(([^)]+)\) \|", index, re.MULTILINE)
+        self.assertEqual(entries, expected)
 
     def test_denials_allow_only_approved_redacted_audits(self):
         self.assertGreaterEqual(ADR.count("separately approved redacted denial audit"), 4)
