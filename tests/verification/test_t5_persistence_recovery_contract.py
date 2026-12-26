@@ -177,6 +177,10 @@ class Disaster:
     checkpoint: int = 4
     anchored_head: int = 6
     audit_tail: tuple = (5, 6)
+    audit_retention_current: bool = True
+    audit_hold_custody_verified: bool = True
+    audit_history: tuple = (5, 6)
+    audit_export: tuple = (5, 6)
     generation_fenced: bool = True
     lineage_receipts_verified: bool = True
 
@@ -335,6 +339,8 @@ def disaster_attempt(case, history=History(), target_lineage="lineage-b", proven
         case.applied_markers == tuple(range(case.deletion_cut + 1, case.current_watermark + 1)),
         case.checkpoint <= case.anchored_head,
         case.audit_tail == tuple(range(case.checkpoint + 1, case.anchored_head + 1)),
+        case.audit_retention_current, case.audit_hold_custody_verified,
+        case.audit_history == case.audit_tail, case.audit_export == case.audit_tail,
     ))
     promoted = history.promote(target_lineage, reservation, proven_complete, allocator=allocator) if verified else None
     if promoted is None:
@@ -621,6 +627,30 @@ class ContractScenarios(unittest.TestCase):
                       {"restored_reference_set": "references-b"}):
             with self.subTest(claim=claim):
                 self.assertEqual(disaster_result(replace(valid, **claim)), ("ISOLATED", []))
+
+    def test_disaster_excludes_audit_segment_purged_after_backup(self):
+        backup_tail = (4, 5, 6)
+        backup = Disaster(checkpoint=3, audit_tail=backup_tail,
+                          audit_history=backup_tail, audit_export=backup_tail)
+        self.assertEqual(disaster_result(backup), ("EXPOSED", ["exposure"]))
+
+        # The eligible backup still has segment 4. The current checkpoint is 4
+        # after expiry, and the retained tail still verifies to live head 6.
+        retained_tail = (5, 6)
+        recovered = replace(backup, checkpoint=4, audit_tail=retained_tail)
+        self.assertEqual(disaster_result(recovered), ("ISOLATED", []))
+        for stale_projection in ("audit_history", "audit_export"):
+            with self.subTest(stale_projection=stale_projection):
+                projections = dict.fromkeys(("audit_history", "audit_export"), retained_tail)
+                projections[stale_projection] = backup_tail
+                self.assertEqual(disaster_result(replace(recovered, **projections)), ("ISOLATED", []))
+
+        reconciled = replace(recovered, audit_history=retained_tail, audit_export=retained_tail)
+        self.assertEqual(disaster_result(reconciled), ("EXPOSED", ["exposure"]))
+        for missing_proof in ("audit_retention_current", "audit_hold_custody_verified"):
+            with self.subTest(missing_proof=missing_proof):
+                self.assertEqual(disaster_result(replace(reconciled, **{missing_proof: False})),
+                                 ("ISOLATED", []))
 
     def test_disaster_promotion_stays_isolated_for_previously_used_lineages(self):
         allocator = AllocatorAuthority()

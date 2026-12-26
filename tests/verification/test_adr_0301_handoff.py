@@ -1,10 +1,18 @@
 """Regression checks for ADR 0301's consumer obligations, not runtime proof."""
+import re
 import unittest
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
-ADR = (ROOT / 'docs/adr/0301-limits-retention-and-audit.md').read_text()
+ADR_DIR = ROOT / 'docs/adr'
+ADR_ENTRIES = (
+    (301, '0301-limits-retention-and-audit.md', (301, 308)),
+    (400, '0400-activity-interface.md', (228, 229)),
+)
+ADR_SOURCES = {number: (ADR_DIR / path).read_text() for number, path, _ in ADR_ENTRIES}
+ADR = ADR_SOURCES[301]
+INDEX = (ADR_DIR / 'README.md').read_text()
 
 
 class Adr0301HandoffTest(unittest.TestCase):
@@ -13,21 +21,41 @@ class Adr0301HandoffTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, ADR)
 
-    def test_index_lists_both_proposed_adrs_and_their_issues_in_order(self):
-        index = (ROOT / 'docs/adr/README.md').read_text()
+    def assert_adr_index(self, index, sources):
         rows = [line for line in index.split('## ADR index', 1)[1].splitlines() if line.startswith('| `')]
         numbers = [int(row.split('`')[1]) for row in rows]
         self.assertEqual(numbers, sorted(set(numbers)))
         entries = dict(zip(numbers, rows))
-        for number, path, issues in (
-            (301, '0301-limits-retention-and-audit.md', (301, 308)),
-            (400, '0400-activity-interface.md', (228, 229)),
-        ):
-            with self.subTest(adr=path):
-                self.assertIn(number, entries)
-                row = entries[number]
-                for part in (f']({path})', '| Proposed |', *(f'/issues/{issue})' for issue in issues)):
-                    self.assertIn(part, row)
+        for number, path, issues in ADR_ENTRIES:
+            self.assertIn(number, entries)
+            row = entries[number]
+            for part in (f']({path})', *(f'/issues/{issue})' for issue in issues)):
+                self.assertIn(part, row)
+            status = re.search(r'^Status:\s+\**([A-Za-z]+)\b', sources[number], re.MULTILINE)
+            self.assertIsNotNone(status, path)
+            # The index records the lifecycle state. Either source may add qualifications.
+            index_status = re.match(r'\s*\**([A-Za-z]+)\b', row.split('|')[3])
+            self.assertIsNotNone(index_status, path)
+            self.assertEqual(index_status[1].casefold(), status[1].casefold(), path)
+
+    def test_index_lists_both_adrs_with_current_status_and_issues_in_order(self):
+        self.assert_adr_index(INDEX, ADR_SOURCES)
+
+    def test_index_accepts_matching_status_changes_for_either_adr(self):
+        for number, path, _ in ADR_ENTRIES:
+            row = next(line for line in INDEX.splitlines() if line.startswith(f'| `{number:04d}` |'))
+            for status in ('Accepted', 'Superseded'):
+                with self.subTest(adr=path, status=status):
+                    cells = row.split('|')
+                    cells[3] = f' {status} '
+                    index = INDEX.replace(row, '|'.join(cells))
+                    source = re.sub(r'^Status:.*$', f'Status: **{status.lower()}**, 2026-12-26.',
+                                    ADR_SOURCES[number], count=1, flags=re.MULTILINE)
+                    self.assert_adr_index(index, {**ADR_SOURCES, number: source})
+                    cells[3] = ' Deprecated '
+                    with self.assertRaises(AssertionError):
+                        self.assert_adr_index(INDEX.replace(row, '|'.join(cells)),
+                                              {**ADR_SOURCES, number: source})
 
     def test_rate_scope_and_multi_guild_estimate_in_handoff(self):
         self.requires('30 operations per second per user per guild, burst 60',
@@ -102,6 +130,21 @@ class Adr0301HandoffTest(unittest.TestCase):
         self.requires('every retained segment from independently trusted checkpoints through the live accepted head',
                       'continued audited appends beyond the current 4,096-record model ceiling',
                       'verification of all retained segments after expiry')
+
+    def test_audit_restore_reconciles_retention_before_exposure(self):
+        self.requires('Before a recovered generation serves audit history or exports',
+                      'independently verify and apply the current expiry and approved hold decisions',
+                      'expiry and hold changes since the backup',
+                      'Keep expired records out of history and exports',
+                      'only within its approved scope and custody',
+                      'Recheck and reconcile at the exposure fence, ordered against expiry and hold changes')
+        acceptance = next(line for line in ADR.splitlines() if line.startswith('| T12 audit restore |'))
+        for phrase in ('expired and was purged after the backup',
+                       'inaccessible through history and exports',
+                       'retained history verifies from the expiry checkpoint through the live accepted head',
+                       'hold placed or released after the backup',
+                       'keep recovery isolated'):
+            self.assertIn(phrase, acceptance)
 
     def test_receipt_retry_precedes_new_write_quota(self):
         self.requires('separately bounded ingress path',
