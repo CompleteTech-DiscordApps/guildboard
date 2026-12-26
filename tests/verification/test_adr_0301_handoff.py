@@ -36,6 +36,34 @@ class Adr0301HandoffTest(unittest.TestCase):
                       'Replay from the independent store must work without the source database',
                       'Replay delete, authorized restore and re-delete from an older backup with the source database unavailable')
 
+    def test_retention_uses_verified_age_bounds(self):
+        self.requires('fresh, verified clock-error bound from an independent time source',
+                      'earliest possible current time minus the latest possible trigger time',
+                      'latest possible current time minus the earliest possible trigger time',
+                      'Do not use uncertain backup age to remove it from marker coverage',
+                      'Retention activation waits for approval and verification of this time policy')
+        failure = next(line for line in ADR.splitlines() if line.startswith('| Trusted time '))
+        for phrase in ('missing, stale or outside the approved bound', 'backup pruning',
+                       'log expiry', 'marker removal', 'audit segment expiry'):
+            self.assertIn(phrase, failure)
+        acceptance = next(line for line in ADR.splitlines() if line.startswith('| T12 time bounds |'))
+        for phrase in ('31-day forward clock jump', 'slow trigger clock', 'no early expiry'):
+            self.assertIn(phrase, acceptance)
+
+    def test_marker_publication_fences_source_loss(self):
+        self.requires('Before the source transaction can commit',
+                      'durably record an authenticated pending transition in the independent store',
+                      'before acknowledging either transition or exposing a restore',
+                      'Withhold success, including on retry',
+                      'A later transition must wait for any earlier unresolved transition',
+                      'a pending transition keeps recovery isolated',
+                      'proof of commit or proof that the transaction cannot commit')
+        acceptance = next(line for line in ADR.splitlines() if line.startswith('| T12 marker publication |'))
+        for phrase in ('after local commit and before independent marker publication',
+                       'no success acknowledgment', 'keep the older backup isolated',
+                       'race exposure with a new pending deletion'):
+            self.assertIn(phrase, acceptance)
+
     def test_duplicate_key_requires_handler_rollback_and_mysql_acceptance(self):
         self.requires('InnoDB rolls back the failed statement only',
                       'transaction handler must roll back the entire transaction',
