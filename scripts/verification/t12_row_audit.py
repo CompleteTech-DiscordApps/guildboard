@@ -76,22 +76,32 @@ class AuthorityRegistry:
     grants: dict
 
 
+def _grant_matches(registry, ref, purpose, subject, current, since=None):
+    issuer = registry.issuers[purpose, ref]
+    grant = registry.grants[ref]
+    token(issuer)
+    closed(grant, "subject authorityRef issuedAt expiresAt decision")
+    token(grant["authorityRef"])
+    token(grant["decision"])
+    require(grant["decision"] in {"approved", "withdrawn"})
+    issued, expires = instant(grant["issuedAt"]), instant(grant["expiresAt"])
+    if purpose in {"qualification", "prerequisite"}:
+        binding = grant["subject"]
+        require(type(binding) is list and len(binding) == len(subject))
+        for value in binding[:-1]:
+            token(value)
+        require(binding[-2] in CLASS_BY_ROW)
+        hex_value(binding[-1], 64)
+    return (grant["authorityRef"] == issuer and encode(grant["subject"]) == encode(subject)
+            and grant["decision"] == "approved" and issued <= (since or current) <= current < expires)
+
+
 def current_grant(registry, ref, purpose, subject, current, since=None):
     if not valid_authorities(registry):
         return False
-    issuer = registry.issuers.get((purpose, ref))
-    grant = registry.grants.get(ref)
-    if issuer is None or grant is None:
-        return False
     try:
-        closed(grant, "subject authorityRef issuedAt expiresAt decision")
-        token(grant["authorityRef"])
-        token(grant["decision"])
-        require(grant["decision"] in {"approved", "withdrawn"})
-        issued, expires = instant(grant["issuedAt"]), instant(grant["expiresAt"])
-        return (grant["authorityRef"] == issuer and encode(grant["subject"]) == encode(subject)
-                and grant["decision"] == "approved" and issued <= (since or current) <= current < expires)
-    except (TypeError, ValueError):
+        return _grant_matches(registry, ref, purpose, subject, current, since)
+    except (KeyError, TypeError, ValueError):
         return False
 
 
@@ -138,6 +148,7 @@ def qualifies(data, key, registry, artifact, observation, inventory, trusted_tim
         hex_value(observed["artifactSha256"], 64)
         for field in ("requirementId", "gateRow", "runId", "observerRef", "environmentId", "configurationRef"):
             token(observed[field])
+        require(observed["gateRow"] in CLASS_BY_ROW)
     for observed, field, allowed in (
         (observation, "executionState", STATES), (observation, "result", RESULTS),
         (inventory, "cleanup", CLEANUP),
@@ -155,11 +166,14 @@ def qualifies(data, key, registry, artifact, observation, inventory, trusted_tim
                "environmentId": record["environmentId"], "configurationRef": approval["configurationRef"],
                "artifactSha256": record["artifactSha256"]}
     cleanup = "verified" if approval["resourceful"] else "untouched"
-    refs = [("qualification", approval["authorityRef"]),
-            *(("prerequisite", ref) for ref in approval["prerequisiteRefs"])]
-    require(all(ref in authorities.grants and (purpose, ref) in authorities.issuers
-                for purpose, ref in refs), "DEPENDENCY_UNAVAILABLE")
     subject = [*key, digest(encode(approval))]
+    grants = [("qualification", approval["authorityRef"], subject),
+              *(("prerequisite", ref, [ref, *subject]) for ref in approval["prerequisiteRefs"])]
+    require(all(ref in authorities.grants and (purpose, ref) in authorities.issuers
+                for purpose, ref, _ in grants), "DEPENDENCY_UNAVAILABLE")
+    # Evaluate every grant before a mismatch can short-circuit validation.
+    matches = [_grant_matches(authorities, ref, purpose, expected, current, executed)
+               for purpose, ref, expected in grants]
     outcome = Outcome.INELIGIBLE
     if (
         (record["requirementId"], record["gateRow"]) == key
@@ -167,9 +181,7 @@ def qualifies(data, key, registry, artifact, observation, inventory, trusted_tim
         and encode({key: evidence[key] for key in METADATA.split()}) == encode(approval["metadata"])
         and approval["supportedConfiguration"]
         and current < fresh_until
-        and current_grant(authorities, approval["authorityRef"], "qualification", subject, current, executed)
-        and all(current_grant(authorities, ref, "prerequisite", [ref, *subject], current, executed)
-                for ref in approval["prerequisiteRefs"])
+        and all(matches)
         and record["runId"] == approval["runId"]
         and record["artifactSha256"] == approval["artifactSha256"] == digest(artifact)
         and all(observation[key] == inventory[key] == value for key, value in binding.items())

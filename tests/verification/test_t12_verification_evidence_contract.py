@@ -769,6 +769,60 @@ class VerificationEvidenceContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "INVALID_RECORD"):
             passing(encode(record), row, sparse_registry, artifact, observation, inventory, current, authorities)
 
+    def test_row_grant_outcomes(self):
+        for purpose in ("qualification", "prerequisite"):
+            record, key, registry, *inputs, current, authorities = self.qualification_inputs()
+            approval = registry[key]
+            ref = approval["authorityRef"] if purpose == "qualification" else approval["prerequisiteRefs"][0]
+            args = (encode(record), key, registry, *inputs, current, authorities)
+            grant = authorities.grants[ref]
+            authorities.issuers[purpose, ref] = []
+            with self.assertRaisesRegex(ValueError, "^INVALID_RECORD$"):
+                qualifies(*args)
+            authorities.issuers[purpose, ref] = grant["authorityRef"]
+            prefix = grant["subject"][:-2]
+            checksum = grant["subject"][-1]
+            for field, value in (("expiresAt", "not-a-date"), ("issuedAt", None),
+                                 ("decision", "unknown"), ("authorityRef", []),
+                                 ("subject", None), ("extra", "field"),
+                                 ("subject", [*prefix, "unknown", checksum]),
+                                 ("subject", [*prefix, "offline", "bad-digest"])):
+                with self.subTest(purpose=purpose, malformed=field):
+                    authorities.grants[ref] = {**grant, field: value}
+                    with self.assertRaisesRegex(ValueError, "^INVALID_RECORD$"):
+                        qualifies(*args)
+            for field, value in (("expiresAt", current), ("decision", "withdrawn"),
+                                 ("authorityRef", "another-issuer"),
+                                 ("subject", [*prefix, "local", checksum])):
+                with self.subTest(purpose=purpose, mismatch=field):
+                    authorities.grants[ref] = {**grant, field: value}
+                    self.assertIs(qualifies(*args).outcome, Outcome.INELIGIBLE)
+            del authorities.grants[ref]
+            with self.assertRaisesRegex(ValueError, "^DEPENDENCY_UNAVAILABLE$"):
+                qualifies(*args)
+
+    def test_invalid_later_grant_surfaces_even_when_ineligible(self):
+        record, key, registry, *inputs, authorities = self.qualification_inputs()
+        approval = registry[key]
+        approval["prerequisiteRefs"].append("second")
+        self.approve_row(authorities, key, approval)
+        authorities.grants[approval["authorityRef"]]["decision"] = "withdrawn"
+        authorities.grants["second"]["expiresAt"] = "not-a-date"
+        with self.assertRaisesRegex(ValueError, "^INVALID_RECORD$"):
+            qualifies(encode(record), key, registry, *inputs, authorities)
+
+    def test_observed_gate_row_must_be_known_before_binding(self):
+        record, key, registry, artifact, result, inventory, *rest = self.qualification_inputs()
+        inputs = (key, registry, artifact, result, inventory, *rest)
+        for observed in (result, inventory):
+            with self.subTest(observer=observed["observerRef"]):
+                observed["gateRow"] = "unknown"
+                with self.assertRaisesRegex(ValueError, "^INVALID_RECORD$"):
+                    qualifies(encode(record), *inputs)
+                observed["gateRow"] = "local"
+                self.assertIs(qualifies(encode(record), *inputs).outcome, Outcome.INELIGIBLE)
+                observed["gateRow"] = record["gateRow"]
+
     def test_missing_independent_issuer_keeps_qualification_unavailable(self):
         record, key, registry, artifact, observation, inventory, current, authorities = self.qualification_inputs()
         authorities.issuers.pop(("qualification", registry[key]["authorityRef"]))
