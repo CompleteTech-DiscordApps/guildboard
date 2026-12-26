@@ -103,6 +103,84 @@ class DeploymentAdrTests(unittest.TestCase):
             table_row(ADR, "Renewal has signaled Nginx but only the old activation ID is visible"),
         )
 
+    def test_serving_slot_rotation_reopens_only_after_restart_checks(self):
+        secrets = decision(4)
+        restart = re.findall(r"^\d+\. (.+)$", secrets, re.M)
+        self.assertEqual(len(restart), 5)
+        for step, required in zip(
+            restart,
+            (
+                r"Take the rollout lock.*reconcile.*[Rr]ecord durable restart intent",
+                r"Close admission.*existing WebSockets.*drain.*quiescence.*work accounting",
+                r"atomically rename.*[Rr]estart the serving slot with admission closed",
+                r"current credentials.*prepared readiness.*loaded route.*explicitly reopen",
+                r"public HTTPS and WSS.*each published address family.*before resolving",
+            ),
+        ):
+            self.assertRegex(step, required)
+        self.assertRegex(secrets, r"close admission again.*intent pending")
+        self.assertRegex(secrets, r"unplanned restart.*same reopening checks")
+        self.assertRegex(
+            table_row(ADR, "Serving slot restarts during secret rotation"),
+            r"prepared readiness.*admission closed.*explicit reopening.*HTTPS and WSS",
+        )
+
+    def test_all_admission_paths_require_current_credentials_for_this_invocation(self):
+        secrets = decision(4)
+        rollout = decision(6)
+        self.assertRegex(secrets, r"current root-only source files.*systemd credential snapshot")
+        self.assertRegex(secrets, r"validated and loaded.*same invocation.*admission")
+        self.assertRegex(rollout, r"every admission opening.*D4.*current credentials")
+        for outcome in ("KEEP_PREVIOUS", "ROLL_BACK_BINARY"):
+            with self.subTest(outcome=outcome):
+                self.assertRegex(
+                    table_row(rollout, f"`{outcome}`"),
+                    r"verify current credentials.*(?:allow previous admission|reopening)",
+                )
+        self.assertRegex(
+            table_row(ADR, "Warm previous slot holds stale credentials"),
+            r"stays fenced.*[Rr]estart.*verify current credentials.*before reopening",
+        )
+
+    def test_renewal_reconciles_served_leaf_even_without_a_hook_marker(self):
+        renewal = decision(9)
+        self.assertRegex(renewal, r"periodic reconciliation.*independently of.*deploy hook")
+        self.assertRegex(renewal, r"no marker.*skips renewal")
+        self.assertRegex(renewal, r"installed leaf.*served leaf.*each published address.*address family")
+        self.assertRegex(renewal, r"mismatch.*record.*pending.*guarded reload")
+        self.assertRegex(
+            renewal, r"Clear the obligation only after.*installed leaf.*chain and expiry"
+        )
+        self.assertRegex(
+            table_row(ADR, "Certbot installs a certificate but the hook never records a marker"),
+            r"even when Certbot skips renewal.*guarded reload.*all published addresses",
+        )
+
+    def test_http_host_is_checked_separately_from_tls_sni(self):
+        network = decision(8)
+        self.assertRegex(network, r"default HTTP server.*both ports.*reject")
+        self.assertRegex(network, r"require an explicit approved HTTP authority.*including after TLS")
+        self.assertRegex(network, r"redirects and ACME challenges only for approved hosts")
+        self.assertRegex(
+            table_row(decision(7), "External synthetic"),
+            r"port 80.*port 443 after a successful TLS handshake with approved SNI",
+        )
+        self.assertRegex(
+            table_row(ADR, "Approved TLS SNI with an unapproved HTTP Host"),
+            r"HTTP request is rejected.*no redirect, challenge, static file or proxy response",
+        )
+
+    def test_nginx_failure_diagnostics_follow_the_t11_allowlist(self):
+        network = decision(8)
+        self.assertRegex(network, r"T11 Telemetry v1.*both access and error logging")
+        self.assertRegex(network, r"access records.*fixed fields.*classified outcomes")
+        self.assertRegex(network, r"error_log /dev/null;.*main.*server.*location")
+        self.assertRegex(network, r"prevent raw diagnostics.*stderr.*journal.*export")
+        self.assertRegex(
+            table_row(ADR, "Upstream failure with synthetic private identifiers in the request"),
+            r"path and query.*absent.*access and error logs.*journal.*exports",
+        )
+
     def test_backup_can_read_renamed_final_files_but_not_quarantine(self):
         layout = decision(3)
         for directory, access in (
