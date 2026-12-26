@@ -129,6 +129,7 @@ function state() {
     const status = el("save-status");
     return {
       phase: status.dataset.phase,
+      status: status.textContent,
       operation: status.dataset.operation,
       accepted: ["accepted-text", "accepted-x", "accepted-revision"].map((id) => el(id)?.textContent.trim()),
       fields: ["note-text", "note-x"].map((id) => el(id)?.value),
@@ -187,6 +188,38 @@ after(async () => {
   }
   assert.deepEqual(requests, [], "Fixture made no network requests");
   assert.deepEqual(scriptErrors, [], "Fixture had no uncaught browser errors");
+});
+
+test("shell uses each Discord safe-area inset before the browser inset", async () => {
+  await open();
+  const browserInsets = { top: 9, right: 10, bottom: 0, left: 12 };
+  const discordInsets = { top: 21, right: 0, bottom: 34, left: 25 };
+  const edges = Object.keys(browserInsets);
+  const padding = () => evaluate((edges) => {
+    const style = getComputedStyle(document.getElementById("shell"));
+    return edges.map((edge) => parseFloat(style.getPropertyValue("padding-" + edge)));
+  }, edges);
+  const baseline = await padding();
+  const withInsets = (insets) => edges.map((edge, index) => baseline[index] + insets[edge]);
+  await command("Emulation.setSafeAreaInsetsOverride", { insets: browserInsets });
+  try {
+    await evaluate((insets) => {
+      for (const [edge, inset] of Object.entries(insets)) {
+        document.documentElement.style.setProperty(`--discord-safe-area-inset-${edge}`, `${inset}px`);
+      }
+    }, discordInsets);
+    assert.deepEqual(await padding(), withInsets(discordInsets));
+
+    await evaluate((edges) => {
+      for (const edge of edges) {
+        document.documentElement.style.removeProperty(`--discord-safe-area-inset-${edge}`);
+      }
+    }, edges);
+    assert.deepEqual(await padding(), withInsets(browserInsets));
+  } finally {
+    await command("Emulation.setSafeAreaInsetsOverride", { insets: {} });
+  }
+  assert.deepEqual(await padding(), baseline);
 });
 
 test("native keyboard order, skip link, dialog containment and focus return", async () => {
@@ -469,5 +502,227 @@ test("viewer, unavailable prerequisite and invalid configuration fail closed", a
     assert.equal(after.phase, phase);
     assert.equal(after.operation, undefined);
     assert.deepEqual(after.accepted, before.accepted);
+  }
+});
+
+test("confirmed write loss preserves read navigation and fences new saves", async () => {
+  for (const pendingReceipt of [false, true]) {
+    for (const focusTarget of ["note-text", "details-close"]) {
+      await open();
+      await edit("note-text", "Draft after access change");
+      if (pendingReceipt) await click("save");
+      if (focusTarget === "details-close") await click("board-details");
+      else await focus(focusTarget);
+      await click("lose-write");
+      let result = await state();
+      assert.equal(result.phase, pendingReceipt ? "view-pending" : "view-only");
+      assert.equal(result.status,
+        pendingReceipt ? "View only. Waiting for a simulated receipt." : "View only. Editing requires the editor role.");
+      assert.deepEqual(result.locked, [true, true]);
+      assert.equal(await active(), focusTarget === "details-close" ? "details-close" : "board-details");
+      assert.equal(await evaluate(() => document.getElementById("board-details").hidden), false);
+      const before = result;
+      await click("save");
+      assert.deepEqual(await state(), before);
+      if (pendingReceipt) {
+        await click("accept");
+        result = await state();
+        assert.equal(result.status, "Saved revision 1 (simulated). View only. Editing requires the editor role.");
+        assert.equal(result.phase, "view-saved");
+        assert.deepEqual(result.accepted, ["Draft after access change", "20", "1"]);
+        assert.deepEqual(result.locked, [true, true]);
+        assert.equal(await evaluate(() => document.getElementById("save").getAttribute("aria-disabled")), "true");
+        await click("save");
+        await click("accept");
+        assert.deepEqual(await state(), result);
+      }
+    }
+  }
+});
+
+test("write loss and save outcomes remain accessible in the open dialog", async () => {
+  async function expectDialogFeedback(role, message) {
+    assert.equal(await evaluate(() => document.getElementById("details-dialog").matches(":modal")), true);
+    assert.equal(await active(), "details-close");
+    const { nodes } = await command("Accessibility.getFullAXTree");
+    const dialog = nodes.find((node) => !node.ignored && node.role?.value === "dialog" && node.name?.value === "Board details");
+    assert.ok(dialog, "Board details is exposed as a dialog");
+    const region = nodes.find((node) => !node.ignored && node.parentId === dialog.nodeId && node.role?.value === role);
+    assert.ok(region, `The dialog exposes a ${role} region`);
+    assert.ok(region.properties.some((property) => property.name === "live" && property.value.value ===
+      (role === "status" ? "polite" : "assertive")), `The ${role} region is live`);
+    assert.ok(nodes.some((node) => !node.ignored && node.parentId === region.nodeId &&
+      node.role?.value === "StaticText" && node.name?.value === message), `The dialog exposes: ${message}`);
+  }
+
+  for (const outcome of [null, "accept", "reject"]) {
+    await open();
+    if (outcome) {
+      await edit("note-text", "Draft with dialog open");
+      await click("save");
+    }
+    await click("board-details");
+    await click("lose-write");
+    const restriction = "View only. Editing requires the editor role.";
+    if (!outcome) {
+      await expectDialogFeedback("status", restriction);
+      continue;
+    }
+    await expectDialogFeedback("status", "View only. Waiting for a simulated receipt.");
+    await click("interrupt");
+    await expectDialogFeedback("status", "View only. Connection interrupted. Save outcome unknown.");
+    await click("reconnect");
+    await expectDialogFeedback("status", "View only. Waiting for a simulated receipt.");
+
+    await click(outcome);
+    if (outcome === "accept") {
+      await expectDialogFeedback("status", `Saved revision 1 (simulated). ${restriction}`);
+    } else {
+      await expectDialogFeedback("status", restriction);
+      await expectDialogFeedback("alert", "The simulated save was rejected. Editing requires the editor role.");
+    }
+    await press("Escape");
+    assert.equal(await active(), "board-details");
+    if (outcome === "accept") {
+      await click("board-details");
+      await click("lose-read");
+      assert.equal(await active(), "save-status");
+      assert.equal((await state()).status, "Board unavailable.");
+      assert.equal(await evaluate(() => document.getElementById("details-status").textContent), "Board unavailable.");
+      const tree = await command("Accessibility.getFullAXTree");
+      assert.doesNotMatch(JSON.stringify(tree), /Saved revision|Draft with dialog open|Board details/);
+    }
+  }
+});
+
+test("write loss during interrupted saves keeps receipt reconciliation read-only", async () => {
+  for (const reconnectFirst of [false, true]) {
+    await open();
+    await edit("note-text", "Interrupted save");
+    await click("save");
+    const pendingSave = await state();
+    await click("interrupt");
+    if (reconnectFirst) await click("reconnect");
+    await click("lose-write");
+    let result = await state();
+    assert.equal(result.phase, reconnectFirst ? "view-pending" : "view-unconfirmed");
+    assert.equal(result.operation, pendingSave.operation);
+    assert.deepEqual(result.accepted, pendingSave.accepted);
+    assert.deepEqual(result.locked, [true, true]);
+    assert.match(await evaluate(() => document.getElementById("save-status").textContent),
+      reconnectFirst ? /Waiting for a simulated receipt/ : /Save outcome unknown/);
+    const before = result;
+    for (const id of ["save", "stale-receipt"]) await click(id);
+    assert.deepEqual(await state(), before);
+    if (!reconnectFirst) {
+      await click("accept");
+      assert.deepEqual(await state(), before);
+      assert.equal(await evaluate(() => document.getElementById("reconnect").getAttribute("aria-disabled")), "false");
+      await click("reconnect");
+      assert.equal((await state()).phase, "view-pending");
+    }
+    await click("accept");
+    result = await state();
+    assert.equal(result.phase, "view-saved");
+    assert.equal(result.operation, undefined);
+    assert.deepEqual(result.accepted, ["Interrupted save", "20", "1"]);
+    assert.deepEqual(result.locked, [true, true]);
+    await click("save");
+    await click("accept");
+    assert.deepEqual(await state(), result);
+  }
+  await open();
+  await edit("note-text", "Withdraw interrupted save");
+  await click("save");
+  await click("interrupt");
+  await click("lose-write");
+  await click("lose-read");
+  const withdrawn = await state();
+  for (const id of ["reconnect", "accept", "save"]) await click(id);
+  assert.deepEqual(await state(), withdrawn);
+  assert.deepEqual(withdrawn.accepted, ["", "", ""]);
+  assert.equal(withdrawn.phase, "unavailable");
+});
+
+test("write loss permits rejection and interruption of the pending save", async () => {
+  for (const outcome of ["reject", "interrupt"]) {
+    await open();
+    await edit("note-text", "Read-only pending draft");
+    await click("save");
+    const pendingSave = await state();
+    await click("lose-write");
+    assert.equal((await state()).phase, "view-pending");
+    for (const id of ["reject", "interrupt"]) {
+      assert.equal(await evaluate((id) => document.getElementById(id).getAttribute("aria-disabled"), id), "false");
+    }
+    await click(outcome);
+    let result = await state();
+    assert.deepEqual(result.accepted, pendingSave.accepted);
+    assert.deepEqual(result.locked, [true, true]);
+    assert.equal(await evaluate(() => document.getElementById("save").getAttribute("aria-disabled")), "true");
+    if (outcome === "reject") {
+      assert.equal(result.phase, "view-only");
+      assert.equal(result.operation, undefined);
+      assert.match(result.error, /rejected/i);
+      await click("accept");
+      assert.deepEqual(await state(), result);
+    } else {
+      assert.equal(result.phase, "view-unconfirmed");
+      assert.equal(result.operation, pendingSave.operation);
+      assert.match(await evaluate(() => document.getElementById("save-status").textContent), /outcome unknown/i);
+      assert.equal(await evaluate(() => document.getElementById("reconnect").getAttribute("aria-disabled")), "false");
+      await click("reconnect");
+      assert.equal((await state()).phase, "view-pending");
+      await click("accept");
+      result = await state();
+      assert.equal(result.phase, "view-saved");
+      assert.equal(result.operation, undefined);
+      assert.deepEqual(result.accepted, ["Read-only pending draft", "20", "1"]);
+      assert.deepEqual(result.locked, [true, true]);
+      assert.equal(await evaluate(() => document.getElementById("save").getAttribute("aria-disabled")), "true");
+    }
+  }
+});
+
+test("read loss withdraws content and late receipts cannot restore it", async () => {
+  for (const pendingReceipt of [false, true]) {
+    for (const focusTarget of ["note-text", "details-close"]) {
+      await open();
+      await edit("note-text", "Protected draft text");
+      if (pendingReceipt) await click("save");
+      const expectedReceipt = pendingReceipt ? await evaluate(() => {
+        const expected = mockReceipt(lineageId);
+        window.deliveredReceipts = [];
+        const original = receiveReceipt;
+        receiveReceipt = (receipt) => {
+          window.deliveredReceipts.push(receipt);
+          return original(receipt);
+        };
+        return expected;
+      }) : null;
+      const initialTree = await command("Accessibility.getFullAXTree");
+      assert.match(JSON.stringify(initialTree), /Planning note/);
+      if (focusTarget === "details-close") await click("board-details");
+      else await focus(focusTarget);
+      await click("lose-read");
+      const before = await state();
+      assert.equal(before.phase, "unavailable");
+      assert.equal(await evaluate(() => document.getElementById("save-status").textContent), "Board unavailable.");
+      assert.equal(await active(), "save-status");
+      assert.equal(await evaluate(() => document.getElementById("details-dialog").open), false);
+      assert.equal(before.operation, undefined);
+      assert.deepEqual(before.fields, ["", ""]);
+      assert.deepEqual(before.accepted, ["", "", ""]);
+      for (const id of ["accept", "stale-receipt", "reject", "reconnect", "save", "board-details"]) await click(id);
+      if (pendingReceipt) {
+        assert.deepEqual(await evaluate(() => window.deliveredReceipts), [expectedReceipt]);
+      }
+      assert.equal(await active(), "save-status");
+      assert.deepEqual(await state(), before);
+      const visible = await evaluate(() => document.body.innerText);
+      assert.doesNotMatch(visible, /Planning note|Protected draft text|Sample board/);
+      const tree = await command("Accessibility.getFullAXTree");
+      assert.doesNotMatch(JSON.stringify(tree), /Planning note|Protected draft text|Sample board/);
+    }
   }
 });

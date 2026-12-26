@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Guildboard shell fixture</title>
   <style>
     :root {
@@ -19,6 +19,10 @@
       --error: #a21a32;
       --control-min: 44px;
       --focus-width: 3px;
+      --safe-top: var(--discord-safe-area-inset-top, env(safe-area-inset-top, 0px));
+      --safe-right: var(--discord-safe-area-inset-right, env(safe-area-inset-right, 0px));
+      --safe-bottom: var(--discord-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+      --safe-left: var(--discord-safe-area-inset-left, env(safe-area-inset-left, 0px));
     }
 
     @media (prefers-color-scheme: dark) {
@@ -61,9 +65,14 @@
     }
 
     main {
+      --shell-spacing: clamp(0.75rem, 3vw, 2rem);
       max-inline-size: 66rem;
       margin-inline: auto;
-      padding: clamp(0.75rem, 3vw, 2rem);
+      padding:
+        calc(var(--shell-spacing) + var(--safe-top))
+        calc(var(--shell-spacing) + var(--safe-right))
+        calc(var(--shell-spacing) + var(--safe-bottom))
+        calc(var(--shell-spacing) + var(--safe-left));
     }
 
     h1, h2 { margin: 0; line-height: 1.2; }
@@ -133,14 +142,14 @@
     label { display: block; font-weight: 600; }
     input { display: block; inline-size: 100%; margin-block: 0.25rem 0.75rem; }
     [aria-invalid="true"] { border-color: var(--error); }
-    #save-error { color: var(--error); }
-    #save-error:empty { margin: 0; }
+    #save-error, #details-error { color: var(--error); }
+    #save-error:empty, #details-error:empty { margin: 0; }
 
     .controls { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-start: 0.75rem; }
     .skip-link {
       position: absolute;
-      inset-block-start: 0.75rem;
-      inset-inline-start: 0.75rem;
+      top: calc(0.75rem + var(--safe-top));
+      left: calc(0.75rem + var(--safe-left));
       z-index: 1;
       clip-path: inset(50%);
     }
@@ -163,7 +172,7 @@
         </div>
         <button hidden id="board-details" type="button">Board details</button>
       </div>
-      <p id="save-status" role="status" aria-atomic="true"></p>
+      <p id="save-status" tabindex="-1" role="status" aria-atomic="true"></p>
       <p id="save-error" role="alert" aria-atomic="true"></p>
       <noscript><p>Enable JavaScript to run the shell fixture.</p></noscript>
     </header>
@@ -201,6 +210,8 @@
         <button id="stale-receipt" type="button">Return stale receipt</button>
         <button id="interrupt" type="button">Interrupt connection</button>
         <button id="reconnect" type="button">Reconnect</button>
+        <button id="lose-write" type="button">Confirm loss of write access</button>
+        <button id="lose-read" type="button">Confirm loss of read access</button>
       </div>
     </section>
   </main>
@@ -208,6 +219,8 @@
   <dialog id="details-dialog" aria-labelledby="details-title">
     <h2 id="details-title">Board details</h2>
     <p>A sample board with one text note. The controls in Simulated outcomes deliver local save results.</p>
+    <p id="details-status" role="status" aria-atomic="true"></p>
+    <p id="details-error" role="alert" aria-atomic="true"></p>
     <button id="details-close" type="button" autofocus>Close</button>
   </dialog>
 
@@ -227,6 +240,9 @@
     let lastReceipt = null;
     let operationNumber = 0n;
     let phase;
+    let writeAccess = mode === "editor";
+    let readAccess = mode === "editor" || mode === "viewer";
+    let lateReceipt = null;
 
     const status = document.getElementById("save-status");
     const error = document.getElementById("save-error");
@@ -242,36 +258,50 @@
     const details = document.getElementById("board-details");
     const dialog = document.getElementById("details-dialog");
     const close = document.getElementById("details-close");
+    const dialogStatus = document.getElementById("details-status");
+    const dialogError = document.getElementById("details-error");
 
     function setAvailable(button, available) {
       button.setAttribute("aria-disabled", String(!available));
     }
 
     function canSave() {
-      return mode === "editor" && ["draft", "retry", "rejected"].includes(phase);
+      return writeAccess && ["draft", "retry", "rejected"].includes(phase);
+    }
+
+    function setFeedback(message, ...regions) {
+      // The native modal makes the shell's feedback inaccessible while open.
+      for (const region of regions) {
+        if (region.textContent !== message) region.textContent = message;
+      }
     }
 
     function setPhase(next) {
       phase = next;
+      const saved = "Saved revision " + accepted?.revision + " (simulated).";
+      const viewOnly = "View only. Editing requires the editor role.";
       const messages = {
         ready: "Ready to edit.",
         draft: "Unsaved draft.",
         pending: "Waiting for a simulated receipt.",
         unconfirmed: "Connection interrupted. Save outcome unknown.",
         retry: "Reconnected. Retry the same save to confirm its outcome.",
-        saved: "Saved revision " + accepted.revision + " (simulated).",
+        saved,
         rejected: "Draft retained.",
         "invalid-config": "Shell unavailable.",
         unavailable: "Board unavailable.",
-        "view-only": "View only. Editing requires the editor role.",
+        "view-only": viewOnly,
+        "view-pending": "View only. Waiting for a simulated receipt.",
+        "view-unconfirmed": "View only. Connection interrupted. Save outcome unknown.",
+        "view-saved": saved + " " + viewOnly,
       };
-      if (status.textContent !== messages[phase]) status.textContent = messages[phase];
+      setFeedback(messages[phase], status, dialogStatus);
       status.dataset.phase = phase;
       if (operation) status.dataset.operation = operation.operationId;
       else delete status.dataset.operation;
 
-      const pending = phase === "pending";
-      textInput.readOnly = mode !== "editor" || operation !== null;
+      const pending = phase === "pending" || phase === "view-pending";
+      textInput.readOnly = !writeAccess || operation !== null;
       xInput.readOnly = textInput.readOnly;
       save.textContent = phase === "retry" ? "Retry save" : "Save note";
       setAvailable(save, canSave());
@@ -281,7 +311,7 @@
       setAvailable(reject, pending);
       setAvailable(stale, pending);
       setAvailable(interrupt, pending);
-      setAvailable(reconnect, phase === "unconfirmed");
+      setAvailable(reconnect, phase === "unconfirmed" || phase === "view-unconfirmed");
     }
 
     function showAccepted() {
@@ -293,7 +323,7 @@
     }
 
     function clearError() {
-      if (error.textContent) error.textContent = "";
+      setFeedback("", error, dialogError);
       for (const input of [textInput, xInput]) {
         input.removeAttribute("aria-invalid");
         input.removeAttribute("aria-describedby");
@@ -303,7 +333,7 @@
     function showFieldError(input, message) {
       input.setAttribute("aria-invalid", "true");
       input.setAttribute("aria-describedby", error.id);
-      error.textContent = message;
+      setFeedback(message, error, dialogError);
       input.focus();
     }
 
@@ -314,7 +344,7 @@
     const nextRevision = (revision) => String(BigInt(revision) + 1n);
 
     function receiveReceipt(receipt) {
-      if (phase !== "pending" || receipt.version !== version || receipt.outcome !== "accepted" ||
+      if (!readAccess || !operation || !["pending", "view-pending"].includes(phase) || receipt.version !== version || receipt.outcome !== "accepted" ||
           receipt.operationId !== operation.operationId || receipt.boardId !== boardId ||
           receipt.lineageId !== lineageId || operation.baseRevision !== accepted.revision ||
           receipt.revision !== nextRevision(accepted.revision)) return;
@@ -322,7 +352,7 @@
       accepted = { ...operation.payload, revision: receipt.revision };
       operation = null;
       showAccepted();
-      setPhase("saved");
+      setPhase(writeAccess ? "saved" : "view-saved");
     }
 
     function mockReceipt(receiptLineage) {
@@ -337,7 +367,7 @@
     }
 
     form.addEventListener("input", () => {
-      if (mode !== "editor" || operation) return;
+      if (!writeAccess || operation) return;
       clearError();
       if (changed(textInput.value.trim(), xInput.valueAsNumber)) setPhase("draft");
       else setPhase(accepted.revision === "0" ? "ready" : "saved");
@@ -382,27 +412,67 @@
     });
 
     accept.addEventListener("click", () => {
-      if (phase === "pending") {
+      if (["pending", "view-pending"].includes(phase)) {
         lastReceipt = mockReceipt(lineageId);
         receiveReceipt(lastReceipt);
-      } else if (!operation && lastReceipt) {
-        receiveReceipt(lastReceipt);
+      } else if (!operation && (lateReceipt || lastReceipt)) {
+        receiveReceipt(lateReceipt || lastReceipt);
       }
     });
     reject.addEventListener("click", () => {
-      if (phase !== "pending") return;
+      if (!["pending", "view-pending"].includes(phase)) return;
       operation = null;
-      setPhase("rejected");
-      error.textContent = "The simulated save was rejected. Review the draft and submit it again.";
+      setPhase(writeAccess ? "rejected" : "view-only");
+      const message = writeAccess
+        ? "The simulated save was rejected. Review the draft and submit it again."
+        : "The simulated save was rejected. Editing requires the editor role.";
+      setFeedback(message, error, dialogError);
     });
     stale.addEventListener("click", () => {
-      if (phase === "pending") receiveReceipt(mockReceipt("previous-lineage"));
+      if (["pending", "view-pending"].includes(phase)) receiveReceipt(mockReceipt("previous-lineage"));
     });
     interrupt.addEventListener("click", () => {
       if (phase === "pending") setPhase("unconfirmed");
+      else if (phase === "view-pending") setPhase("view-unconfirmed");
     });
     reconnect.addEventListener("click", () => {
       if (phase === "unconfirmed") setPhase("retry");
+      else if (phase === "view-unconfirmed") setPhase("view-pending");
+    });
+
+    document.getElementById("lose-write").addEventListener("click", () => {
+      if (!readAccess || !writeAccess) return;
+      writeAccess = false;
+      clearError();
+      document.getElementById("role-label").textContent = "Viewer";
+      const wasInForm = form.contains(document.activeElement);
+      setPhase(phase === "unconfirmed" ? "view-unconfirmed" :
+        operation ? "view-pending" : "view-only");
+      if (wasInForm) details.focus();
+    });
+
+    document.getElementById("lose-read").addEventListener("click", () => {
+      if (!readAccess) return;
+      if (operation) lateReceipt = mockReceipt(lineageId);
+      readAccess = false;
+      writeAccess = false;
+      operation = null;
+      lastReceipt = null;
+      accepted = null;
+      if (dialog.open) dialog.close();
+      document.getElementById("board-name").textContent = "Guildboard shell";
+      document.getElementById("role-label").textContent = "";
+      document.getElementById("skip-to-object").hidden = true;
+      details.hidden = true;
+      document.getElementById("workspace").hidden = true;
+      for (const id of ["accepted-text", "accepted-x", "accepted-revision"]) {
+        document.getElementById(id).textContent = "";
+      }
+      textInput.value = "";
+      xInput.value = "";
+      clearError();
+      setPhase("unavailable");
+      status.focus();
     });
 
     details.addEventListener("click", () => {
@@ -430,9 +500,10 @@
       setPhase(mode === "editor" ? "ready" : "view-only");
     } else {
       setPhase(mode);
-      error.textContent = mode === "unavailable"
+      const message = mode === "unavailable"
         ? "A simulated prerequisite is unavailable."
         : "Unsupported fixture configuration. Open the file without query parameters.";
+      setFeedback(message, error, dialogError);
     }
   </script>
 </body>

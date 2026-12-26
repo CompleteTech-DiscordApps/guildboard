@@ -2,7 +2,12 @@
 
 ## Unreleased
 
+- Exercise synthetic access loss and late receipts in the standalone T7 shell.
+
 - Establish engineering roadmap, native GitHub hierarchy and repository foundation.
 - Document the [release versioning policy](docs/release-versioning.md) and add a
   [synthetic candidate notes example](docs/releases/synthetic-candidate-notes.md).
+- Retry temporary HTTP 429, 5xx and timeout errors with bounded exponential
+  backoff in research public-input fetch scripts while failing immediately on
+  unapproved URLs, redirects, size mismatches and changed digests.
 - No application release or deployment is available.
