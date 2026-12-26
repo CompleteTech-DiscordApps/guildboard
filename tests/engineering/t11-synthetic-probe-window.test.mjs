@@ -145,3 +145,68 @@ test("declared 30-day fixture exercises 216 versus 217 bad minutes", () => {
     assert.equal(result.good * 1000 >= result.denominator * 995, bad === 216);
   }
 });
+
+for (const position of ["window", "observation"]) {
+  const evaluate = (record) =>
+    position === "window"
+      ? evaluateSyntheticProbeWindowV1(record, [])
+      : evaluateSyntheticProbeWindowV1(windowFor(1), [record]);
+
+  test(`rejects a revoked ${position} proxy`, () => {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    assert.equal(evaluate(proxy), undefined);
+  });
+
+  test(`rejects a ${position} proxy that hides invalid data without invoking traps`, () => {
+    const valid = position === "window" ? windowFor(1) : sample(0, "good");
+    const invalid = position === "window" ? { ...valid, start: 1 } : sample(0, "invalid");
+    let reads = 0;
+    const proxy = new Proxy(invalid, {
+      get(target, key) {
+        reads++;
+        return valid[key];
+      },
+      getOwnPropertyDescriptor(target, key) {
+        reads++;
+        return Object.getOwnPropertyDescriptor(valid, key);
+      },
+    });
+    assert.equal(evaluate(proxy), undefined);
+    assert.equal(reads, 0);
+  });
+}
+
+for (const [name, select, key] of [
+  ["window start", (input) => input, "start"],
+  ["window end", (input) => input, "end"],
+  ["schedule", (input) => input, "schedule"],
+  ["scheduled minute", (input) => input.schedule, 0],
+  ["observation", (_, observations) => observations, 0],
+  ["minute", (_, observations) => observations[0], "minute"],
+  ["outcome", (_, observations) => observations[0], "outcome"],
+]) {
+  test(`rejects a ${name} getter without letting it change a later outcome`, () => {
+    const input = windowFor(2);
+    const observations = [sample(0, "good"), sample(1, "invalid")];
+    const target = select(input, observations);
+    const value = target[key];
+    Object.defineProperty(target, key, {
+      get() {
+        observations[1].outcome = "good";
+        return value;
+      },
+    });
+    assert.equal(evaluateSyntheticProbeWindowV1(input, observations), undefined);
+    assert.equal(observations[1].outcome, "invalid");
+  });
+
+  test(`rejects inherited data for ${name}`, () => {
+    const input = windowFor(1);
+    const observations = [sample(0, "good")];
+    const target = select(input, observations);
+    Object.setPrototypeOf(target, { [key]: target[key] });
+    delete target[key];
+    assert.equal(evaluateSyntheticProbeWindowV1(input, observations), undefined);
+  });
+}
