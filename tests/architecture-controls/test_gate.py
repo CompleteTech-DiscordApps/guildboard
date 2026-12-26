@@ -27,6 +27,14 @@ class GateTests(unittest.TestCase):
         p=root/path
         return hashlib.sha256(p.read_bytes()).hexdigest() if p.exists() else None
     def test_unchanged(self): self.assertEqual(gate.check(self.base,self.head),0)
+    def test_parser_test_addition_has_matching_baseline_and_decision(self):
+        path = 'packages/config/test/verify-parsers.test.ts'
+        (self.base/path).unlink()
+        baseline = self.base/'docs/architecture-controls/baseline.json'
+        data = json.loads(baseline.read_text())
+        del data['boundaries'][path]
+        baseline.write_text(json.dumps(data))
+        self.assertEqual(gate.check(self.base, self.head), 1)
     def test_changed_requires_matching_record(self):
         p='apps/api/README.md'; old=self.digest(self.base,p); (self.head/p).write_text('changed'); self.seal(); new=self.digest(self.head,p)
         with self.assertRaises(gate.Invalid): gate.check(self.base,self.head)

@@ -58,6 +58,7 @@
     "packages/config/test/config.test.ts": "3aa52c34d8723bd05d49d107cd916c8ef985e91866f39a4705834626b16a8a5f",
     "packages/config/test/parsers.test.ts": "2a777aa42f6ec5060b8e52b3720b043e319ca3855d06b3df3fb8de993c511496",
     "packages/config/test/snapshots/config-invalid.json": "0763ec9d06acbea97bc822d774ad6c2ac13e9382137c4c89a720692f1bab765c",
+    "packages/config/test/verify-parsers.test.ts": "af3d5c5aab4cc7be6c13ccc16cd83cee71adb948ba6b5b307e939399e8c371a2",
     "packages/config/tsconfig.json": "8abae0c9e7432ab3c97bf4e45cabd9c64c4ecf8777a2e345fc520f1f0b1b121e",
     "packages/contracts/README.md": "ef7d521bc7d7789c60824b1caecf0a63a20b28db0237493f15ab3e4a4b8af1c8",
     "packages/contracts/package.json": "d71f6d03b66ca82470aa423562fa05c9d9ccff0287a206e7632f8ec87b3eb2da",
