@@ -71,3 +71,102 @@ test("activation requires a tested shared abuse budget profile", () => {
   );
   assert.match(adr, /TC-T4-16/);
 });
+
+test("both recovery branches reach an explicit ordered live boundary", () => {
+  assert.match(
+    adr,
+    /\x60RecoveryCatchUpV1\x60.*\x60requestId\x60.*\x60lineageId\x60.*\x60fromRevision\x60.*\x60toRevision\x60.*\x60events\x60/,
+  );
+  assert.match(
+    adr,
+    /\x60RecoveryLiveReadyV1\x60.*\x60requestId\x60.*\x60lineageId\x60.*\x60revision\x60/,
+  );
+  assert.match(
+    adr,
+    /first catch-up batch starts at \x60H\x60; each later batch starts at the preceding \x60toRevision\x60/,
+  );
+  assert.match(adr, /enqueue \x60RecoveryLiveReadyV1\x60 before any live event/);
+  assert.match(
+    adr,
+    /For both replay and snapshot, run a quiet room \(ready at \x60H\x60 with zero catch-up batches\) and a busy room \(commits during both the initial transfer and catch-up\)/,
+  );
+  assert.match(adr, /Reject early live events and mismatched ready cursors/);
+});
+
+test("a contiguous snapshot tail must reproduce the scoped state digest at H", () => {
+  assert.match(
+    adr,
+    /\x60RecoverySnapshotCompleteV1\x60.*\x60headRevision\x60.*\x60headStateDigest\x60/,
+  );
+  assert.match(
+    adr,
+    /\x60\{ schemaVersion: 1, guildId, boardId, lineageId, revision, elements, assetIds \}\x60/,
+  );
+  assert.match(adr, /authoritative state at exactly \x60H\x60/);
+  assert.match(adr, /after applying the tail off-screen.*compare.*\x60headStateDigest\x60/);
+  assert.match(adr, /alter an otherwise valid tail element while preserving the revision sequence/);
+  assert.match(adr, /reject on the digest mismatch and preserve the prior verified state/);
+});
+
+test("queued recovery checks content deletion and asset access even for board readers", () => {
+  assert.match(
+    adr,
+    /at each serialized release.*current deletion fences.*current scoped read authority for each included asset/,
+  );
+  assert.match(adr, /Fail closed if dependency metadata or current authority is unavailable/);
+  assert.match(
+    adr,
+    /Abort the affected recovery and suppress its remaining queued frames, including ready/,
+  );
+  assert.match(adr, /Pause a queued snapshot and a queued replay with board access still valid/);
+  assert.match(adr, /fence an included subject or revoke access to an included asset/);
+  assert.match(adr, /no affected chunk, event, digest or ready signal is released/);
+});
+
+test("a retry digest conflict preserves the unresolved original save", () => {
+  assert.match(
+    adr,
+    /isOutcomeAmbiguousRejection\(code\)\x60 \(\x60true\x60 for [^)]+\x60IDEMPOTENCY_CONFLICT\x60/,
+  );
+  assert.match(
+    adr,
+    /\x60IDEMPOTENCY_CONFLICT\x60 rejects the mismatched attempt; the original frozen operation remains unresolved/,
+  );
+  assert.match(adr, /Lose the ACK, retry with the same operation ID and a different digest/);
+  assert.match(adr, /original frozen operation stays verbatim and unresolved/);
+});
+
+test("undo and redo require verified history even when current revisions match", () => {
+  assert.match(adr, /\x60history: \{ action: "undo" \| "redo", operationId \}\x60/);
+  assert.match(adr, /same actor, board and active lineage/);
+  assert.match(
+    adr,
+    /compare every affected current element revision to the post-revision recorded for the referenced intent/,
+  );
+  assert.match(adr, /live element at revision 2, let another actor update it to revision 3/);
+  assert.match(adr, /undo.*current \x60expectedElementRevision: "3"\x60.*\x60CONFLICT\x60/);
+  assert.match(adr, /repeat for redo after a later edit/);
+});
+
+test("live delivery, replay and hydration share authoritative element records", () => {
+  assert.match(adr, /\x60\{ op, record \}\x60.*\x60ElementRecordV1\x60/);
+  assert.match(adr, /\x60\{ elementId, elementRevision, isDeleted: false, index, element \}\x60/);
+  assert.match(adr, /\x60\{ elementId, elementRevision, isDeleted: true \}\x60/);
+  assert.match(adr, /snapshot document.*\x60ElementRecordV1\[\]\x60/);
+  assert.match(
+    adr,
+    /same assigned revisions, render order, tombstones and next-edit preconditions/,
+  );
+});
+
+test("fragmented WebSocket text is bounded before parsing and allows control frames", () => {
+  assert.match(adr, /Enforce the absolute text message cap.*as fragments arrive/);
+  assert.match(adr, /validate UTF-8 across fragments at the message level/);
+  assert.match(adr, /transport handles ping, pong and close.*interleaved/);
+  assert.doesNotMatch(adr, /Every WebSocket frame must be a valid UTF-8 text frame/);
+  assert.match(
+    adr,
+    /Split a multibyte UTF-8 character across continuation boundaries with an interleaved ping/,
+  );
+  assert.match(adr, /one command is parsed and dispatched, and the transport sends pong/);
+});
