@@ -268,6 +268,26 @@ class DeploymentAdrTests(unittest.TestCase):
         self.assertRegex(by_title["Open candidate admission."], r"only after.*quiescen")
         self.assertRegex(decision(6), r"protocol and asset compatibility.*rollback window")
 
+    def test_migration_account_can_backfill_and_verify_existing_rows(self):
+        account = "`guildboard-migrate`"
+        role = table_row(decision(3), account)
+        self.assertRegex(
+            role, r"DDL.*journal.*migration-specific reads and bounded updates.*affected tables"
+        )
+        self.assertIn("T5 migration fence", role)
+        self.assertRegex(
+            decision(11), r"User=guildboard-migrate.*SupplementaryGroups=guildboard-db"
+        )
+        phase = dict(rollout_steps())["Expand and verify the schema."]
+        self.assertIn(f"as {account} under the durable T5 migration fence", phase)
+
+    def test_interrupted_backfill_exercises_migration_grants(self):
+        fixture = table_row(ADR, "Backfill is interrupted while a previous-slot writer is active")
+        self.assertRegex(
+            fixture, r"existing rows.*backfill, verification and retry as `guildboard-migrate`"
+        )
+        self.assertRegex(fixture, r"unrelated table.*denied.*unchanged")
+
     def test_each_migration_phase_guards_live_writes_and_rechecks_after_interruption(self):
         steps = dict(rollout_steps())
         migration = steps["Expand and verify the schema."]
