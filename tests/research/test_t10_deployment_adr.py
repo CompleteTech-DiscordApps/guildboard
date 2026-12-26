@@ -161,7 +161,7 @@ class DeploymentAdrTests(unittest.TestCase):
         self.assertRegex(
             table_row(ADR, "First release starts with an empty application database"),
             r"admission closed.*T1.*create.*synthetic board.*record.*receipt.*"
-            r"before.*probe.*[Ii]nterrupt.*no duplicate",
+            r"before.*probe.*[Ii]nterrupt.*before saving the receipt",
         )
 
     def test_scoped_probe_proves_a_fresh_authorized_edit_on_the_selected_route(self):
@@ -189,7 +189,26 @@ class DeploymentAdrTests(unittest.TestCase):
         )
         self.assertRegex(
             table_row(ADR, "Probe edit commits but its acknowledgment is lost"),
-            r"original scoped identity.*no duplicate.*revision or broadcast",
+            r"admission closed.*committed receipt.*expected readback.*fresh edit.*before reopening",
+        )
+
+    def test_lost_ack_fixtures_distinguish_commit_from_delivery(self):
+        for label in (
+            "Probe edit commits but its acknowledgment is lost",
+            "First release starts with an empty application database",
+        ):
+            with self.subTest(label=label):
+                row = table_row(ADR, label)
+                self.assertRegex(row, r"original scoped identity.*lost-acknowledgment check")
+                self.assertNotIn("no duplicate operation, revision or broadcast", row)
+
+        self.assertRegex(
+            ADR,
+            r"(?m)^\*\*Lost-acknowledgment check\.\*\* .*one committed operation, "
+            r"one revision, one receipt and one logical outbox event.*"
+            r"after broadcast.*before recording delivery.*"
+            r"redelivery of the same event.*recipient authorization on every release.*"
+            r"client applies each scoped \(lineage, revision\) pair once",
         )
 
     def test_probe_after_session_secret_rotation_uses_fresh_login_and_existing_baseline(self):
