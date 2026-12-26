@@ -78,6 +78,20 @@ class ObservabilityRecoveryDecisionTests(unittest.TestCase):
                      'persisted receipt coverage together before serving'):
             self.assertLess(promotion.index(gate), promotion.index('enables routing'))
 
+    def test_serving_requires_pass_for_this_candidate_and_cut(self):
+        promotion = ADR.split('A separate serving promotion', 1)[1].split('enables routing', 1)[0]
+        verdict = 'a passing restore verdict for the candidate and exact recovered cut'
+        self.assertIn(verdict, promotion)
+        self.assertIn(verdict, T11_PROPOSAL)
+        self.assertIn('failed, undetermined, missing or mismatched verdict keeps the candidate isolated', promotion)
+        cases = next(line for line in ADR.splitlines() if 'Record independent RPO' in line)
+        for requirement in ('isolated canaries, hashes and exposure checks pass',
+                            'delays that breach RTO', 'original corroborated commit breaches RPO',
+                            'Both trials must fail', 'incomplete pre-fault acknowledgment inventory',
+                            'verdict must be undetermined', 'a pass for a different candidate or cut',
+                            'the serving route stays disabled in every case'):
+            self.assertIn(requirement, cases)
+
     def test_promotion_retires_prior_generation_protected_delivery(self):
         promotion = ADR.split('A separate serving promotion', 1)[1].split('   - Measure RTO', 1)[0]
         retirement, _, routing = promotion.partition('enables routing')
@@ -157,12 +171,19 @@ class ObservabilityRecoveryDecisionTests(unittest.TestCase):
 
     def test_online_dump_cancels_pending_or_held_global_read_lock(self):
         source_lock = ADR.partition('*Source lock budget and privileges*:')[2].split('*Capture and replay scope*:', 1)[0]
-        for requirement in ('`SELECT` on approved tables', '`RELOAD`', '`REPLICATION CLIENT`',
+        for requirement in ('`SELECT` on approved tables', 'global `FLUSH_TABLES`',
+                            '`REPLICATION CLIENT` for `SHOW BINARY LOG STATUS`',
                             '`SESSION lock_wait_timeout`', 'independent monotonic watchdog',
                             '`KILL CONNECTION` through a separate control connection',
                             'verify the server-side session and pending or held locks are gone',
                             'preserve the cursor and defer retry', 'disable further online dumps'):
             self.assertIn(requirement, source_lock)
+        self.assertNotIn('RELOAD', source_lock)
+        proof = next(line for line in ADR.splitlines() if 'keep a long update running' in line)
+        for requirement in ('MySQL 8.4.7 client and server', 'without `RELOAD`',
+                            'complete nightly dump', 'matching coordinates',
+                            'watchdog cancels the dump', 'same dump account'):
+            self.assertIn(requirement, proof)
         self.assertLess(source_lock.index('Before starting the dump'), source_lock.index('cancel the identified dump session'))
         self.assertIn('an independent writer progresses without waiting for the long update to finish', ADR)
         self.assertIn('timeout after lock acquisition', ADR)
