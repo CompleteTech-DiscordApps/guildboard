@@ -363,6 +363,16 @@ Nothing in this ADR is verified against a real Discord client or server. Each it
 | U10 | The fence holds across several workers under the lock order guild, board, member | Barrier-controlled multi-worker test. T0 and T2 research assume atomicity only. |
 | U11 | Ownership transfer, bot removal and reinstall: what the guild's state becomes | Install, remove and reinstall on a test guild. This ADR requires that reinstall never resets mappings. |
 
+### Observed once
+
+Seen once on 26 December 2026 in a private test server, with a read-only script using the bot token. The bot had no Administrator right and the privileged member intent was off.
+
+- The server, roles, channels and one-member reads returned 200. An unknown member returned 404.
+- The bot could read the owner ID.
+- The everyone role had the same ID as the server, and the member's role list did not include it. The permission calculation must add that role itself.
+
+Limits: one server and one member, the owner. Not covered: a member who is not the owner, channels with overwrites, a member who left, rate limits, the user sign-in and the Activity itself. U2 and U5 are answered only for this case. The v1 decision not to map the everyone role does not change here.
+
 ## Needed from other parts
 
 - T1 / #35 (identity and evidence). Server-side role evidence with an observation time and a deadline; strict and bounded classes; the owner and Administrator evidence of D3; the choice of user token or bot as evidence source; numeric freshness budgets from U7.
