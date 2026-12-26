@@ -83,6 +83,27 @@ class T6AdrTests(unittest.TestCase):
         self.assertRegex(self.adr, r"`T01`.*read-only viewer.*`FORBIDDEN`.*writer.*\*\*accepted\*\*")
         self.assertRegex(self.adr, r"`T02`.*active grant matching.*\*\*accepted\*\*")
 
+    def test_draw_grants_leave_moderation_controls_unchanged(self):
+        matrix = self.adr.split("#### Matrix B:", 1)[1].split("## Contracts", 1)[0]
+        header, _, *rows = [
+            [cell.strip() for cell in line.strip("|").split("|")]
+            for line in matrix.splitlines() if line.startswith("|")
+        ]
+        for role in header[1:4]:
+            self.assertIn("without moderator authority", role)
+        self.assertIn("with or without a draw grant", header[4])
+        self.assertRegex(matrix, r"current T2 .*canModerateBoard.*action restrictions.*override")
+        for action in ("View pending", "Approve / deny", "Change mode", "Set, replace"):
+            with self.subTest(action=action):
+                row, = (row for row in rows if row[0].startswith(action))
+                self.assertEqual(
+                    [cell.split("**")[1] for cell in row[1:5]],
+                    ["Deny", "Deny", "Deny", "Allow"],
+                )
+        case = self.adr.split("`T02` (", 1)[1].split("`T03` (", 1)[0]
+        self.assertRegex(case, r"direct grant.*moderator without mapped edit.*locks the board.*ends the grant")
+        self.assertRegex(case, r"without moderation authority.*moderator explicitly barred.*`FORBIDDEN`.*unchanged")
+
     def test_grace_rejoin_hands_current_watermark_to_reloaded_presenter(self):
         resume = next(line for line in self.adr.splitlines() if "P` reconnects and rejoins board" in line)
         self.assertRegex(resume, r"retain .*presentationEpoch.*lastAdmittedSequence.*rejoin response")
