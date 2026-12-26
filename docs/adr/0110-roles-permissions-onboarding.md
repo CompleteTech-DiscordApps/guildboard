@@ -105,7 +105,7 @@ Board-scoped actions run these steps in order and stop at the first failure:
 
 | # | Check | Outcome on failure |
 | --- | --- | --- |
-| 1 | Message shape, size, field names, bounds (including grant lifetime), version. Client-supplied authority fields (roles, admin flags, user or guild claims) are rejected. | `INVALID_MESSAGE`, `UNSUPPORTED_VERSION` |
+| 1 | Check the encoded byte limit before parsing. Then validate version, message shape, field names and bounds (including grant lifetime). Reject unknown fields and client-supplied authority claims (roles, admin flags, user or guild claims). | `PAYLOAD_TOO_LARGE` for excess bytes, `UNSUPPORTED_VERSION` for an unsupported version, `INVALID_MESSAGE` for invalid schema or out-of-range fields |
 | 2 | Session is live and not expired, using trusted server time. | `UNAUTHENTICATED`; `DEPENDENCY_UNAVAILABLE` if time or the session deadline is missing |
 | 3 | Guild and board selectors equal the verified session scope. | `NOT_FOUND` |
 | 4 | Current policy, its generation components, restrictions, lockdown state and fresh member evidence are all known. | `DEPENDENCY_UNAVAILABLE` |
@@ -114,7 +114,7 @@ Board-scoped actions run these steps in order and stop at the first failure:
 | 7 | If the action is `read`: allowed, and the read-release fence applies at each release. | |
 | 8 | No explicit restriction of this action. No emergency lockdown for `edit`, `request.submit`, `request.approve` or `grant.issue`. | `FORBIDDEN` |
 | 9 | For a control action: the capability required by the registry below. For `edit`: nothing yet, because a grant can supply it. | `FORBIDDEN` |
-| 10 | Resolve the target (object, member, request, grant, mapping row) inside the verified scope. Unknown, foreign and unreadable targets look the same. | `NOT_FOUND` |
+| 10 | Resolve the target (object, member, request, grant, role, mapping row) inside the verified scope. Unknown, foreign and unreadable targets look the same. | `NOT_FOUND` |
 | 11 | Apply the registry's target rules, including its explicit permissions for actions on one's own request, grant or recovery proposal, and the self-effect rule of D4. | `FORBIDDEN` |
 | 12 | Expected policy generation equals the authoritative generation (D7). | `POLICY_STALE` |
 | 13 | Action rules. For `edit`: board not locked and `modeAllowsEdit` (T6), object edit permission, then the mapped `edit` capability or a valid grant (D5). For control: state rules such as "request is still pending" or "last administrator mapping". | `FORBIDDEN`; `CONFLICT` for a state conflict |
@@ -170,7 +170,7 @@ A guild starts `unconfigured`, with no mapping rows. Only an eligible `/setup` c
    - the signed payload's `member.permissions` (T8-D5) contains the Administrator bit at issuance, or
    - the invoker's user ID equals the guild owner ID obtained by the server from Discord.
    The numeric value of the Administrator bit is not asserted in this ADR. The implementer pins it from the official permissions page (T2-D1) in a test. Bitsets are strings and need big-integer handling (T2-D1, T8-D6). If no evidence source can be shown to work against real Discord (U1, U2), setup stays disabled. It fails closed, and no other way in is added.
-4. The command names a bounded set of role mappings, with at least one role mapped to administrator. Every role ID must be shown to belong to this guild by trusted Discord evidence (resolved role data in the signed payload, or a server-side role lookup, see U6). Unavailable evidence gives `DEPENDENCY_UNAVAILABLE`. A role of another guild gives `INVALID_MESSAGE`. No change is made in either case.
+4. The command names a bounded set of role mappings, with at least one role mapped to administrator. A malformed role ID gives `INVALID_MESSAGE` at D2 step 1. After checking eligibility, verify each role using resolved role data in the signed payload or a server-side lookup scoped to this guild (U6). If trusted evidence shows a well-formed role ID is absent from the verified guild, return `NOT_FOUND` whether the role is unknown or belongs to another guild. Unavailable evidence gives `DEPENDENCY_UNAVAILABLE`. Any failure rejects the whole set without command effects.
 5. One transaction creates the guild policy row, the mappings, the first audit event and generation 1. A unique key on the guild lets exactly one of two concurrent setups win. The other gets `CONFLICT` and no effect.
 
 Results: not eligible gives `FORBIDDEN`. Evidence unavailable gives `DEPENDENCY_UNAVAILABLE`. A bad signature gives the T8 transport rejection and no further processing.
@@ -203,10 +203,10 @@ Each accepted change commits with an audit event and advances the guild generati
 
 Honest limit of the self-effect rule: it governs Guildboard commands only. Discord decides who may assign Discord roles to whom. A person who can give themselves a Discord role that is already mapped to writer gets writer through Discord's own authority. That is by design (authority follows Discord role membership) and is only visible afterwards through audit and evidence changes.
 
-Recovery. Recovery is used when no one can administer (the administrator roles are empty or deleted) or when an administrator mapping must be replaced. It is the same `/setup` command run on a guild that is already `configured`, and it has two steps:
+Recovery. Recovery is used when no one can administer (the administrator roles are empty or deleted) or when an administrator mapping must be replaced. It is the same `/setup` command run on a guild that is already `configured`, and it has two steps. Apply D3 item 4 at both proposal and confirmation using fresh evidence for every replacement role. If a role disappears during the delay, return `NOT_FOUND` and leave the proposal and mappings unchanged.
 
-1. Propose. An eligible invoker (owner or Discord Administrator, same evidence and checks as D3 items 1 to 3, in a fresh interaction) names the replacement set of administrator roles (at least one, role evidence as in D3 item 4). The server stores one pending proposal per guild with the proposer, the proposal time and the due time = proposal time + 24 hours by server time. A second proposal while one is pending gives `CONFLICT`. Nothing else changes.
-2. Confirm. After the due time and before 7 days from the proposal, the same proposer runs `/setup` again to confirm that specific pending proposal. Eligibility is checked again at that moment. If it still holds, one transaction replaces only the administrator mappings, records the audit event, advances the guild generation and clears the proposal. If confirmation comes too early, too late, or from anyone else, nothing changes.
+1. Propose. An eligible invoker (owner or Discord Administrator, same evidence and checks as D3 items 1 to 3, in a fresh interaction) names the replacement set of administrator roles (at least one). The server stores one pending proposal per guild with the proposer, the proposal time and the due time = proposal time + 24 hours by server time. A second proposal while one is pending gives `CONFLICT`. Nothing else changes.
+2. Confirm. After the due time and before 7 days from the proposal, the same proposer runs `/setup` again to confirm that specific pending proposal. Recheck eligibility and the proposed roles at that moment. If both checks pass, one transaction replaces only the administrator mappings, records the audit event, advances the guild generation and clears the proposal. If confirmation comes too early, too late, or from anyone else, nothing changes.
 
 Any current administrator (`configure`) can use `recovery.cancel` on a pending proposal in their guild. The proposer can use `recovery.cancel` without `configure` by satisfying D3 items 1 to 3 again in a fresh signed interaction. With that evidence, a different eligible Discord user still needs `configure` to cancel. Cancellation clears the proposal at the fence, allowing a new proposal. The original proposal can no longer be confirmed. Every proposal, cancellation and confirmation is audited.
 
@@ -234,7 +234,7 @@ Grant record (logical, not a wire or SQL shape): `grantId`, `guildId`, `boardId`
 
 Who may grant: a member with `moderate` on that board. The issuer must not be the recipient. The recipient must be a current member with read, no edit restriction, and the board must not be under lockdown. Administrator status gives no right to grant. A `moderate` restriction alone does not block a fresh grant or approval for that recipient. A request approval is a grant issue and uses the same checks; the approver must not be the requester, and the requester is checked again with fresh evidence at approval.
 
-Expiry. The client never sends a time. The server sets `expiresAt = issuedAt + lifetime`, where the issuer picks the lifetime within a minimum of 1 minute and a maximum of 60 minutes, with a default of 10 minutes. A lifetime outside that range gives `INVALID_MESSAGE`. Times are taken from the one trusted transaction time source of the commit fence, not from client clocks or from separate worker clocks. A grant is valid only while `now < expiresAt` (the same strict comparison as the T2.S1 fixture). The check is made at the commit fence for every edit. A sweeper may mark expired grants and advance the generation so that clients learn quickly, but correctness never depends on it. A late edit is refused either with `FORBIDDEN` (deadline passed, nothing swept) or with `POLICY_STALE` (sweep committed first). Both have no effect. Which MySQL time function gives a stable value inside the transaction is not assumed (U9).
+Expiry. The issuer may choose a lifetime from 1 to 60 minutes. The default is 10 minutes. Reject any client expiry or clock field at D2 step 1 with `INVALID_MESSAGE`. The server sets `expiresAt = issuedAt + lifetime`. A lifetime outside that range gives `INVALID_MESSAGE`. Times are taken from the one trusted transaction time source of the commit fence, not from client clocks or from separate worker clocks. A grant is valid only while `now < expiresAt` (the same strict comparison as the T2.S1 fixture). The check is made at the commit fence for every edit. A sweeper may mark expired grants and advance the generation so that clients learn quickly, but correctness never depends on it. A late edit is refused either with `FORBIDDEN` (deadline passed, nothing swept) or with `POLICY_STALE` (sweep committed first). Both have no effect. Which MySQL time function gives a stable value inside the transaction is not assumed (U9).
 
 Granting again to a member who has an active grant replaces it in the same commit. There is no renewal without a new issue, and a new issue advances the generation.
 
@@ -318,7 +318,7 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 7 | Writer with an edit restriction and a valid grant edits | `FORBIDDEN` |
 | 8 | Grant holder edits during lockdown | `FORBIDDEN` |
 | 9 | Edit at exactly `expiresAt`, and one tick after | `FORBIDDEN` both |
-| 10 | Client sends its own expiry time or clock | Rejected at step 1, or ignored; server time decides |
+| 10 | An authorized moderator adds `expiresAt` or `clock` separately to an otherwise valid `grant.issue` | `INVALID_MESSAGE` at step 1. No grant or other command effects |
 | 11 | Prepared edit, revoke, regrant, then the edit arrives | `POLICY_STALE` |
 | 12 | Edit committed before a revoke, then the revoke | Edit stays accepted; later edits refused |
 | 13 | Revoke and edit race at the fence | One order wins; the loser acts on the committed state |
@@ -341,7 +341,7 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 30 | Setup replayed, same interaction | No second change. Release the original outcome only under current authority |
 | 31 | Two setups race | One succeeds; the other `CONFLICT` |
 | 32 | Otherwise eligible Administrator runs setup from a direct message, a user-only installation with `guild_id` and `member`, or a mismatched guild installation | Rejected before admission, no admission row or other change |
-| 33 | Setup names a role of another guild | `INVALID_MESSAGE` |
+| 33 | An eligible caller names a well-formed unknown or foreign role ID during setup or recovery, or the proposed role is deleted before confirmation | `NOT_FOUND` in every case. No command effects |
 | 34 | Recovery confirmed too early, too late or by another user | No change |
 | 35 | Recovery proposed, then cancelled by an administrator, then confirmed | No change |
 | 36 | Recovery proposer loses eligibility before confirm | No change |
@@ -356,6 +356,10 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 45 | An administrator restricts only `moderate` for a moderator with an active grant. While the restriction holds, another moderator issues a fresh grant or approves a new request for that recipient | Allowed when all other checks pass. The old grant stays revoked and the recipient still cannot moderate |
 | 46 | An actor holds administrator role A and viewer role B. One batch changes unheld role C to writer and remaps B to administrator | `FORBIDDEN`. Neither mapping changes. No command effects |
 | 47 | The same actor changes only unheld role C to writer with all other checks passing | Allowed. B remains viewer |
+| 48 | A v1 command exceeds the encoded byte limit by one byte, with and without a syntax error | `PAYLOAD_TOO_LARGE` before parsing |
+| 49 | Setup or recovery proposal includes a malformed role ID | `INVALID_MESSAGE` at step 1 |
+| 50 | Role evidence is unavailable during setup, recovery proposal or confirmation | `DEPENDENCY_UNAVAILABLE` |
+| 51 | An authorized moderator sends a valid `grant.issue` with a 10-minute lifetime | Grant issued with `issuedAt` from server transaction time and `expiresAt = issuedAt + 10 minutes` |
 
 ### Failure behaviour
 
@@ -428,7 +432,7 @@ No reviewer or consumer has approved this ADR. Fresh independent review, consume
 - Fence races: revoke versus edit, grant expiry versus edit, role removal versus edit, lockdown versus edit, two setups, mapping change versus mapping change. The fence must hold with several workers.
 - Failure cases: Discord unavailable, evidence expired, missing time, audit unavailable, restore from backup (counters must not drop), crash between evidence update and write.
 - Setup and recovery: all of D3 and D4, including replay, early and late confirm, cancel and lost eligibility. Test the step 13 guard separately with a proposed mapping set lacking an administrator and expect `CONFLICT`.
-- Cross-tenant: forged and guessed guild, board, request, grant and mapping IDs return the same `NOT_FOUND` as unknown IDs.
+- Cross-tenant: forged and guessed guild, board, request, grant, role and mapping IDs return the same `NOT_FOUND` as unknown IDs.
 
 ## Consequences and follow-up
 

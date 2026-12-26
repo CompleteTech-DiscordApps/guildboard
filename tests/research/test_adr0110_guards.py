@@ -25,6 +25,46 @@ def row(table, label):
 
 
 class RolesDecisionGuards(unittest.TestCase):
+    def test_role_selectors_distinguish_absence_from_missing_evidence(self):
+        setup = section('### D3. The first administrator and `/setup`')
+        recovery = section('### D4. Changing and recovering mappings')
+        cases = section('### Abuse cases and expected outcomes')
+        self.assertIn('A malformed role ID gives `INVALID_MESSAGE` at D2 step 1', setup)
+        self.assertIn('absent from the verified guild, return `NOT_FOUND`', setup)
+        self.assertIn('Unavailable evidence gives `DEPENDENCY_UNAVAILABLE`', setup)
+        self.assertIn('Apply D3 item 4 at both proposal and confirmation', recovery)
+        missing = row(cases, '33')
+        for scenario in ('setup', 'recovery', 'unknown', 'foreign'):
+            self.assertIn(scenario, missing[1])
+        self.assertEqual(missing[-1], '`NOT_FOUND` in every case. No command effects')
+        self.assertIn('`INVALID_MESSAGE`', row(cases, '49')[-1])
+        self.assertIn('`DEPENDENCY_UNAVAILABLE`', row(cases, '50')[-1])
+
+    def test_encoded_size_precedes_schema_validation(self):
+        order = section('### D2. Order of checks and public outcomes')
+        _, check, outcome = row(order, '1')
+        self.assertIn('encoded byte limit before parsing', check)
+        self.assertIn('`PAYLOAD_TOO_LARGE` for excess bytes', outcome)
+        self.assertIn('`INVALID_MESSAGE` for invalid schema or out-of-range fields', outcome)
+        self.assertIn('`UNSUPPORTED_VERSION` for an unsupported version', outcome)
+        cases = section('### Abuse cases and expected outcomes')
+        self.assertEqual(row(cases, '21')[-1], '`INVALID_MESSAGE`')
+        self.assertIn('`PAYLOAD_TOO_LARGE` before parsing', row(cases, '48')[-1])
+
+    def test_grant_times_are_server_only(self):
+        cases = section('### Abuse cases and expected outcomes')
+        grants = section('### D5. Temporary grants and request-to-draw')
+        self.assertIn('Reject any client expiry or clock field at D2 step 1 with `INVALID_MESSAGE`', grants)
+        self.assertIn('The server sets `expiresAt = issuedAt + lifetime`', grants)
+        invalid = row(cases, '10')
+        for field in ('`expiresAt`', '`clock`'):
+            self.assertIn(field, invalid[1])
+        self.assertEqual(invalid[-1], '`INVALID_MESSAGE` at step 1. No grant or other command effects')
+        valid = row(cases, '51')
+        self.assertIn('10-minute lifetime', valid[1])
+        self.assertIn('server transaction time', valid[-1])
+        self.assertIn('`expiresAt = issuedAt + 10 minutes`', valid[-1])
+
     def test_one_server_observation_keeps_two_guild_validation_pending(self):
         evidence = section('## Evidence')
         limits = section('## Platform validation still pending')
