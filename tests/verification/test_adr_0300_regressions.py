@@ -72,6 +72,61 @@ class ADR0300RegressionTests(unittest.TestCase):
             self.assertIn(text, ADR)
         self.assertNotIn('TLS verification stays at the driver default', ADR)
 
+    def test_tcp_verifies_the_configured_dns_identity(self):
+        engines = ADR.split('### D1.')[1].split('### D2.')[0]
+        for text in ('Require an explicit DNS hostname for TCP',
+                     'reject IPv4 and IPv6 address literals and numeric aliases before connecting',
+                     'Pass that same configured hostname to the driver',
+                     'The generic `DATABASE_URL` parser is unchanged',
+                     'Only an explicitly selected local Unix socket bypasses TCP TLS'):
+            with self.subTest(obligation=text):
+                self.assertIn(text, engines)
+
+    def test_startup_fails_closed_on_unsafe_durability(self):
+        engines = ADR.split('### D1.')[1].split('### D2.')[0]
+        self.assertIn('require `innodb_flush_log_at_trx_commit=1` in all cases', engines)
+        self.assertIn('require `sync_binlog=1` whenever `log_bin` is enabled', engines)
+        self.assertIn('unsafe, missing or unverifiable setting keeps the service isolated', engines)
+        self.assertNotIn('`sync_binlog=1` is advised', ADR)
+
+    def test_storage_cutover_excludes_stale_writers_before_commit(self):
+        commit = ADR.split('### D3.')[1].split('### D4.')[0]
+        before_transaction = commit.split('Begin an explicit transaction')[0]
+        self.assertIn('acquire shared write admission', before_transaction)
+        for text in ('authority independent of the recoverable SQL state',
+                     'hold it until commit or rollback has completed',
+                     'close old-generation admission',
+                     'drain or forcibly terminate all old writer sessions',
+                     'Prevent the old generation from reopening writer access',
+                     'If exclusion cannot be verified, the candidate stays isolated',
+                     'still has a valid session and can reach the old endpoint'):
+            with self.subTest(obligation=text):
+                self.assertIn(text, commit)
+        self.assertNotIn('check it against the generation the process verified', commit)
+
+    def test_automatic_snapshot_publication_orders_subject_deletion(self):
+        snapshots = ADR.split('**Snapshots.**')[1].split('**Named checkpoints.**')[0]
+        for text in ('both automatic snapshots and named checkpoints',
+                     'trusted proof binding the applied deletion cut',
+                     'verify uninterrupted marker coverage through the publication fence',
+                     'even when the asset manifest is empty',
+                     'regenerate the bytes, manifest and bound proof, or discard',
+                     'before it can serve as a replay base or justify compaction'):
+            with self.subTest(obligation=text):
+                self.assertIn(text, snapshots)
+
+    def test_asset_and_snapshot_destinations_are_immutable(self):
+        assets = ADR.split('### D5.')[1].split('## Contracts and security implications')[0]
+        for text in ('[DEC-0010]', 'assets and snapshots share one object namespace',
+                     'unique across both object kinds', 'atomic no-clobber installation',
+                     'same-directory hard link', 'same scoped owner and exact publication intent',
+                     'verify length and SHA-256 and sync the file and directory again',
+                     'A different owner or mismatched object is a conflict',
+                     'never replaces or deletes the occupied destination'):
+            with self.subTest(obligation=text):
+                self.assertIn(text, assets)
+        self.assertNotIn('Rename into `objects/`', assets)
+
     def test_per_migration_journal_preserves_installation(self):
         for text in ('per-migration journal table', 'Preserve `schema_installation` as the installation record for 0001',
                      'each ordered migration ID and immutable digest'):
