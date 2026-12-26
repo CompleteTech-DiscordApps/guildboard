@@ -775,6 +775,20 @@ class VerificationEvidenceContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "^DEPENDENCY_UNAVAILABLE$"):
             qualifies(encode(record), key, registry, artifact, observation, inventory, current, authorities)
 
+    def test_malformed_freshness_deadline_is_invalid_even_when_ineligible(self):
+        for condition in ("supported", "unsupported", "receipt-mismatch"):
+            with self.subTest(condition=condition):
+                record, key, registry, artifact, observation, inventory, current, authorities = self.qualification_inputs()
+                approval = registry[key]
+                approval["freshUntil"] = "not-a-date"
+                if condition == "unsupported":
+                    approval["supportedConfiguration"] = False
+                elif condition == "receipt-mismatch":
+                    record["requirementId"] = "other-requirement"
+                self.approve_row(authorities, key, approval)
+                with self.assertRaisesRegex(ValueError, "^INVALID_RECORD$"):
+                    qualifies(encode(record), key, registry, artifact, observation, inventory, current, authorities)
+
     def test_target_cleanup_and_observations_are_independently_bound(self):
         record, row, registry, artifact, observation, inventory, current, authorities = self.qualification_inputs()
         for field, values in [

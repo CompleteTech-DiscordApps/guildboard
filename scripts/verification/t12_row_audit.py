@@ -116,6 +116,7 @@ def qualifies(data, key, registry, artifact, observation, inventory, trusted_tim
                      "configurationRef supportedConfiguration prerequisiteRefs freshUntil projection")
     validate_metadata(approval["metadata"])
     hex_value(approval["artifactSha256"], 64)
+    fresh_until = instant(approval["freshUntil"])
     for field in ("runId", "resultObserver", "cleanupObserver", "authorityRef", "configurationRef"):
         token(approval[field])
     require(approval["resultObserver"] != approval["cleanupObserver"])
@@ -165,7 +166,7 @@ def qualifies(data, key, registry, artifact, observation, inventory, trusted_tim
         and evidence["evidenceClass"] == CLASS_BY_ROW[row]
         and encode({key: evidence[key] for key in METADATA.split()}) == encode(approval["metadata"])
         and approval["supportedConfiguration"]
-        and current < instant(approval["freshUntil"])
+        and current < fresh_until
         and current_grant(authorities, approval["authorityRef"], "qualification", subject, current, executed)
         and all(current_grant(authorities, ref, "prerequisite", [ref, *subject], current, executed)
                 for ref in approval["prerequisiteRefs"])
