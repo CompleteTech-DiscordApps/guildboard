@@ -163,7 +163,7 @@
         </div>
         <button hidden id="board-details" type="button">Board details</button>
       </div>
-      <p id="save-status" role="status" aria-atomic="true"></p>
+      <p id="save-status" tabindex="-1" role="status" aria-atomic="true"></p>
       <p id="save-error" role="alert" aria-atomic="true"></p>
       <noscript><p>Enable JavaScript to run the shell fixture.</p></noscript>
     </header>
@@ -201,6 +201,8 @@
         <button id="stale-receipt" type="button">Return stale receipt</button>
         <button id="interrupt" type="button">Interrupt connection</button>
         <button id="reconnect" type="button">Reconnect</button>
+        <button id="lose-write" type="button">Confirm loss of write access</button>
+        <button id="lose-read" type="button">Confirm loss of read access</button>
       </div>
     </section>
   </main>
@@ -227,6 +229,9 @@
     let lastReceipt = null;
     let operationNumber = 0n;
     let phase;
+    let writeAccess = mode === "editor";
+    let readAccess = mode === "editor" || mode === "viewer";
+    let lateReceipt = null;
 
     const status = document.getElementById("save-status");
     const error = document.getElementById("save-error");
@@ -248,7 +253,7 @@
     }
 
     function canSave() {
-      return mode === "editor" && ["draft", "retry", "rejected"].includes(phase);
+      return writeAccess && ["draft", "retry", "rejected"].includes(phase);
     }
 
     function setPhase(next) {
@@ -259,28 +264,29 @@
         pending: "Waiting for a simulated receipt.",
         unconfirmed: "Connection interrupted. Save outcome unknown.",
         retry: "Reconnected. Retry the same save to confirm its outcome.",
-        saved: "Saved revision " + accepted.revision + " (simulated).",
+        saved: "Saved revision " + accepted?.revision + " (simulated).",
         rejected: "Draft retained.",
         "invalid-config": "Shell unavailable.",
         unavailable: "Board unavailable.",
         "view-only": "View only. Editing requires the editor role.",
+        "view-pending": "View only. Waiting for a simulated receipt.",
       };
       if (status.textContent !== messages[phase]) status.textContent = messages[phase];
       status.dataset.phase = phase;
       if (operation) status.dataset.operation = operation.operationId;
       else delete status.dataset.operation;
 
-      const pending = phase === "pending";
-      textInput.readOnly = mode !== "editor" || operation !== null;
+      const pending = phase === "pending" || phase === "view-pending";
+      textInput.readOnly = !writeAccess || operation !== null;
       xInput.readOnly = textInput.readOnly;
       save.textContent = phase === "retry" ? "Retry save" : "Save note";
       setAvailable(save, canSave());
       const canRepeat = operation === null && lastReceipt !== null;
       accept.textContent = canRepeat ? "Repeat accepted receipt" : "Return accepted receipt";
       setAvailable(accept, pending || canRepeat);
-      setAvailable(reject, pending);
-      setAvailable(stale, pending);
-      setAvailable(interrupt, pending);
+      setAvailable(reject, phase === "pending");
+      setAvailable(stale, phase === "pending");
+      setAvailable(interrupt, phase === "pending");
       setAvailable(reconnect, phase === "unconfirmed");
     }
 
@@ -314,7 +320,7 @@
     const nextRevision = (revision) => String(BigInt(revision) + 1n);
 
     function receiveReceipt(receipt) {
-      if (phase !== "pending" || receipt.version !== version || receipt.outcome !== "accepted" ||
+      if (!readAccess || !operation || !["pending", "view-pending"].includes(phase) || receipt.version !== version || receipt.outcome !== "accepted" ||
           receipt.operationId !== operation.operationId || receipt.boardId !== boardId ||
           receipt.lineageId !== lineageId || operation.baseRevision !== accepted.revision ||
           receipt.revision !== nextRevision(accepted.revision)) return;
@@ -322,7 +328,7 @@
       accepted = { ...operation.payload, revision: receipt.revision };
       operation = null;
       showAccepted();
-      setPhase("saved");
+      setPhase(writeAccess ? "saved" : "view-only");
     }
 
     function mockReceipt(receiptLineage) {
@@ -337,7 +343,7 @@
     }
 
     form.addEventListener("input", () => {
-      if (mode !== "editor" || operation) return;
+      if (!writeAccess || operation) return;
       clearError();
       if (changed(textInput.value.trim(), xInput.valueAsNumber)) setPhase("draft");
       else setPhase(accepted.revision === "0" ? "ready" : "saved");
@@ -382,11 +388,11 @@
     });
 
     accept.addEventListener("click", () => {
-      if (phase === "pending") {
+      if (["pending", "view-pending"].includes(phase)) {
         lastReceipt = mockReceipt(lineageId);
         receiveReceipt(lastReceipt);
-      } else if (!operation && lastReceipt) {
-        receiveReceipt(lastReceipt);
+      } else if (!operation && (lateReceipt || lastReceipt)) {
+        receiveReceipt(lateReceipt || lastReceipt);
       }
     });
     reject.addEventListener("click", () => {
@@ -403,6 +409,40 @@
     });
     reconnect.addEventListener("click", () => {
       if (phase === "unconfirmed") setPhase("retry");
+    });
+
+    document.getElementById("lose-write").addEventListener("click", () => {
+      if (!readAccess || !writeAccess) return;
+      writeAccess = false;
+      clearError();
+      document.getElementById("role-label").textContent = "Viewer";
+      const wasInForm = form.contains(document.activeElement);
+      setPhase(phase === "pending" ? "view-pending" : "view-only");
+      if (wasInForm) details.focus();
+    });
+
+    document.getElementById("lose-read").addEventListener("click", () => {
+      if (!readAccess) return;
+      if (operation) lateReceipt = mockReceipt(lineageId);
+      readAccess = false;
+      writeAccess = false;
+      operation = null;
+      lastReceipt = null;
+      accepted = null;
+      if (dialog.open) dialog.close();
+      document.getElementById("board-name").textContent = "Guildboard shell";
+      document.getElementById("role-label").textContent = "";
+      document.getElementById("skip-to-object").hidden = true;
+      details.hidden = true;
+      document.getElementById("workspace").hidden = true;
+      for (const id of ["accepted-text", "accepted-x", "accepted-revision"]) {
+        document.getElementById(id).textContent = "";
+      }
+      textInput.value = "";
+      xInput.value = "";
+      clearError();
+      setPhase("unavailable");
+      status.focus();
     });
 
     details.addEventListener("click", () => {

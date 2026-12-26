@@ -471,3 +471,62 @@ test("viewer, unavailable prerequisite and invalid configuration fail closed", a
     assert.deepEqual(after.accepted, before.accepted);
   }
 });
+
+test("confirmed write loss preserves read navigation and fences new saves", async () => {
+  for (const pendingReceipt of [false, true]) {
+    for (const focusTarget of ["note-text", "details-close"]) {
+      await open();
+      await edit("note-text", "Draft after access change");
+      if (pendingReceipt) await click("save");
+      if (focusTarget === "details-close") await click("board-details");
+      else await focus(focusTarget);
+      await click("lose-write");
+      let result = await state();
+      assert.equal(result.phase, pendingReceipt ? "view-pending" : "view-only");
+      assert.equal(await evaluate(() => document.getElementById("save-status").textContent),
+        pendingReceipt ? "View only. Waiting for a simulated receipt." : "View only. Editing requires the editor role.");
+      assert.deepEqual(result.locked, [true, true]);
+      assert.equal(await active(), focusTarget === "details-close" ? "details-close" : "board-details");
+      assert.equal(await evaluate(() => document.getElementById("board-details").hidden), false);
+      const before = result;
+      await click("save");
+      assert.deepEqual(await state(), before);
+      if (pendingReceipt) {
+        await click("accept");
+        result = await state();
+        assert.equal(result.phase, "view-only");
+        assert.deepEqual(result.accepted, ["Draft after access change", "20", "1"]);
+        assert.deepEqual(result.locked, [true, true]);
+      }
+    }
+  }
+});
+
+test("read loss withdraws content and late receipts cannot restore it", async () => {
+  for (const pendingReceipt of [false, true]) {
+    for (const focusTarget of ["note-text", "details-close"]) {
+      await open();
+      await edit("note-text", "Protected draft text");
+      if (pendingReceipt) await click("save");
+      const initialTree = await command("Accessibility.getFullAXTree");
+      assert.match(JSON.stringify(initialTree), /Planning note/);
+      if (focusTarget === "details-close") await click("board-details");
+      else await focus(focusTarget);
+      await click("lose-read");
+      const before = await state();
+      assert.equal(before.phase, "unavailable");
+      assert.equal(await evaluate(() => document.getElementById("save-status").textContent), "Board unavailable.");
+      assert.equal(await active(), "save-status");
+      assert.equal(await evaluate(() => document.getElementById("details-dialog").open), false);
+      assert.equal(before.operation, undefined);
+      assert.deepEqual(before.fields, ["", ""]);
+      assert.deepEqual(before.accepted, ["", "", ""]);
+      for (const id of ["accept", "stale-receipt", "reject", "reconnect", "save", "board-details"]) await click(id);
+      assert.deepEqual(await state(), before);
+      const visible = await evaluate(() => document.body.innerText);
+      assert.doesNotMatch(visible, /Planning note|Protected draft text|Sample board/);
+      const tree = await command("Accessibility.getFullAXTree");
+      assert.doesNotMatch(JSON.stringify(tree), /Planning note|Protected draft text|Sample board/);
+    }
+  }
+});
