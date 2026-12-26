@@ -201,7 +201,7 @@ class Adr0301HandoffTest(unittest.TestCase):
         gate = next(line for line in ADR.splitlines() if line.startswith('- **Recovery reapplies'))
         for phrase in ('independent evidence for recovered segments past their physical purge deadline',
                        'including segments already purged from live storage',
-                       'verify at the exposure fence that overdue copies are absent from serving storage and new backup inputs',
+                       'verify at the exposure fence that overdue and custody-only copies are absent from serving storage and new backup inputs',
                        'only in approved restricted custody'):
             self.assertIn(phrase, gate)
         acceptance = next(line for line in ADR.splitlines() if line.startswith('| T12 audit restore |'))
@@ -227,8 +227,20 @@ class Adr0301HandoffTest(unittest.TestCase):
                       'separate scoped, accountable verifier',
                       'runtime grants denying history reads')
 
+    def test_locking_read_alternatives_exceed_writer_grants(self):
+        writer = next(line for line in ADR.splitlines() if line.startswith('- **Insert-only database account.'))
+        self.assertIn('Deny the writer `LOCK TABLES`', writer)
+        locks = next(line for line in ADR.splitlines() if line.startswith('| Row locks '))
+        self.assertIn('`FOR UPDATE` requires `SELECT` plus one of `DELETE`, `LOCK TABLES` or `UPDATE`', locks)
+        self.assertIn('explicit table locks, which could block unrelated appends', locks)
+
+    def test_same_guild_id_on_reinstall_is_an_assumption(self):
+        identifiers = next(line for line in ADR.splitlines() if line.startswith('| Identifiers |'))
+        self.assertIn('assume a reinstall can reuse the same guild ID', identifiers)
+        self.assertIn('pending verification on Discord', identifiers)
+
     def test_old_guild_marker_does_not_apply_to_new_install(self):
-        self.requires('Discord guild ID alone does not identify an installation',
+        self.requires('Discord guild ID alone as insufficient to identify an installation',
                       'bind each guild deletion fence and restore marker to its recoverable installation lifecycle',
                       'fresh install in the same guild after expiry')
 

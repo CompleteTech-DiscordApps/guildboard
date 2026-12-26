@@ -354,6 +354,7 @@ def audit_recovery_verified(case, inventory):
         return False
     retained = inventory.retained_records
     overdue = set(inventory.overdue_records)
+    restricted = overdue.union(case.audit_custody_only)
     before_checkpoint = tuple(record for record in retained if record <= case.checkpoint)
     after_checkpoint = tuple(record for record in retained if record > case.checkpoint)
     continuous_tail = tuple(range(case.checkpoint + 1, inventory.accepted_head + 1))
@@ -367,8 +368,8 @@ def audit_recovery_verified(case, inventory):
         case.audit_before_checkpoint == before_checkpoint,
         case.audit_tail == after_checkpoint == continuous_tail,
         case.audit_retention_current, case.audit_hold_custody_verified,
-        overdue.isdisjoint(case.audit_serving_records),
-        overdue.isdisjoint(case.audit_backup_input_records),
+        restricted.isdisjoint(case.audit_serving_records),
+        restricted.isdisjoint(case.audit_backup_input_records),
         overdue.intersection(retained).issubset(case.audit_custody_only),
         case.audit_history == publishable, case.audit_export == publishable,
     ))
@@ -727,6 +728,10 @@ class ContractScenarios(unittest.TestCase):
         recovered = Disaster(audit_custody_only=(5,), audit_serving_records=(6,), audit_backup_input_records=(6,))
         reconciled = replace(recovered, audit_history=(6,), audit_export=(6,))
         self.assertEqual(disaster_result(reconciled), ("EXPOSED", ["exposure"]))
+        for location in ("audit_serving_records", "audit_backup_input_records"):
+            with self.subTest(location=location):
+                uncleared = replace(reconciled, **{location: (5, 6)})
+                self.assertEqual(disaster_result(uncleared), ("ISOLATED", []))
         for projection in ("audit_history", "audit_export"):
             for invalid in ((5, 6), ()):
                 with self.subTest(projection=projection, invalid=invalid):
