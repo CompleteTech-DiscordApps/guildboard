@@ -84,7 +84,7 @@ class ADR0300RegressionTests(unittest.TestCase):
         for text in ('reconciles quarantine stages as well as the object directory',
                      'scoped stage ownership, actual bytes and expiry',
                      'reclaims expired abandoned stages only after verifying they cannot still publish',
-                     'charged to a finite staging budget until deletion is confirmed'):
+                     'charged to a finite staging budget until removal is durable'):
             self.assertIn(text, ADR)
 
     def test_compaction_uses_selected_replay_base(self):
@@ -116,6 +116,21 @@ class ADR0300RegressionTests(unittest.TestCase):
         self.assertIn('require `sync_binlog=1` whenever `log_bin` is enabled', engines)
         self.assertIn('unsafe, missing or unverifiable setting keeps the service isolated', engines)
         self.assertNotIn('`sync_binlog=1` is advised', ADR)
+
+    def test_mysql_requires_redo_at_startup_and_promotion(self):
+        engines = ADR.split('### D1.')[1].split('### D2.')[0]
+        for text in ('At startup and before promotion, also require MySQL to report `Innodb_redo_log_enabled=ON`',
+                     'An off, missing or unverifiable redo status keeps MySQL isolated',
+                     'This status check is specific to MySQL',
+                     'Keep MySQL redo enabled throughout serving',
+                     'Keep `INNODB_REDO_LOG_ENABLE` out of the serving and migration accounts'):
+            with self.subTest(obligation=text):
+                self.assertIn(text, engines)
+        cutover = ADR.split('**Storage cutover fence')[1].split('Failure behavior:')[0]
+        self.assertIn('D1 durability gate before promoting the candidate or opening either gate', cutover)
+        acceptance = ADR.split('Acceptance for the implementation work')[1]
+        self.assertIn('exercise both startup and promotion with redo disabled and otherwise passing flush and sync settings', acceptance)
+        self.assertIn('verify the candidate stays isolated and admits no writes or releases', acceptance)
 
     def test_storage_cutover_excludes_stale_writers_before_commit(self):
         commit = ADR.split('### D3.')[1].split('### D4.')[0]
@@ -258,6 +273,23 @@ class ADR0300RegressionTests(unittest.TestCase):
                 self.assertIn(text, staging)
         self.assertIn('Promote a SQL cut that predates the reservations for surviving stages', ADR)
         self.assertIn('Verify no new stage can consume the lost reservations as fresh capacity', ADR)
+
+    def test_stage_removal_is_durable_before_releasing_capacity(self):
+        staging = ADR.split('**Staging admission at cutover.**')[1].split('**Accepted content.**')[0]
+        self.assertIn('until durable removal or verified publication transfers the installed bytes', staging)
+        self.assertIn('restart of the same storage generation', staging)
+        self.assertIn('apply the staging admission fence and the same reconciliation rules before reopening staging', staging)
+        cleanup = ADR.split('**Orphan cleanup.**')[1].split('## Contracts and security implications')[0]
+        self.assertRegex(cleanup, r'sync its containing directory[^.]+only then durably release the staging-budget charge')
+        for text in ('Hold the ordered publication fence across removal and charge release',
+                     'This also applies to stage removal after successful publication',
+                     'An already absent entry still requires a successful directory sync',
+                     'keep the charge if durable removal cannot be verified'):
+            with self.subTest(obligation=text):
+                self.assertIn(text, cleanup)
+        acceptance = ADR.split('Acceptance for the implementation work')[1]
+        self.assertIn('Crash after unlink and before directory sync, then restart the same generation', acceptance)
+        self.assertIn('a reappearing stage still consumes headroom before any new stage is admitted', acceptance)
 
     def test_new_shard_directory_entries_are_durable_before_publication(self):
         publication = ADR.split('**Immutable publication.**')[1].split('**Accepted content.**')[0]
