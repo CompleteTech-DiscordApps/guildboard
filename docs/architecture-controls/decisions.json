@@ -462,6 +462,43 @@
       "test_evidence": [
         "tests/engineering/t1-activity-reconnect.test.mjs"
       ]
+    },
+    {
+      "id": "DEC-0027",
+      "revision": 1,
+      "boundary": "apps/activity/src/reconnect.ts",
+      "old_sha256": "26ba4ff6f45fd62d89e574bd3322bb3a0556d38f4dba5811335ef0f0c78b14dd",
+      "new_sha256": "e58f11b13756e33fed9073bed179c83b1360b57a402ba435ecc0607dc964f720",
+      "rationale": "Handle clock scheduling failure within the reconnect attempt so it returns offline without calling the SDK and can retry. Propagate cleanup failures after interrupted scheduling to the caller. Connection state remains client feedback; server authorization and recovery require separate integration.",
+      "alternatives": [
+        "Allow scheduling failure to reject and leave the coordinator reconnecting.",
+        "Defer handling clock failure until a runtime integration exists."
+      ],
+      "controls": [
+        "docs/workstreams/T1.md",
+        "docs/specifications/GB-T0-S1-system-contract.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/verify-reconnect.test.mjs",
+        "tests/engineering/t1-activity-reconnect.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0028",
+      "revision": 1,
+      "boundary": "packages/config/test/verify-parsers.test.ts",
+      "old_sha256": null,
+      "new_sha256": "af3d5c5aab4cc7be6c13ccc16cd83cee71adb948ba6b5b307e939399e8c371a2",
+      "rationale": "Add independent tests of the existing configuration parsers, including boundary inputs, refusal without coercion or common I/O, and concurrent retries. These tests do not establish connector or deployment behavior.",
+      "alternatives": [
+        "Rely only on the existing configuration tests, leaving these parser contract cases untested."
+      ],
+      "controls": [
+        "planning/configuration-contract.md"
+      ],
+      "test_evidence": [
+        "packages/config/test/verify-parsers.test.ts"
+      ]
     }
   ]
 }

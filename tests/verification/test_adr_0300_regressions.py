@@ -377,11 +377,12 @@ class ADR0300RegressionTests(unittest.TestCase):
                      'Proposed', '/issues/144', '/issues/180', '/issues/187'):
             self.assertIn(text, row)
 
-    def test_adr_index_preserves_both_proposals_in_order_after_merge(self):
+    def test_adr_index_preserves_proposals_in_order_after_merge(self):
         index = (Path(__file__).resolve().parents[2] / 'docs/adr/README.md').read_text()
+        self.assertNotRegex(index, r'(?m)^(?:<<<<<<<|=======|>>>>>>>)')
         rows = [line.split(' | ', 1)[0] for line in index.splitlines()
-                if line.startswith(('| `0300` |', '| `0400` |'))]
-        self.assertEqual(rows, ['| `0300`', '| `0400`'])
+                if line.startswith(('| `0300` |', '| `0302` |', '| `0400` |'))]
+        self.assertEqual(rows, ['| `0300`', '| `0302`', '| `0400`'])
         self.assertIn('[Activity interface stack and UI behaviour](0400-activity-interface.md)', index)
 
 
