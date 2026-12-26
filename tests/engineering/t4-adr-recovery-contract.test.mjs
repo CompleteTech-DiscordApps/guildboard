@@ -383,3 +383,26 @@ test("new receipts and all outbox paths reverify the exact transaction at releas
   );
   assert.match(adr, /zero accepted output.*outbox remains unfinished/);
 });
+
+test("authority failures prevent new writes but cannot undo acceptance at receipt release", () => {
+  const rows = adr.split("\n").filter((line) => line.startsWith("| "));
+  const before = rows.find((row) => row.includes("unavailable SQL fence"));
+  const after = rows.find((row) => row.includes("Process crash, socket drop"));
+  assert.match(before, /before SQL `COMMIT`.*Zero mutations committed by this attempt/);
+  assert.match(after, /after SQL `COMMIT`.*before `ReceiptV1` release/);
+  for (const row of [before, after]) {
+    const condition = row.split("|")[1];
+    assert.match(condition, /membership/);
+    assert.match(condition, /policy/);
+    assert.match(condition, /trusted time/);
+    assert.match(row, /DEPENDENCY_UNAVAILABLE/);
+  }
+  assert.match(after, /Withhold `ReceiptV1`.*pending.*authorized exact retry/);
+  assert.match(after, /Exactly one committed revision, receipt, and outbox event/);
+  assert.doesNotMatch(after, /Zero mutations committed/i);
+
+  const scenario = adr.split("\n").find((line) => line.includes("`TC-T4-08`"));
+  assert.match(scenario, /after commit.*policy store.*membership evidence.*trusted time/);
+  assert.match(scenario, /DEPENDENCY_UNAVAILABLE.*no receipt disclosure.*pending/);
+  assert.match(scenario, /authorized exact retry.*original receipt.*no additional writes/);
+});
