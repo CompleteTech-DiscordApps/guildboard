@@ -5,7 +5,6 @@ The authored observations simulate independent instrumentation.
 """
 
 import copy
-import hashlib
 import json
 import os
 import re
@@ -13,7 +12,6 @@ import subprocess
 import sys
 import unittest
 from dataclasses import dataclass, replace
-from enum import Enum
 from functools import cache
 from pathlib import Path
 
@@ -23,6 +21,10 @@ if str(ROOT) not in sys.path:
 
 import test_t13_release_contract as t13
 from scripts.verification import t12_receipt_codec as codec
+from scripts.verification.t12_row_audit import (
+    AuthorityRegistry, Outcome, Qualification, current_grant, digest, encode,
+    qualifies, valid_authorities,
+)
 from scripts.verification.t12_receipt_codec import (
     CLASS_BY_ROW, CLEANUP, EXTERNAL, METADATA, RESULTS, STATES,
     check_depth, closed, count, decode_json, hex_value, instant, invalid_constant, require,
@@ -69,148 +71,6 @@ def assess_fixture(claim, observation, scenario):
     if claim["state"] != "completed" or claim["cleanup"] not in {"verified", "untouched"}:
         return "blocked"
     return "pass"
-
-
-def encode(record):
-    return json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
-
-
-def digest(data):
-    return hashlib.sha256(data).hexdigest()
-
-
-class Outcome(Enum):
-    VERIFIED_PASS = "pass"
-    VERIFIED_FAIL = "fail"
-    INELIGIBLE = "ineligible"
-
-
-@dataclass(frozen=True)
-class Qualification:
-    key: tuple
-    candidate: str
-    scope: str
-    checked_at: str
-    outcome: Outcome
-    receipt_sha256: str
-
-
-@dataclass(frozen=True)
-class AuthorityRegistry:
-    # Independently supplied policy selects an issuer for each purpose and grant.
-    issuers: dict
-    grants: dict
-
-
-def current_grant(registry, ref, purpose, subject, current, since=None):
-    if not valid_authorities(registry):
-        return False
-    issuer = registry.issuers.get((purpose, ref))
-    grant = registry.grants.get(ref)
-    if issuer is None or grant is None:
-        return False
-    try:
-        closed(grant, "subject authorityRef issuedAt expiresAt decision")
-        token(grant["authorityRef"])
-        token(grant["decision"])
-        require(grant["decision"] in {"approved", "withdrawn"})
-        issued, expires = instant(grant["issuedAt"]), instant(grant["expiresAt"])
-        return (grant["authorityRef"] == issuer and encode(grant["subject"]) == encode(subject)
-                and grant["decision"] == "approved" and issued <= (since or current) <= current < expires)
-    except (TypeError, ValueError):
-        return False
-
-
-def valid_authorities(registry):
-    return (type(registry) is AuthorityRegistry and type(registry.issuers) is dict
-            and type(registry.grants) is dict)
-
-
-def qualifies(data, key, registry, artifact, observation, inventory, trusted_time, authorities):
-    record = validate_receipt(data)
-    require(type(key) is tuple and len(key) == 2)
-    requirement, row = key
-    token(requirement)
-    token(row)
-    require(row in CLASS_BY_ROW)
-    require(all(item is not None for item in (
-        registry, artifact, observation, inventory, trusted_time, authorities)), "DEPENDENCY_UNAVAILABLE")
-    require(valid_authorities(authorities), "DEPENDENCY_UNAVAILABLE")
-    require(type(registry) is dict and key in registry)
-    approval = registry[key]
-    closed(approval, "metadata runId artifactSha256 resultObserver cleanupObserver authorityRef resourceful "
-                     "configurationRef supportedConfiguration prerequisiteRefs freshUntil projection")
-    validate_metadata(approval["metadata"])
-    hex_value(approval["artifactSha256"], 64)
-    for field in ("runId", "resultObserver", "cleanupObserver", "authorityRef", "configurationRef"):
-        token(approval[field])
-    require(approval["resultObserver"] != approval["cleanupObserver"])
-    require(approval["metadata"]["verifierRef"] not in
-            {approval["resultObserver"], approval["cleanupObserver"]})
-    require(type(approval["resourceful"]) is bool and type(approval["supportedConfiguration"]) is bool)
-    require(type(approval["prerequisiteRefs"]) is list)
-    for ref in approval["prerequisiteRefs"]:
-        token(ref)
-    unique_array(approval["prerequisiteRefs"], minimum=1)
-    require(type(approval["projection"]) is list and len(approval["projection"]) == 2)
-    token(approval["projection"][0])
-    require(type(approval["projection"][1]) is str and t13.safe_ref(approval["projection"][1]))
-    closed(observation, "requirementId gateRow runId observerRef candidateSha environmentId configurationRef artifactSha256 executionState result")
-    closed(inventory, "requirementId gateRow runId observerRef candidateSha environmentId configurationRef artifactSha256 cleanup ownedCreated "
-                      "ownedRemaining foreignSentinel")
-    for observed in (observation, inventory):
-        hex_value(observed["candidateSha"], 40)
-        hex_value(observed["artifactSha256"], 64)
-        for field in ("requirementId", "gateRow", "runId", "observerRef", "environmentId", "configurationRef"):
-            token(observed[field])
-    for observed, field, allowed in (
-        (observation, "executionState", STATES), (observation, "result", RESULTS),
-        (inventory, "cleanup", CLEANUP),
-    ):
-        token(observed[field])
-        require(observed[field] in allowed)
-    for value in (inventory["ownedCreated"], inventory["ownedRemaining"], inventory["foreignSentinel"]):
-        count(value)
-    require(type(artifact) is bytes)
-    evidence = record["evidence"]
-    current = instant(trusted_time)
-    executed = instant(evidence["executedAt"])
-    binding = {"requirementId": record["requirementId"], "gateRow": record["gateRow"],
-               "runId": record["runId"], "candidateSha": evidence["candidateSha"],
-               "environmentId": record["environmentId"], "configurationRef": approval["configurationRef"],
-               "artifactSha256": record["artifactSha256"]}
-    cleanup = "verified" if approval["resourceful"] else "untouched"
-    refs = [("qualification", approval["authorityRef"]),
-            *(("prerequisite", ref) for ref in approval["prerequisiteRefs"])]
-    require(all(ref in authorities.grants and (purpose, ref) in authorities.issuers
-                for purpose, ref in refs), "DEPENDENCY_UNAVAILABLE")
-    subject = [*key, digest(encode(approval))]
-    outcome = Outcome.INELIGIBLE
-    if (
-        (record["requirementId"], record["gateRow"]) == key
-        and evidence["evidenceClass"] == CLASS_BY_ROW[row]
-        and encode({key: evidence[key] for key in METADATA.split()}) == encode(approval["metadata"])
-        and approval["supportedConfiguration"]
-        and current < instant(approval["freshUntil"])
-        and current_grant(authorities, approval["authorityRef"], "qualification", subject, current, executed)
-        and all(current_grant(authorities, ref, "prerequisite", [ref, *subject], current, executed)
-                for ref in approval["prerequisiteRefs"])
-        and record["runId"] == approval["runId"]
-        and record["artifactSha256"] == approval["artifactSha256"] == digest(artifact)
-        and all(observation[key] == inventory[key] == value for key, value in binding.items())
-        and observation["observerRef"] == approval["resultObserver"]
-        and inventory["observerRef"] == approval["cleanupObserver"]
-        and record["executionState"] == observation["executionState"] == "completed"
-        and record["cleanup"] == inventory["cleanup"]
-        and evidence["result"] == observation["result"]
-    ):
-        if evidence["result"] == "fail":
-            outcome = Outcome.VERIFIED_FAIL
-        elif (evidence["result"] == "pass" and inventory["cleanup"] == cleanup
-              and inventory["ownedRemaining"] == 0 and inventory["foreignSentinel"] == 1
-              and (approval["resourceful"] or inventory["ownedCreated"] == 0)):
-            outcome = Outcome.VERIFIED_PASS
-    return Qualification(key, evidence["candidateSha"], evidence["scope"], trusted_time, outcome, digest(data))
 
 
 def disposition_resolved(finding, candidate, scope, current, records, artifacts, authorities):
@@ -867,6 +727,21 @@ class VerificationEvidenceContractTests(unittest.TestCase):
         self.grant(sources.authorities, "finding-inventory", inventory["authorityRef"],
                    [matrix_keys, digest(encode(inventory))], "independent-security-inventory")
         return inventory
+
+    def test_imported_row_audit_fixture_round_trip_and_substitution(self):
+        from scripts.verification import t12_row_audit as audit
+
+        record, key, registry, artifact, observation, inventory, current, authorities = self.qualification_inputs()
+        raw = encode(record)
+        self.assertEqual(audit.validate_receipt(raw), record)
+        result = audit.qualifies(raw, key, registry, artifact, observation, inventory, current, authorities)
+        self.assertIs(result.outcome, audit.Outcome.VERIFIED_PASS)
+        self.assertEqual(result.receipt_sha256, digest(raw))
+        substituted = {**observation, "observerRef": "substituted-observer"}
+        self.assertIs(audit.qualifies(raw, key, registry, artifact, substituted, inventory,
+                                      current, authorities).outcome, audit.Outcome.INELIGIBLE)
+        self.assertIs(audit.qualifies(raw, key, registry, artifact + b" ", observation, inventory,
+                                      current, authorities).outcome, audit.Outcome.INELIGIBLE)
 
     def test_exact_environment_and_provenance_are_required(self):
         record, *inputs = self.qualification_inputs()
