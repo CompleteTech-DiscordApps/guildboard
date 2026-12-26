@@ -6,6 +6,7 @@ its byte hash must still match. Registry changes therefore fail closed.
 """
 import argparse, gzip, hashlib, http.client, importlib.util, io, json, pathlib, re, shutil, tarfile, time
 import urllib.error, urllib.request
+from decimal import Decimal
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('feasibility', HERE.parent / 'probe_feasibility.py')
@@ -19,6 +20,20 @@ MAX_ATTEMPTS = 4
 BASE_BACKOFF_SECONDS = 1.0
 MAX_BACKOFF_SECONDS = 16.0
 USER_AGENT = 'guildboard-editor13-probe'
+NPM_METADATA_URLS = {
+    'react_19.1.0.json': 'https://registry.npmjs.org/react/19.1.0',
+    'react-dom_19.1.0.json': 'https://registry.npmjs.org/react-dom/19.1.0',
+    'fastify_5.6.1.json': 'https://registry.npmjs.org/fastify/5.6.1',
+    '_excalidraw-excalidraw_0.18.1.json': 'https://registry.npmjs.org/@excalidraw%2fexcalidraw/0.18.1',
+}
+FASTIFY_DOCS_BASE = 'https://raw.githubusercontent.com/fastify/fastify/v5.6.1/docs/'
+FASTIFY_DOC_URLS = {
+    'fastify-v5.6.1-migration.md': FASTIFY_DOCS_BASE + 'Guides/Migration-Guide-V5.md',
+    'fastify-v5.6.1-typescript.md': FASTIFY_DOCS_BASE + 'Reference/TypeScript.md',
+    'fastify-v5.6.1-validation.md': FASTIFY_DOCS_BASE + 'Reference/Validation-and-Serialization.md',
+}
+ARCHIVE_URL = 'https://registry.npmjs.org/@excalidraw/excalidraw/-/excalidraw-0.18.1.tgz'
+PUBLIC_URLS = frozenset((*NPM_METADATA_URLS.values(), *FASTIFY_DOC_URLS.values(), ARCHIVE_URL))
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -44,9 +59,11 @@ def is_temporary_error(error):
 def retry_delay(attempt, error, *, base_backoff=BASE_BACKOFF_SECONDS, max_backoff=MAX_BACKOFF_SECONDS):
     delay = min(max_backoff, base_backoff * (2 ** (attempt - 1)))
     if isinstance(error, urllib.error.HTTPError) and error.headers is not None:
-        retry_after = error.headers.get('Retry-After')
-        if isinstance(retry_after, str) and re.fullmatch(r'[0-9]+', retry_after.strip()):
-            delay = min(max_backoff, max(delay, float(int(retry_after.strip()))))
+        header = error.headers.get('Retry-After')
+        retry_after = header.strip() if isinstance(header, str) else ''
+        if re.fullmatch(r'[0-9]+', retry_after):
+            capped = min(Decimal(retry_after), Decimal(str(max_backoff)))
+            delay = max(delay, float(capped))
     return delay
 
 
@@ -117,7 +134,7 @@ def fetch_bytes(
 
 
 def fetch(url, limit):
-    if not (url.startswith('https://registry.npmjs.org/') or url.startswith('https://raw.githubusercontent.com/fastify/fastify/v5.6.1/docs/')):
+    if url not in PUBLIC_URLS:
         raise ValueError('unapproved URL')
     return fetch_bytes(url, limit)
 
@@ -132,14 +149,11 @@ def run(out):
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=False)
     try:
-        entries = [
-            ('react_19.1.0.json', 'https://registry.npmjs.org/react/19.1.0'),
-            ('react-dom_19.1.0.json', 'https://registry.npmjs.org/react-dom/19.1.0'),
-            ('fastify_5.6.1.json', 'https://registry.npmjs.org/fastify/5.6.1'),
-            ('_excalidraw-excalidraw_0.18.1.json', 'https://registry.npmjs.org/@excalidraw%2fexcalidraw/0.18.1'),
-        ]
+        pins = json.loads((ROOT / 'docs/research/feasibility-pins.json').read_text())['packages'][0]
+        if pins['tarball'] != ARCHIVE_URL:
+            raise ValueError('unapproved archive URL')
         data = {}
-        for name, url in entries:
+        for name, url in NPM_METADATA_URLS.items():
             metadata = json.loads(fetch(url, 4 * 1024 * 1024))
             # Match the old npm-view selected fields and order, retaining its hash.
             selected = {k: metadata[k] for k in ('version', 'engines', 'peerDependencies', 'dist') if k in metadata}
@@ -147,15 +161,9 @@ def run(out):
             selected['dist'] = {k: dist[k] for k in ('shasum', 'tarball', 'fileCount', 'integrity', 'signatures', 'unpackedSize') if k in dist}
             raw = (json.dumps(selected, indent=2, ensure_ascii=False) + '\n').encode()
             data[name] = verify_hash(name, raw)
-        for short, path in [
-            ('migration', 'Guides/Migration-Guide-V5.md'),
-            ('typescript', 'Reference/TypeScript.md'),
-            ('validation', 'Reference/Validation-and-Serialization.md'),
-        ]:
-            name = 'fastify-v5.6.1-' + short + '.md'
-            data[name] = verify_hash(name, fetch('https://raw.githubusercontent.com/fastify/fastify/v5.6.1/docs/' + path, 128 * 1024))
-        pins = json.loads((ROOT / 'docs/research/feasibility-pins.json').read_text())['packages'][0]
-        archive = fetch(pins['tarball'], feasibility.MAX_ARCHIVE)
+        for name, url in FASTIFY_DOC_URLS.items():
+            data[name] = verify_hash(name, fetch(url, 128 * 1024))
+        archive = fetch(ARCHIVE_URL, feasibility.MAX_ARCHIVE)
         feasibility.inspect_archive(archive, pins)
         # Repeat bounded decompression only after the shared inspector validated the
         # archive integrity, every member, duplicates, selected types and hashes.

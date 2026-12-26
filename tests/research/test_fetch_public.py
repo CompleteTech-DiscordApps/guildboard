@@ -341,7 +341,10 @@ class Editor13FetchRetryTests(unittest.TestCase):
         for bad_url in [
             'http://registry.npmjs.org/react/19.1.0',
             'https://evil.example/react/19.1.0',
+            'https://registry.npmjs.org/react/latest',
+            'https://registry.npmjs.org/react/19.1.0?view=latest',
             'https://raw.githubusercontent.com/fastify/fastify/main/docs/Reference/TypeScript.md',
+            'https://raw.githubusercontent.com/fastify/fastify/v5.6.1/docs/Reference/Other.md',
             'file:///etc/passwd',
         ]:
             with self.subTest(url=bad_url):
@@ -483,7 +486,6 @@ class Editor14FetchRetryTests(unittest.TestCase):
         sleeps = []
         out = pathlib.Path(self.tmp.name) / 'editor14-ok'
         with (
-            patch.object(editor14_fetch, 'ROOT', self.root),
             patch.object(editor14_fetch.old, 'ROOT', self.root),
             patch.object(editor14_fetch.old, 'opener', pub_opener),
             patch.object(editor14_fetch.old.probe, 'HASHES', self.fixture['hashes']),
@@ -513,7 +515,6 @@ class Editor14FetchRetryTests(unittest.TestCase):
         sleeps = []
         out = pathlib.Path(self.tmp.name) / 'editor14-exhausted'
         with (
-            patch.object(editor14_fetch, 'ROOT', self.root),
             patch.object(editor14_fetch.old, 'ROOT', self.root),
             patch.object(editor14_fetch.old, 'opener', pub_opener),
             patch.object(editor14_fetch.old.probe, 'HASHES', self.fixture['hashes']),
@@ -543,7 +544,6 @@ class Editor14FetchRetryTests(unittest.TestCase):
                 sleeps = []
                 out = pathlib.Path(self.tmp.name) / f'editor14-{label}'
                 with (
-                    patch.object(editor14_fetch, 'ROOT', self.root),
                     patch.object(editor14_fetch.old, 'ROOT', self.root),
                     patch.object(editor14_fetch.old, 'opener', pub_opener),
                     patch.object(editor14_fetch.old.probe, 'HASHES', self.fixture['hashes']),
@@ -569,6 +569,49 @@ class Editor14FetchRetryTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     editor14_fetch.fetch(bad_url)
         self.assertEqual(opener.calls, [])
+
+    def test_both_fetchers_retry_with_bounded_delay_for_long_numeric_retry_after(self):
+        for mod, url in [
+            (editor13_fetch, 'https://registry.npmjs.org/react/19.1.0'),
+            (editor14_fetch, self.fixture['sources']['sql/mariadb-json.md']['url']),
+        ]:
+            for header, delay in [('9' * 310, 16.0), ('9' * 5000, 16.0), ('0' * 5000 + '3', 3.0)]:
+                with self.subTest(fetcher=mod.__name__, digits=len(header)):
+                    opener = SequencedOpener({
+                        url: [make_http_error(url, 503, headers={'Retry-After': header}), b'pinned bytes'],
+                    })
+                    sleeps = []
+                    with patch.object(mod, 'opener', opener), patch('time.sleep', side_effect=sleeps.append):
+                        self.assertEqual(mod.fetch(url, 1024), b'pinned bytes')
+                    self.assertEqual([call[0] for call in opener.calls], [url, url])
+                    self.assertEqual(sleeps, [delay])
+
+    def test_both_fetchers_reject_unpinned_archive_urls_before_network(self):
+        pinned_url = self.fixture['tarball_url']
+        for mod, public_fetcher in [(editor13_fetch, editor13_fetch), (editor14_fetch, editor14_fetch.old)]:
+            for url in [
+                'https://registry.npmjs.org/@excalidraw%2fexcalidraw/latest',
+                'https://registry.npmjs.org/@excalidraw%2fexcalidraw/0.18.1',
+                pinned_url.replace('0.18.1', '0.18.2'),
+                pinned_url + '?view=latest',
+            ]:
+                with self.subTest(fetcher=mod.__name__, url=url):
+                    self.fixture['pins_doc']['packages'][0]['tarball'] = url
+                    (self.root / 'docs/research/feasibility-pins.json').write_text(json.dumps(self.fixture['pins_doc']))
+                    opener = SequencedOpener({})
+                    sleeps = []
+                    out = pathlib.Path(self.tmp.name) / 'unpinned-archive'
+                    with (
+                        patch.object(public_fetcher, 'ROOT', self.root),
+                        patch.object(public_fetcher, 'opener', opener),
+                        patch.object(editor14_fetch, 'opener', opener),
+                        patch('time.sleep', side_effect=sleeps.append),
+                    ):
+                        with self.assertRaisesRegex(ValueError, 'unapproved archive URL'):
+                            mod.run(out)
+                    self.assertEqual(opener.calls, [])
+                    self.assertEqual(sleeps, [])
+                    self.assertFalse(out.exists())
 
     def test_cli_main_reports_clean_exit_on_exhausted_retries(self):
         url = 'https://registry.npmjs.org/react/19.1.0'

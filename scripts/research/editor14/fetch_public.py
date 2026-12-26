@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fetch the accepted public inputs; SQL documents stay outside the repository."""
-import argparse, hashlib, http.client, importlib.util, json, pathlib, shutil, tarfile, urllib.request
+import argparse, hashlib, http.client, importlib.util, pathlib, shutil, tarfile, urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -43,9 +43,6 @@ def run(out):
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=False)
     try:
-        pins = json.loads((ROOT / 'docs/research/feasibility-pins.json').read_text())['packages'][0]
-        if pins['tarball'] != 'https://registry.npmjs.org/@excalidraw/excalidraw/-/excalidraw-0.18.1.tgz':
-            raise ValueError('unapproved archive URL')
         old.run(out / 'public')
         sql_data = {}
         for name, entry in verify.SOURCES.items():
