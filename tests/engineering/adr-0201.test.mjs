@@ -9,6 +9,17 @@ const indexRows = [
   ...index.matchAll(/^\| `(\d{4})` \| \[([^\]]+)\]\(([^)]+)\) \| ([^|]+) \| ([^|]+) \|$/gm),
 ];
 
+test("canvas schema defers board capacity to ADR 0301, separate from workload and compound limits", () => {
+  const scope = adr.split("**Scope of this record.**")[1].split("\n\n")[0];
+  const schema = adr.split("### 1. Schema")[1].split("### 2. Tools")[0];
+  assert.match(scope, /board capacity.*ADR 0301/i);
+  assert.match(schema, /\[ADR 0301\]\(0301-limits-retention-and-audit\.md\)/);
+  assert.match(schema, /10,000.*provisional/i);
+  assert.match(schema, /live.element count.*tombstone/i);
+  assert.match(schema, /5,000.*load.test target/i);
+  assert.match(schema, /100 element changes.*compound/i);
+});
+
 test("ADR index rows form one uninterrupted Markdown table body", () => {
   const tableBody = index.split("## ADR index")[1]?.split("| --- | --- | --- | --- |")[1]?.trim();
   assert.ok(tableBody);

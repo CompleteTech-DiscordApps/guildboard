@@ -8,7 +8,7 @@ Canonical element schema version: `1`.
 
 Which elements may a board hold, how does the editor turn gestures into writes, and how does undo work? [ADR 0001](0001-editor-activity-vps-direction.md), [ADR 0002](0002-server-authority-and-interactions.md), [ADR 0004](0004-editor-and-database-selection.md) and the [system contract GB-T0.S1](../specifications/GB-T0-S1-system-contract.md) are not reopened. Message shapes belong to ADR 0200.
 
-**Scope of this record.** It fixes what version 1 allows, the invariants and the failure behaviour. The exact field table, per-type bounds and editor hook calls are written by the implementing pull requests, with tests against the pinned package. They may only narrow what is allowed here. Widening it needs a reviewed change to this record and, for stored data, a new schema version.
+**Scope of this record.** It fixes what version 1 allows, the invariants and the failure behaviour. The exact field table, per-type bounds and editor hook calls are written by the implementing pull requests, with tests against the pinned package. They may only narrow what is allowed here. Widening it needs a reviewed change to this record and, for stored data, a new schema version. Board capacity follows ADR 0301, outside this narrowing rule.
 
 Evidence: [canvas research](../research/canvas-feasibility.md) on `@excalidraw/excalidraw@0.18.1` and [collaboration semantics](../research/collaboration-semantics.md). Editor behaviour not shown there or by a later test is unproven.
 
@@ -27,7 +27,7 @@ Evidence: [canvas research](../research/canvas-feasibility.md) on `@excalidraw/e
 - Every element has a server-assigned `elementRevision`, separate from the board revision. Excalidraw's `version` and `versionNonce` are untrusted client metadata and give no authority.
 - Layer order is the fractional `index` string of each element; ties are ordered by ID.
 - Deletion keeps a tombstone. A deleted ID stays deleted (GB-T0.S1 §5).
-- Limits on bytes, element counts, points, text length, coordinates and stroke width are mandatory and checked before the work they bound. Start from the GB-T0.S1 budgets (100 element changes in one operation, 5,000 elements a board). All numbers are defaults, to be measured.
+- Limits on bytes, element counts, points, text length, coordinates and stroke width are mandatory and checked before the work they bound. GB-T0.S1 §4 gives a candidate ceiling of 100 element changes per compound operation; its §7 profile of 5,000 elements per board is a load-test target, not a board limit. Board capacity follows [ADR 0301](0301-limits-retention-and-audit.md): its 10,000-element cap is provisional, and activation awaits T3 and T5 decisions on the authoritative live-element count and a separate bound for retained tombstones. Numeric defaults remain to be measured.
 
 ### 2. Tools
 
