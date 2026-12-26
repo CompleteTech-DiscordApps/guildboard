@@ -154,6 +154,14 @@ class TestHarnessDecision(unittest.TestCase):
         self.assertIn("checkout does not set `persist-credentials: false`", ADR)
         self.assertIn("Workflow implementation jobs own checkout hardening and any proposed trigger changes", ADR)
 
+    def test_ci_concurrency_distinguishes_running_and_pending_runs(self):
+        lanes = ADR.split("### 5. ", 1)[1].split("### 6. ", 1)[0]
+        lanes = " ".join(lanes.split())
+        self.assertNotIn("never auto-cancel", lanes)
+        self.assertIn("protects `main` builds and roadmap audits already in progress", lanes)
+        self.assertIn("one pending run per concurrency group", lanes)
+        self.assertIn("a newer run in the same group can replace the pending run", lanes)
+
     def test_receipt_version_dispatch_follows_global_validation(self):
         evidence = ADR.split("### 6. ", 1)[1].split("### 7. ", 1)[0]
         self.assertNotIn("unsupported integer versions return", evidence)
