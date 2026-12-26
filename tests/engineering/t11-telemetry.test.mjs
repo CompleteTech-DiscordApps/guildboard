@@ -303,20 +303,29 @@ test("only shutdown controls journal flushing and its deadline aborts the sink",
   assert.equal(service.logs.snapshot().pending, 1);
 });
 
-test("stalled access checks time out, stay counted, and are aborted on shutdown", async () => {
+test("stalled access checks time out, stay counted, and are aborted on shutdown", async (t) => {
+  let verified = 0;
   const pending = [];
   const f = fixture({
+    authenticate: (value) => {
+      verified++;
+      return value === "Bearer secret";
+    },
     access: (_outcome, signal) => new Promise((resolve) => pending.push({ signal, resolve })),
   });
   const service = createTelemetry(f.options);
   const { port } = await service.listen();
   const url = `http://127.0.0.1:${port}/metrics`;
   const request = () => fetch(url, { headers: { authorization: "Bearer secret" } });
+  t.after(() => service.shutdown());
   const first = Array.from({ length: 16 }, request);
   while (pending.length < 16) await new Promise((resolve) => setTimeout(resolve, 5));
-  const overloaded = await request();
+  const overloaded = await fetch(url, { headers: { authorization: "Bearer wrong" } });
   assert.equal(overloaded.status, 503);
   assert.equal(await overloaded.text(), "");
+  assert.equal(verified, 16);
+  assert.equal(pending.length, 16);
+  assert.equal(service.overloadDenials(), 1);
   const responses = await Promise.all(first);
   for (const response of responses) {
     assert.equal(response.status, 503);
@@ -325,12 +334,16 @@ test("stalled access checks time out, stay counted, and are aborted on shutdown"
   assert.ok(pending.every(({ signal }) => signal.aborted));
   assert.equal((await request()).status, 503);
   assert.equal(pending.length, 16);
+  assert.equal(verified, 16);
+  assert.equal(service.overloadDenials(), 2);
   pending[0].resolve();
   await new Promise((resolve) => setImmediate(resolve));
   const next = request();
   while (pending.length < 17) await new Promise((resolve) => setTimeout(resolve, 5));
   await service.shutdownCoordinator.shutdown();
   assert.equal(pending[16].signal.aborted, true);
+  assert.equal(verified, 17);
+  assert.equal(service.overloadDenials(), 2);
   await next.catch(() => {});
   pending.forEach(({ resolve }) => resolve());
 });

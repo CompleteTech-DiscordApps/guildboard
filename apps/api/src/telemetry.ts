@@ -74,9 +74,15 @@ export function createTelemetry(options: Options) {
   // Bound both sockets and evidence operations, including callbacks that ignore abort.
   const maxAccessChecks = 16;
   const accessTimeoutMs = 1000;
+  let overloadDenials = 0;
   const checks = new Set<AbortController>();
   const server: Server = createServer((req, res) => {
     void (async () => {
+      if (stopping || checks.size >= maxAccessChecks) {
+        if (!stopping && overloadDenials < Number.MAX_SAFE_INTEGER) overloadDenials++;
+        res.writeHead(503).end();
+        return;
+      }
       let allowed = false;
       try {
         const credential = req.headers.authorization;
@@ -88,10 +94,6 @@ export function createTelemetry(options: Options) {
           authenticate(credential) === true;
       } catch {
         /* Fail closed. */
-      }
-      if (stopping || checks.size >= maxAccessChecks) {
-        res.writeHead(503).end();
-        return;
       }
       const controller = new AbortController();
       checks.add(controller);
@@ -190,6 +192,8 @@ export function createTelemetry(options: Options) {
       snapshot: logs.snapshot,
     }),
     metrics,
+    /** Restricted local count of requests refused before authentication at capacity. */
+    overloadDenials: () => overloadDenials,
     shutdownCoordinator: Object.freeze({ ...shutdownCoordinator, shutdown }),
     listen: () =>
       new Promise<{ address: string; port: number }>((resolve, reject) => {
