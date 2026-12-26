@@ -15,7 +15,7 @@ python3 -B -m unittest discover -s tests/verification -p test_t11_handoff_tablet
 ```
 
 The test executes both positive records and controls that change or omit
-observations. A pass means all required observations exactly match the scripted
+observations. A pass (or handoff-only pass for pressure) means all required observations exactly match the scripted
 expected disposition. A known mismatch fails, even if other evidence is
 missing; missing or null required observations block if no mismatch is known.
 An unknown scenario is rejected. These criteria judge this fixed exercise, not
@@ -23,12 +23,12 @@ all possible valid incident responses.
 
 | Case | Inputs and scripted observations | Expected disposition and criteria |
 | --- | --- | --- |
-| Pressure and uncertain commit | At the fixture UTC time, disk and queues are under pressure. Admission is reduced, writes fenced, the original synthetic operation has an unknown commit outcome, and receipts and recovery evidence are preserved. The handoff to T4/T5 carries the original reference, status, fence, restricted evidence reference and next decision; the recipient acknowledges. | Pass only with every recorded field matching, including reconciliation by original identity before reopening. Fail on a contradictory observation such as a new operation reference, asserted commit outcome, purged receipts, reopened writes or explicit missed acknowledgment. Block on an absent required field or unobserved acknowledgment. An unknown outcome is not evidence of either commit or rollback. |
-| Discord-path outage and suspected exposure | At the fixture UTC time, external HTTPS is available while the Discord WSS path is unavailable. Suspected credential exposure is escalated immediately to T9, scope remains uncertain, and containment is held. The primary is unavailable; the alternate receives impact, gates, recovery status, restricted evidence and next owner and acknowledges. A redacted update is drafted. | Pass only with all scripted fields matching, the alternate acknowledgment recorded, private reporting retained and escalated, and approval of audience, channel and content pending with no message sent. Fail on a contradictory observation such as deferred security escalation, missing explicit acknowledgment, raw evidence, an unredacted draft or a sent message. Block if a required observation, including acknowledgment, is absent. |
+| Pressure and uncertain commit | At the fixture UTC time, disk and queues are under pressure. Admission is reduced, writes fenced, the original synthetic operation has an unknown commit outcome, and receipts and recovery evidence are preserved. The handoff to T4/T5 carries the original reference, status, fence, restricted evidence reference and next decision; the recipient acknowledges the UTC timeline and actions taken as part of the handoff. | Handoff-only pass with every recorded field matching; reconciliation by the original identity before reopening remains pending, so the runbook criterion is not yet met. Fail on a contradictory observation such as a new operation reference, asserted commit outcome, purged receipts, reopened writes or explicit missed acknowledgment. Block on an absent required field or unobserved acknowledgment. An unknown outcome is not evidence of either commit or rollback. |
+| Discord-path outage and suspected exposure | At the fixture UTC time, external HTTPS is available while the Discord WSS path is unavailable. Suspected credential exposure is escalated immediately to T9, scope remains uncertain, and containment is held. The primary is unavailable; the alternate acknowledges a handoff containing the UTC timeline, actions taken, impact, gates, recovery status, restricted evidence and next owner. A redacted update gives confirmed impact, current mitigation and the next update time. | Pass only with all scripted fields matching, the alternate acknowledgment recorded, private reporting retained and escalated, and approval of audience, channel and content pending with no message sent. Fail on a contradictory observation such as deferred security escalation, missing explicit acknowledgment, raw evidence, an unredacted draft or a sent message. Block if a required observation, including acknowledgment, is absent. |
 
 The handoff controls explicitly distinguish a recorded refusal or missed
 acknowledgment (`False`, fail) from no observation (blocked). The pressure
-case leaves reconciliation pending and the fence in place; it does not assert
+case reports only a handoff-only pass, leaves the runbook reconciliation criterion pending and the fence in place; it does not assert
 that reopening is safe. The outage case leaves communications approval pending;
 no approval or actual notification is simulated as completed. This disposition
 follows the runbook's acknowledgment and approval requirements and the security
