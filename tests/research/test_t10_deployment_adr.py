@@ -680,6 +680,14 @@ class DeploymentAdrTests(unittest.TestCase):
             table_row(index, "`0402`"), r"\(0402-deployment\.md\).*Proposed.*GB-T10\.S1"
         )
 
+    def test_adr_index_rows_share_one_markdown_table(self):
+        index = (ADR_DIR / "README.md").read_text(encoding="utf-8")
+        lines = index.split("## ADR index", 1)[1].splitlines()
+        header = lines.index("| Number | Title | Status | Issue |")
+        last = max(i for i, line in enumerate(lines) if re.match(r"^\| `[0-9]{4}`", line))
+        for line in lines[header + 1 : last + 1]:
+            self.assertTrue(line.startswith("|"), f"Interrupted ADR table at {line!r}")
+
     def test_adr_index_lists_each_numbered_file_in_order(self):
         index = (ADR_DIR / "README.md").read_text(encoding="utf-8")
         rows = re.findall(r"^\| `([0-9]{4})` \| \[[^\]\n]+\]\(([^)\n]+)\) \|", index, re.M)
