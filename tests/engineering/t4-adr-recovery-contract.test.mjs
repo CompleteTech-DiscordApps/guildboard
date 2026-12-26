@@ -123,6 +123,75 @@ test("queued recovery checks content deletion and asset access even for board re
   assert.match(adr, /no affected chunk, event, digest or ready signal is released/);
 });
 
+test("replay and snapshot promote only the independently verified ready cut", () => {
+  assert.match(adr, /\x60RecoveryLiveReadyV1\x60.*\x60revision\x60.*\x60stateDigest\x60/);
+  assert.match(
+    adr,
+    /authoritative state and finalized manifest at exactly \x60R\x60.*independently of the transmitted events/,
+  );
+  assert.match(
+    adr,
+    /before promotion, verify the staged state digest and the full reachable asset manifest and bytes at \x60R\x60/,
+  );
+  assert.match(adr, /bound.*live frames.*while ready verification is pending/);
+  assert.match(adr, /For both branches.*contiguous catch-up.*missing or mismatched asset bytes/);
+  assert.match(t4, /independently verified state and asset evidence\s+at the exact ready revision/);
+});
+
+test("asset manifests at every recovery cut are split into bounded fenced frames", () => {
+  const header = adr.split("\n").find((line) => line.includes("| `RecoverySnapshotHeaderV1` |"));
+  assert.match(header, /\x60assetCount\x60.*\x60assetManifestDigest\x60/);
+  assert.doesNotMatch(header, /AssetId\[\]|\x60assetIds\x60/);
+  assert.match(
+    adr,
+    /\x60RecoveryAssetManifestV1\x60.*\x60phase\x60.*\x60revision\x60.*\x60offset\x60.*\x60assets\x60/,
+  );
+  assert.match(
+    adr,
+    /Split manifest batches on entry boundaries using the complete encoded frame size/,
+  );
+  assert.match(adr, /release fence for each manifest batch/);
+  assert.match(adr, /Reject gaps, duplicates, count mismatches and out-of-order asset IDs/);
+  assert.match(adr, /largest manifest admitted by the configured storage profile/);
+  assert.match(adr, /7,000 reachable assets.*every encoded manifest frame fits/);
+});
+
+test("invalidation withdraws an already displayed cut even without queued frames", () => {
+  assert.match(adr, /Close affected live sockets even when their release queues are empty/);
+  assert.match(
+    adr,
+    /If affected readers cannot be identified safely, close all potentially affected sockets in the verified scope/,
+  );
+  assert.match(
+    adr,
+    /stop applying frames from the closed socket.*clear.*private asset blobs.*revoke.*asset URLs/,
+  );
+  assert.match(adr, /rejoin with a fresh read authorization and a null resume cursor/);
+  assert.match(
+    adr,
+    /After ready has been delivered.*idle viewer.*withdraws the view and private asset cache/,
+  );
+  assert.match(t4, /affected idle\s+sockets are closed/);
+});
+
+test("presence expiry and teardown remove only the current publication they own", () => {
+  assert.match(
+    adr,
+    /Each actor slot records the publishing connection and an internal publication generation/,
+  );
+  assert.match(
+    adr,
+    /Emit \x60PresenceExpiredV1\x60 only when the owning connection's current entry is removed/,
+  );
+  assert.match(adr, /A stale expiry or a superseded connection cannot remove the current entry/);
+  assert.match(adr, /never send a leave to a peer that received no presence state for that actor/);
+  assert.match(adr, /silent join and disconnect.*no state or leave/);
+  assert.match(
+    adr,
+    /two sockets for one actor.*superseded publisher.*preserve the current publication/,
+  );
+});
+
 test("a retry digest conflict preserves the unresolved original save", () => {
   assert.match(
     adr,
