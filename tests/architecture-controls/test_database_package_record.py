@@ -1,0 +1,81 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+CONTROLS = Path(__file__).resolve().parents[2] / 'docs/architecture-controls'
+
+EXPECTED_DATABASE_DECISIONS = [
+    ('DEC-0031', 'database/README.md'),
+    ('DEC-0032', 'database/migrations/0002_storage_and_migration_journal.sql'),
+    ('DEC-0033', 'database/package-lock.json'),
+    ('DEC-0034', 'database/package.json'),
+    ('DEC-0035', 'database/src/admission.ts'),
+    ('DEC-0036', 'database/src/cli.ts'),
+    ('DEC-0037', 'database/src/client.ts'),
+    ('DEC-0038', 'database/src/counters.ts'),
+    ('DEC-0039', 'database/src/errors.ts'),
+    ('DEC-0040', 'database/src/index.ts'),
+    ('DEC-0041', 'database/src/migrations.ts'),
+    ('DEC-0042', 'database/src/runner.ts'),
+    ('DEC-0043', 'database/src/transport.ts'),
+    ('DEC-0044', 'database/test/admission.test.ts'),
+    ('DEC-0045', 'database/test/counters-and-client.test.ts'),
+    ('DEC-0046', 'database/test/engine/migration_engine.ts'),
+    ('DEC-0047', 'database/test/migrations.test.ts'),
+    ('DEC-0048', 'database/test/transport.test.ts'),
+    ('DEC-0049', 'database/tsconfig.json'),
+]
+
+
+class DatabasePackageDecisionTests(unittest.TestCase):
+    def test_database_package_preserves_telemetry_decision(self):
+        self.assert_history(CONTROLS)
+
+    def test_later_decisions_can_update_database_and_telemetry_baselines(self):
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        updated = list(records)
+        baseline = {}
+        for index, identity in enumerate(('DEC-0030', 'DEC-0031')):
+            original = next(r for r in records if r['id'] == identity and r['revision'] == 1)
+            digest = str(index) * 64
+            baseline[original['boundary']] = digest
+            updated.append({
+                **original,
+                'id': f'DEC-{50 + index:04d}',
+                'old_sha256': original['new_sha256'],
+                'new_sha256': digest,
+            })
+        with TemporaryDirectory() as directory:
+            controls = Path(directory)
+            (controls / 'decisions.json').write_text(json.dumps({'version': 1, 'records': updated}))
+            (controls / 'baseline.json').write_text(json.dumps({'version': 1, 'boundaries': baseline}))
+            self.assert_history(controls)
+
+    def assert_history(self, controls):
+        records = json.loads((controls / 'decisions.json').read_text())['records']
+        decisions = {(r['id'], r['revision']): r for r in records}
+        self.assertEqual(len(decisions), len(records))
+
+        dec_0029 = decisions['DEC-0029', 1]
+        self.assertEqual(dec_0029['boundary'], 'database/README.md')
+
+        telemetry = decisions['DEC-0030', 1]
+        self.assertEqual(telemetry['boundary'], 'apps/api/src/telemetry.ts')
+        self.assertIsNone(telemetry['old_sha256'])
+        self.assertIn('tests/engineering/t11-telemetry.test.mjs', telemetry['test_evidence'])
+
+        for identity, boundary in EXPECTED_DATABASE_DECISIONS:
+            record = decisions[identity, 1]
+            self.assertEqual(record['boundary'], boundary)
+            if identity == 'DEC-0031':
+                self.assertEqual(record['old_sha256'], dec_0029['new_sha256'])
+                self.assertNotEqual(record['new_sha256'], record['old_sha256'])
+            else:
+                self.assertIsNone(record['old_sha256'])
+            self.assertIn('docs/adr/0300-database-storage-and-recovery.md', record['controls'])
+            self.assertIn('tests/verification/test_database_engines_ci.py', record['test_evidence'])
+
+
+if __name__ == '__main__':
+    unittest.main()
