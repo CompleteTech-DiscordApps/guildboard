@@ -91,6 +91,23 @@ class RolesDecisionGuards(unittest.TestCase):
         self.assertIn('A `moderate` restriction alone does not block a fresh grant or approval',
                       section('### D5. Temporary grants and request-to-draw'))
 
+    def test_routine_mapping_changes_exclude_every_role_the_actor_holds(self):
+        rule = section('### D4. Changing and recovering mappings')
+        self.assertIn('Self-effect rule (D2 step 11)', rule)
+        self.assertIn('every role ID whose mapping the command adds, changes or removes', rule)
+        self.assertIn('If the actor holds any of those roles, reject the entire command with `FORBIDDEN`', rule)
+        self.assertIn("even when the actor's capability union stays the same or shrinks", rule)
+        cases = section('### Abuse cases and expected outcomes')
+        self.assertIn('already holds a writer role', row(cases, '23')[1])
+        self.assertIn('`FORBIDDEN`', row(cases, '23')[-1])
+        self.assertIn('`FORBIDDEN` at step 11', row(cases, '24')[-1])
+        duplicate = row(cases, '46')
+        self.assertIn('holds administrator role A and viewer role B', duplicate[1])
+        self.assertIn('remaps B to administrator', duplicate[1])
+        self.assertIn('unheld role C', duplicate[1])
+        self.assertEqual(duplicate[-1], '`FORBIDDEN`. Neither mapping changes. No command effects')
+        self.assertIn('Allowed', row(cases, '47')[-1])
+
     def test_mapping_changes_void_grants_before_read_returns(self):
         grants = section('### D5. Temporary grants and request-to-draw')
         generation = section('### D7. Policy generation and immediate revocation')

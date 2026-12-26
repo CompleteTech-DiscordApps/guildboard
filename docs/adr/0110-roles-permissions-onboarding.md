@@ -60,7 +60,7 @@ ADR 0110 defines the following rules for its own scope. Reconcile any difference
 2. Moderator and administrator are not writers. They write only if a role that they hold is mapped to writer, or while they hold a valid grant.
 3. Restrictions and emergency lockdown beat every mapping and every grant.
 4. The first administrator is created only by `/setup`, and only for the Discord guild owner or a member with Discord's Administrator permission. There is no other way in.
-5. Later mapping changes need the administrator capability. A change may never add a capability to the person making it. The last administrator mapping cannot be removed. Recovery is a delayed, cancellable, audited two-step run of the same `/setup`.
+5. Routine mapping changes require `configure` and may change only roles the actor does not hold. The last administrator mapping cannot be removed. Recovery is a delayed, cancellable, audited two-step run of the same `/setup`.
 6. Grants and requests are bound to one board, one recipient and one server-time deadline. A grant adds only `edit`. Self-approval and self-grant are denied.
 7. Revocation works through a policy generation that rises on every authority change. Every write is checked against it at the commit fence.
 
@@ -194,9 +194,9 @@ Alternatives:
 
 ### D4. Changing and recovering mappings
 
-Normal change. A mapping change is a guild-scoped `policy.mapping.set` or `policy.mapping.remove` command (one command may change several rows atomically, within the 32-row bound). It needs `configure` and fresh strict member evidence for the actor (D8). Both guards use the state after the whole command:
+Normal change. A mapping change is a guild-scoped `policy.mapping.set` or `policy.mapping.remove` command (one command may change several rows atomically, within the 32-row bound). It needs `configure` and fresh strict member evidence for the actor (D8). Apply both guards to the whole command in D2 order.
 
-- Self-effect rule (D2 step 11). Let C_before be the actor's capability set under the current mappings and C_after the set under the proposed mappings, both computed from the actor's current roles. If C_after has any capability that C_before lacks, the command is denied with `FORBIDDEN`. Reducing one's own capabilities is allowed.
+- Self-effect rule (D2 step 11). Check every role ID whose mapping the command adds, changes or removes against the actor's current Discord roles. If the actor holds any of those roles, reject the entire command with `FORBIDDEN`, even when the actor's capability union stays the same or shrinks. Initial setup (D3) and delayed recovery below follow their own rules.
 - Last administrator guard (D2 step 13). A command that would leave no role mapped to administrator is refused with `CONFLICT`.
 
 Each accepted change commits with an audit event and advances the guild generation (D7). Moderators and writers cannot change mappings.
@@ -219,6 +219,7 @@ Alternatives:
 | Alternative | Why not |
 | --- | --- |
 | No guard, any administrator may change any mapping | Allows self-approval of capabilities. |
+| Block only increases in the capability union | An administrator could copy an existing privilege to another role they hold and retain it after losing the original role. |
 | Every change needs a second administrator | A guild with one administrator (the common case) could never change anything, and recovery would need a back door. |
 | Time lock on every change | Slows ordinary work and adds no protection against what the self-effect rule already stops. |
 | Recovery by an operator or support | A platform back door. Rejected. |
@@ -330,8 +331,8 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 20 | Grant or approval for a non-member, a recipient with a `read` or `edit` restriction or a member of another guild | `NOT_FOUND` or `FORBIDDEN` with no effect |
 | 21 | Lifetime above 60 minutes | `INVALID_MESSAGE` |
 | 22 | Request flood | `RATE_LIMITED` or `CONFLICT`; queue stays bounded |
-| 23 | Administrator maps one of their own roles to writer | `FORBIDDEN` |
-| 24 | Administrator removes the last administrator mapping | `CONFLICT` |
+| 23 | An administrator who already holds a writer role maps another role they hold to writer | `FORBIDDEN` |
+| 24 | An administrator tries to remove the last administrator mapping | `FORBIDDEN` at step 11 because the actor holds that role. Step 13 is never reached |
 | 25 | Moderator changes a mapping | `FORBIDDEN` |
 | 26 | Moderator restricts an administrator, another moderator or self | `FORBIDDEN` |
 | 27 | Moderator lifts a lockdown | `FORBIDDEN` |
@@ -353,6 +354,8 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 43 | A caller with `configure` and without `moderate` applies or lifts a `moderate` restriction on another mapped moderator who lacks `configure` | Allowed when the other D2 checks pass |
 | 44 | A grant holder loses writer but keeps viewer in Discord. Mappings stay unchanged. After the evidence commits, submit a fresh edit at the new generation before expiry with mode and object checks passing | `FORBIDDEN`. The evidence commit revoked the member's grants on every board in the guild |
 | 45 | An administrator restricts only `moderate` for a moderator with an active grant. While the restriction holds, another moderator issues a fresh grant or approves a new request for that recipient | Allowed when all other checks pass. The old grant stays revoked and the recipient still cannot moderate |
+| 46 | An actor holds administrator role A and viewer role B. One batch changes unheld role C to writer and remaps B to administrator | `FORBIDDEN`. Neither mapping changes. No command effects |
+| 47 | The same actor changes only unheld role C to writer with all other checks passing | Allowed. B remains viewer |
 
 ### Failure behaviour
 
@@ -424,13 +427,13 @@ No reviewer or consumer has approved this ADR. Fresh independent review, consume
 - For private interaction admission, verify no row on failed authentication or provenance. A first authenticated, provenance-valid invocation denied read may leave only the private row. Exercise retries with identical and changed bytes, including after restore. Verify that they keep the original binding and that current-read denial hides receipts and digest conflicts.
 - Fence races: revoke versus edit, grant expiry versus edit, role removal versus edit, lockdown versus edit, two setups, mapping change versus mapping change. The fence must hold with several workers.
 - Failure cases: Discord unavailable, evidence expired, missing time, audit unavailable, restore from backup (counters must not drop), crash between evidence update and write.
-- Setup and recovery: all of D3 and D4, including replay, early and late confirm, cancel, lost eligibility and the last administrator guard.
+- Setup and recovery: all of D3 and D4, including replay, early and late confirm, cancel and lost eligibility. Test the step 13 guard separately with a proposed mapping set lacking an administrator and expect `CONFLICT`.
 - Cross-tenant: forged and guessed guild, board, request, grant and mapping IDs return the same `NOT_FOUND` as unknown IDs.
 
 ## Consequences and follow-up
 
 - After this ADR merges, T6, T8, T5, T1, T9 and T7 can build against the same capability table, check order and generation rule. They must not invent others.
 - The numeric constants (32 mappings, 1 to 60 minutes with a default of 10, 50 pending requests, 15 minutes request life, 24 hours recovery delay, 7 days proposal life) are starting values, not measurements. Change them by ADR amendment after measurement.
-- A guild with a single administrator can neither raise itself later nor be recovered at once. This is deliberate. Set up an administrator role and a moderator role for the owner at setup if both are needed.
+- A sole administrator cannot change mappings for roles they hold. Recovery takes at least 24 hours. This is deliberate. Set up an administrator role and a moderator role for the owner at setup if both are needed.
 - Open: Discord evidence (U1 to U11), measurement of observation delays and validation of the starting freshness window, notification of recovery proposals, guild-wide user restrictions, and the lockdown lift path when no administrator exists.
 - Re-open this ADR if any of U1 to U4 fails. Setup would then stay disabled until another sanctioned, reviewed path exists. A back door is not an acceptable substitute.
