@@ -21,6 +21,7 @@ class WorkstreamDocumentation(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         text = (root / 'docs/workstreams/T12.md').read_text(encoding='utf-8')
         for reference in ('scripts.verification.t12_receipt_codec',
+                          'scripts.verification.t12_row_audit',
                           'test_t12_verification_evidence_contract',
                           'scripts/verification/t12_snapshot_observations.py',
                           'test_t12_snapshot_observations.py'):
