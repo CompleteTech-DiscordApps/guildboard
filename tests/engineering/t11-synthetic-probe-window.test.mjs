@@ -56,6 +56,29 @@ test("empty observations and an empty window cannot claim complete coverage", ()
   });
 });
 
+test("a custom schedule iterator cannot hide a scheduled minute", () => {
+  const input = windowFor(2);
+  input.schedule[Symbol.iterator] = function* () {
+    yield this[0];
+  };
+  assert.deepEqual(evaluateSyntheticProbeWindowV1(input, [sample(0, "good")]), {
+    scope: "synthetic",
+    good: 1,
+    failed: 0,
+    missing: 1,
+    denominator: 2,
+    coverageComplete: false,
+  });
+});
+
+test("a custom observation iterator cannot hide an invalid outcome", () => {
+  const observations = [sample(0, "good"), sample(1, "invalid")];
+  observations[Symbol.iterator] = function* () {
+    yield this[0];
+  };
+  assert.equal(evaluateSyntheticProbeWindowV1(windowFor(2), observations), undefined);
+});
+
 test("rejects duplicate, contradictory, unsolicited, misaligned and invalid observations", () => {
   for (const observations of [
     [sample(0, "good"), sample(0, "good")],

@@ -7,27 +7,30 @@ const isMinute = (value) => Number.isSafeInteger(value) && value >= 0 && value %
 export function evaluateSyntheticProbeWindowV1(window, observations) {
   if (!window || typeof window !== "object") return;
   const { start, end, schedule } = window;
+  if (!Array.isArray(schedule) || !Array.isArray(observations)) return;
+  const scheduleLength = schedule.length;
+  const observationLength = observations.length;
   if (
     !isMinute(start) ||
     !isMinute(end) ||
     end < start ||
     end - start > MAX_MINUTES * MINUTE_MS ||
-    !Array.isArray(schedule) ||
-    schedule.length !== (end - start) / MINUTE_MS ||
-    !Array.isArray(observations) ||
-    observations.length > schedule.length
+    scheduleLength !== (end - start) / MINUTE_MS ||
+    observationLength > scheduleLength
   )
     return;
 
   const scheduled = new Set();
-  for (const time of schedule) {
+  for (let index = 0; index < scheduleLength; index++) {
+    const time = schedule[index];
     if (!isMinute(time) || time < start || time >= end || scheduled.has(time)) return;
     scheduled.add(time);
   }
   const seen = new Set();
   let good = 0;
   let failed = 0;
-  for (const observation of observations) {
+  for (let index = 0; index < observationLength; index++) {
+    const observation = observations[index];
     if (!observation || typeof observation !== "object") return;
     const { minute, outcome } = observation;
     if (!scheduled.has(minute) || seen.has(minute) || (outcome !== "good" && outcome !== "failed"))
