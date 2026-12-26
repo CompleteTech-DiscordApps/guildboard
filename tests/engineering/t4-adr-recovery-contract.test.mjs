@@ -43,6 +43,13 @@ test("the ADR and T4 handoff use the canonical element field names", () => {
   assert.match(adr, /elementRevision/);
 });
 
+test("T4 uses ADR 0201 bindings and deletion undo rules for schema v1", () => {
+  assert.match(adr, /\[ADR 0201\]\(0201-canvas-schema-adapter-undo\.md\)/);
+  assert.match(adr, /TC-T4-04.*sticky note.*shared rectangle/);
+  assert.doesNotMatch(adr, /TC-T4-04.*connector/);
+  assert.match(adr, /Undoing a deletion or redoing a creation.*new IDs.*tombstones/);
+});
+
 test("ADR index records the proposed T4 decision in numeric order", () => {
   const index = readFileSync("docs/adr/README.md", "utf8");
   assert.match(
@@ -55,7 +62,10 @@ test("ADR index records the proposed T4 decision in numeric order", () => {
     index,
     /\| `0202` \| \[Collaboration modes and presentation\]\(0202-modes-and-presentation\.md\)/,
   );
-  assert.ok(index.indexOf("| `0200` |") < index.indexOf("| `0202` |"));
+  assert.match(
+    index,
+    /^\| `0200` \| .*\n\| `0201` \| .*\(0201-canvas-schema-adapter-undo\.md\).*\n\| `0202` \| /m,
+  );
   assert.ok(index.indexOf("| `0202` |") < index.indexOf("| `0302` |"));
   assert.ok(index.indexOf("| `0302` |") < index.indexOf("| `0400` |"));
 });
