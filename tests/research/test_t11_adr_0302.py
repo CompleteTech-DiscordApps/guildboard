@@ -5,7 +5,9 @@ These checks cover documentation only; they do not exercise infrastructure.
 import unittest
 from pathlib import Path
 
-ADR = (Path(__file__).resolve().parents[2] / 'docs/adr/0302-observability-backup-and-recovery.md').read_text()
+ADR_DIR = Path(__file__).resolve().parents[2] / 'docs/adr'
+ADR = (ADR_DIR / '0302-observability-backup-and-recovery.md').read_text()
+ADR_INDEX = (ADR_DIR / 'README.md').read_text()
 
 
 class ObservabilityRecoveryDecisionTests(unittest.TestCase):
@@ -91,11 +93,10 @@ class ObservabilityRecoveryDecisionTests(unittest.TestCase):
             self.assertIn(requirement, ADR)
 
     def test_adr_index_contains_proposal_and_both_issues(self):
-        index = (Path(__file__).resolve().parents[2] / 'docs/adr/README.md').read_text()
-        row = next(line for line in index.splitlines() if line.startswith('| `0302` |'))
+        row = next(line for line in ADR_INDEX.splitlines() if line.startswith('| `0302` |'))
         for requirement in ('0302-observability-backup-and-recovery.md', 'Proposed', '/issues/358', '/issues/372'):
             self.assertIn(requirement, row)
-        self.assertLess(index.index('| `0004` |'), index.index('| `0302` |'))
+        self.assertLess(ADR_INDEX.index('| `0004` |'), ADR_INDEX.index('| `0302` |'))
 
     def test_interrupted_backup_fallback_requires_eligible_lineage_and_cut(self):
         failure = next(line for line in ADR.splitlines() if line.startswith('| Failed/interrupted nightly dump'))
@@ -222,6 +223,79 @@ class ObservabilityRecoveryDecisionTests(unittest.TestCase):
         self.assertIn('Stop after sealing the final window but before the next scheduled scrape', ADR)
         self.assertIn('spool recovery after process exit', ADR)
         self.assertIn('make the spool unavailable or full', ADR)
+
+    def test_restore_checks_actual_targets_and_rechecks_guards_after_work(self):
+        restore = ADR.split('4. **Automated restore', 1)[1].split('5. **Alerts', 1)[0]
+        preflight = restore.split('Select the newest', 1)[0]
+        for requirement in ('actual SQL instance and resolved private-asset mount',
+                            'positive isolation marker inside each authorized target',
+                            'actual read and write isolation for both targets',
+                            'independent source and production-equivalent guards',
+                            'before opening any backup artifact or applying restore mutations',
+                            'zero destination writes'):
+            self.assertIn(requirement, preflight)
+        post_import = restore.index('After import and replay')
+        self.assertLess(restore.index('import the nightly base dump'), post_import)
+        self.assertLess(post_import, restore.index('activate the isolated route'))
+        guards = restore.index('again after isolated client verification')
+        self.assertLess(restore.index('Through supported HTTP, WSS and export paths'), guards)
+        self.assertLess(guards, restore.index('before declaring the drill passed or allowing serving promotion', guards))
+        self.assertIn('misleading mount label', ADR)
+        self.assertIn('change an independent guard during isolated client verification', ADR)
+
+    def test_current_deletion_and_revocation_evidence_survives_source_loss(self):
+        custody = ADR.partition('*Independent deletion and revocation custody.*')[2].split('*Backup dependency retention*:', 1)[0]
+        for requirement in ('authoritative deletion markers and revocation evidence',
+                            'recoverable outside the source VPS', 'independent of the restored generation',
+                            'through the current authoritative high-water marks',
+                            'before acknowledging a deletion or revocation as accepted',
+                            'T5 and T9 must verify custody and acceptance ordering',
+                            'a readiness requirement'):
+            self.assertIn(requirement, custody)
+        self.assertIn('a deletion and a revocation accepted after the last verified SQL cut', ADR)
+        self.assertIn('all source disks unavailable', ADR)
+        self.assertIn('omit either authority or supply stale or gapped evidence', ADR)
+        self.assertIn('no incomplete attempt was acknowledged or recovered as accepted', ADR)
+
+    def test_conflicting_accepted_identities_escalate_without_an_eligible_cut(self):
+        restore = ADR.split('4. **Automated restore', 1)[1].split('5. **Alerts', 1)[0]
+        evidence = next((line for line in restore.splitlines() if 'Independently of cut selection' in line), '')
+        for requirement in ('independently verified acknowledgment and recovery evidence',
+                            'without waiting for preflight or opening backup artifacts',
+                            'full scoped T0 operation identity', 'each durable position identifies one operation',
+                            'each operation identity resolves to one position', 'immediately escalate',
+                            'even when no cut qualifies', 'keep the restore blocked'):
+            self.assertIn(requirement, evidence)
+        self.assertIn('verified conflicting accepted identities with no eligible cut', ADR)
+        self.assertIn('one identity at two positions', ADR)
+
+    def test_nginx_access_and_error_telemetry_follow_the_allowlist(self):
+        journal = ADR.split('1. **JSON operational logs', 1)[1].split('2. **Loopback-only', 1)[0]
+        for requirement in ('same GB-T11.S1 allowlist at the Nginx reverse proxy',
+                            'access and error telemetry', 'raw request lines, paths, query strings',
+                            'Disable raw Nginx diagnostics by default', 'separately restricted diagnostic sink',
+                            'approved access and retention'):
+            self.assertIn(requirement, journal)
+        handoff = next(line for line in ADR.splitlines() if line.startswith('| **T10 / Antigravity 4**'))
+        self.assertIn('enforce the same allowlist at the Nginx access and error sinks', handoff)
+        for requirement in ('deployed Nginx configuration', 'synthetic sensitive paths and query strings',
+                            'ordinary requests, proxy-generated errors and upstream failures'):
+            self.assertIn(requirement, ADR)
+
+    def test_coverage_incident_requires_consecutive_incomplete_windows(self):
+        decision = ADR.split('5. **Alerts', 1)[1].split('6. **Deferred', 1)[0]
+        self.assertIn('two consecutive incomplete five-minute windows', decision)
+        self.assertIn('A complete window resets the incomplete streak for that scope', decision)
+        self.assertIn('incomplete, complete, incomplete', ADR)
+        self.assertIn('does not open a coverage incident', ADR)
+
+    def test_adr_index_preserves_both_proposals_in_numeric_order(self):
+        rows = [line for line in ADR_INDEX.splitlines() if line.startswith(('| `0302` |', '| `0400` |'))]
+        self.assertEqual([line.split('`')[1] for line in rows], ['0302', '0400'])
+        for row, target in zip(rows, ('0302-observability-backup-and-recovery.md', '0400-activity-interface.md')):
+            with self.subTest(adr=target):
+                self.assertIn(f']({target}) | Proposed |', row)
+                self.assertTrue((ADR_DIR / target).is_file())
 
 
 if __name__ == '__main__':
