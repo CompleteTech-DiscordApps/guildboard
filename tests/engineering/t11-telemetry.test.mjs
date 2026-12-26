@@ -129,6 +129,94 @@ test("deadline aborts a stalled handoff and closes listener", async () => {
   await assert.rejects(fetch(`http://127.0.0.1:${address.port}/metrics`));
 });
 
+test("collector can scrape the sealed window while handoff awaits confirmation", async () => {
+  let handoffStarted, confirm;
+  const started = new Promise((resolve) => (handoffStarted = resolve));
+  const f = fixture({
+    finalWindow: (window) => {
+      handoffStarted(window);
+      return new Promise((resolve) => (confirm = resolve));
+    },
+  });
+  const service = createTelemetry(f.options);
+  const { port } = await service.listen();
+  service.metrics.setGauge("active_sockets", { component: "collaboration" }, 3);
+  const shutdown = service.shutdown();
+  const window = await started;
+  assert.equal(
+    service.metrics.setGauge("active_sockets", { component: "collaboration" }, 4),
+    false,
+  );
+  const url = `http://127.0.0.1:${port}/metrics`;
+  assert.equal((await fetch(url)).status, 403);
+  const response = await fetch(url, { headers: { authorization: "Bearer secret" } });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), window);
+  confirm(true);
+  assert.equal((await shutdown).telemetry, "completed");
+  await assert.rejects(fetch(url));
+});
+
+test("shutdown stops admission before access cancellation callbacks", async () => {
+  let service,
+    entered,
+    admission,
+    ran = false;
+  const accessStarted = new Promise((resolve) => (entered = resolve));
+  const f = fixture({
+    access: (_outcome, signal) =>
+      new Promise((resolve) => {
+        signal.addEventListener("abort", () => {
+          admission = service.shutdownCoordinator.admit(() => (ran = true));
+          resolve();
+        });
+        entered();
+      }),
+  });
+  service = createTelemetry(f.options);
+  const { port } = await service.listen();
+  const request = fetch(`http://127.0.0.1:${port}/metrics`, {
+    headers: { authorization: "Bearer secret" },
+  });
+  await accessStarted;
+  const shutdown = service.shutdown();
+  assert.equal(admission.admitted, false);
+  assert.equal(ran, false);
+  await request.catch(() => {});
+  assert.equal((await shutdown).telemetry, "completed");
+});
+
+test("repeated shutdown does not cancel a handoff scrape", async () => {
+  let handoffStarted, confirm, accessStarted, finishAccess, accessSignal;
+  const started = new Promise((resolve) => (handoffStarted = resolve));
+  const checking = new Promise((resolve) => (accessStarted = resolve));
+  const f = fixture({
+    finalWindow: () => {
+      handoffStarted();
+      return new Promise((resolve) => (confirm = resolve));
+    },
+    access: (_outcome, signal) => {
+      accessSignal = signal;
+      accessStarted();
+      return new Promise((resolve) => (finishAccess = resolve));
+    },
+  });
+  const service = createTelemetry(f.options);
+  const { port } = await service.listen();
+  const shutdown = service.shutdown();
+  await started;
+  const request = fetch(`http://127.0.0.1:${port}/metrics`, {
+    headers: { authorization: "Bearer secret" },
+  });
+  await checking;
+  assert.equal(service.shutdown(), shutdown);
+  assert.equal(accessSignal.aborted, false);
+  finishAccess();
+  assert.equal((await request).status, 200);
+  confirm(true);
+  assert.equal((await shutdown).telemetry, "completed");
+});
+
 test("invalid setup and verifier errors fail closed without exposing metrics", async () => {
   const f = fixture();
   assert.throws(() => createTelemetry({ ...f.options, port: -1 }), TypeError);

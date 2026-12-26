@@ -173,9 +173,14 @@ export function createTelemetry(options: Options) {
       }
     },
   });
+  let shutdownStarted = false;
   const shutdown = () => {
-    closeListener();
-    return shutdownCoordinator.shutdown();
+    const result = shutdownCoordinator.shutdown();
+    if (!shutdownStarted) {
+      shutdownStarted = true;
+      for (const check of checks) check.abort();
+    }
+    return result;
   };
   return Object.freeze({
     logs: Object.freeze({
