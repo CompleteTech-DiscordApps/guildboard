@@ -180,3 +180,37 @@ test("a scheduling failure leaves the adapter offline without starting the SDK, 
   assert.equal(adapter.state, "connected");
   assert.equal(calls, 1);
 });
+
+test("cleanup failure after scheduling is interrupted rejects without calling the SDK", async () => {
+  for (const interrupt of ["offline", "deadline"]) {
+    const timers = new Map();
+    const failure = new Error("clear failed");
+    let calls = 0;
+    let adapter;
+    const clock = {
+      setTimeout(callback) {
+        timers.set(1, callback);
+        if (interrupt === "offline") adapter.offline();
+        else callback();
+        return 1;
+      },
+      clearTimeout() {
+        throw failure;
+      },
+    };
+    adapter = new ActivityReconnect(
+      {
+        reconnect: () => {
+          calls++;
+          return Promise.resolve();
+        },
+      },
+      clock,
+      1,
+    );
+    await assert.rejects(adapter.reconnect(), (error) => error === failure);
+    assert.equal(adapter.state, interrupt === "offline" ? "offline" : "timed_out");
+    assert.equal(timers.size, 1);
+    assert.equal(calls, 0);
+  }
+});

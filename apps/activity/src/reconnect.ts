@@ -54,11 +54,19 @@ export class ActivityReconnect {
         this.currentState = "timed_out";
         this.dispose(operation);
       }, this.timeoutMs);
-      if (this.active !== operation) {
-        this.dispose(operation);
-        return;
-      }
+    } catch {
+      if (this.active !== operation) return;
+      this.active = undefined;
+      this.currentState = "offline";
+      this.dispose(operation, false);
+      return;
+    }
+    if (this.active !== operation) {
+      this.dispose(operation);
+      return;
+    }
 
+    try {
       const cancelled = new Promise<void>((resolve) => {
         operation.controller.signal.addEventListener("abort", () => resolve(), { once: true });
       });

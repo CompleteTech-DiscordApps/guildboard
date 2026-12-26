@@ -6,7 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 BOUNDARY = 'apps/activity/src/reconnect.ts'
 OLD_HASH = '26ba4ff6f45fd62d89e574bd3322bb3a0556d38f4dba5811335ef0f0c78b14dd'
-NEW_HASH = '8ebf038a8e8e4f4000655edfa117a2dc6c206408c025a722117fa5b0c9354c84'
+NEW_HASH = 'e58f11b13756e33fed9073bed179c83b1360b57a402ba435ecc0607dc964f720'
 
 
 class ReconnectDecisionTests(unittest.TestCase):
