@@ -2,6 +2,7 @@
 
 These checks cover documentation only; they do not exercise infrastructure.
 """
+import re
 import unittest
 from pathlib import Path
 
@@ -74,6 +75,22 @@ class ObservabilityRecoveryDecisionTests(unittest.TestCase):
                      'persisted receipt coverage together before serving'):
             self.assertLess(promotion.index(gate), promotion.index('enables routing'))
 
+    def test_promotion_retires_prior_generation_protected_delivery(self):
+        promotion = ADR.split('A separate serving promotion', 1)[1].split('   - Measure RTO', 1)[0]
+        retirement, _, routing = promotion.partition('enables routing')
+        for requirement in ('fencing the prior generation from writes', 'protected egress',
+                            'release into client transport', 'queued HTTP and WSS responses',
+                            'asset and export streams', 'including proxy queues',
+                            'preserve retirement across restarts and cutover retries',
+                            'Missing, stale or unverifiable fence evidence suppresses protected delivery'):
+            self.assertIn(requirement, retirement)
+        self.assertIn('Failure or unavailable evidence at any gate keeps routing disabled', routing)
+        for requirement in ('Keep the prior process running', 'established WebSocket',
+                            'queued HTTP, WSS, asset and export output', 'after the fence',
+                            'a revocation is ordered on the restored generation',
+                            'withhold proof of prior-generation retirement'):
+            self.assertIn(requirement, ADR)
+
     def test_scoped_coverage_cannot_be_proved_by_aggregate_counts(self):
         for requirement in ('same evaluated window, journey and cohort',
                             'missing, duplicate, late and retry observations',
@@ -91,12 +108,6 @@ class ObservabilityRecoveryDecisionTests(unittest.TestCase):
         for requirement in ('Require collector authentication', 'successful and denied scrapes',
                             'Loopback alone is not authorization', 'denied same-host scrapes and access logs'):
             self.assertIn(requirement, ADR)
-
-    def test_adr_index_contains_proposal_and_both_issues(self):
-        row = next(line for line in ADR_INDEX.splitlines() if line.startswith('| `0302` |'))
-        for requirement in ('0302-observability-backup-and-recovery.md', 'Proposed', '/issues/358', '/issues/372'):
-            self.assertIn(requirement, row)
-        self.assertLess(ADR_INDEX.index('| `0004` |'), ADR_INDEX.index('| `0302` |'))
 
     def test_interrupted_backup_fallback_requires_eligible_lineage_and_cut(self):
         failure = next(line for line in ADR.splitlines() if line.startswith('| Failed/interrupted nightly dump'))
@@ -210,6 +221,20 @@ class ObservabilityRecoveryDecisionTests(unittest.TestCase):
         self.assertIn('opens an investigation even while the previous cut is fresh', failure)
         self.assertIn('omit a scheduled job past its finish deadline', ADR)
 
+    def test_backup_deadline_evaluation_survives_source_vps_loss(self):
+        alerts = ADR.split('5. **Alerts', 1)[1].split('6. **Deferred', 1)[0]
+        evaluator = next((line for line in alerts.splitlines() if 'backup evaluator' in line), '')
+        for requirement in ('outside the source VPS failure domain', 'independently approved schedule',
+                            'nightly and five-minute jobs', 'independently verified off-host receipts',
+                            'approved finish deadline', 'independent of synthetic probe results',
+                            'dispatch its notifications outside the source VPS'):
+            self.assertIn(requirement, evaluator)
+        self.assertNotIn('backup/verification job receipts', alerts)
+        drill = next((line for line in ADR.splitlines() if 'power off the source VPS' in line), '')
+        for requirement in ('preceding verified cut still fresh', 'before an expected job finishes',
+                            'outage alert', 'separate missing-job investigation', 'approved finish deadline'):
+            self.assertIn(requirement, drill)
+
     def test_shutdown_requires_bounded_metric_handoff_and_exposes_missing_window(self):
         shutdown = ADR.split('2. **Loopback-only', 1)[1].split('3. **Encrypted nightly', 1)[0]
         for requirement in ('one `flushMs` deadline',
@@ -289,13 +314,23 @@ class ObservabilityRecoveryDecisionTests(unittest.TestCase):
         self.assertIn('incomplete, complete, incomplete', ADR)
         self.assertIn('does not open a coverage incident', ADR)
 
-    def test_adr_index_preserves_both_proposals_in_numeric_order(self):
-        rows = [line for line in ADR_INDEX.splitlines() if line.startswith(('| `0302` |', '| `0400` |'))]
-        self.assertEqual([line.split('`')[1] for line in rows], ['0302', '0400'])
-        for row, target in zip(rows, ('0302-observability-backup-and-recovery.md', '0400-activity-interface.md')):
+    def assert_adr_index_entries(self, index):
+        rows = [line.split('|') for line in index.splitlines()
+                if line.startswith(('| `0004` |', '| `0302` |', '| `0400` |'))]
+        self.assertEqual([row[1].strip() for row in rows], ['`0004`', '`0302`', '`0400`'])
+        for row, target in zip(rows[1:], ('0302-observability-backup-and-recovery.md', '0400-activity-interface.md')):
             with self.subTest(adr=target):
-                self.assertIn(f']({target}) | Proposed |', row)
+                self.assertRegex(row[2].strip(), rf'^\[[^\]]+\]\({re.escape(target)}\)$')
                 self.assertTrue((ADR_DIR / target).is_file())
+        for issue in ('/issues/358)', '/issues/372)'):
+            self.assertIn(issue, rows[1][4])
+
+    def test_adr_index_preserves_entries_across_status_changes(self):
+        self.assert_adr_index_entries(ADR_INDEX)
+        updated_index, count = re.subn(r'(?m)^(\| `(?:0302|0400)` \|[^|]+\|)[^|]+\|',
+                                       r'\1 Accepted for implementation |', ADR_INDEX)
+        self.assertEqual(count, 2)
+        self.assert_adr_index_entries(updated_index)
 
 
 if __name__ == '__main__':
