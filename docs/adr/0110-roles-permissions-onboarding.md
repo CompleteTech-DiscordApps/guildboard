@@ -48,7 +48,7 @@ These Python runs used only local fixtures. They establish the candidate baselin
 ### Related decisions
 
 - [ADR 0100](0100-identity-membership-sessions.md) governs current identity, session and membership evidence for D2, D3 and D8.
-- [ADR 0202](0202-modes-and-presentation.md) supplies the mode, request eligibility and cleanup rules for D2, D5 and D6. Apply both its transition guards and the action permissions below.
+- [ADR 0202](0202-modes-and-presentation.md) supplies the mode, presentation, request eligibility, cleanup and `presentationEpoch` rules for D2, D5, D6 and D7. Apply both its transition guards and the action permissions below.
 - ADR 0120 (API and bot) is pending and not yet merged. D2 defines when a bot interaction may leave a private anti-replay admission row and what it records.
 
 ## Alternatives and decision
@@ -116,12 +116,12 @@ Board-scoped actions run the applicable steps in order and stop at the first fai
 | 8 | No explicit restriction of this action. No emergency lockdown for `edit`, `request.submit`, `request.approve` or `grant.issue`. | `FORBIDDEN` |
 | 9 | For a control action: the capability required by the registry below. For `edit`: nothing yet, because a grant can supply it. | `FORBIDDEN` |
 | 10 | Resolve the target (object, member, request, grant, role, mapping row) inside the verified scope. Unknown, foreign and unreadable targets look the same. | `NOT_FOUND` |
-| 11 | Apply the registry's target rules, including its explicit permissions for actions on one's own request, grant or recovery proposal, and the self-effect rule of D4. | `FORBIDDEN` |
+| 11 | Apply the registry's target rules, including its explicit permissions for actions on one's own request or recovery proposal (and a moderator designating themselves as presenter under ADR 0202), distinct-target rules for grants, approvals, revocations and restrictions, and the self-effect rule of D4. | `FORBIDDEN` |
 | 12 | Expected policy generation equals the authoritative generation (D7). | `POLICY_STALE` |
 | 13 | Action rules. For `edit`: board not locked and `modeAllowsEdit` (T6), object edit permission, then the mapped `edit` capability or a valid grant (D5). For control: state rules such as "request is still pending" or "last administrator mapping". | `FORBIDDEN`; `CONFLICT` for a state conflict |
 | 14 | Commit the change, receipt, event, audit record and any generation advance required by D7 in one transaction. A missing audit path fails the action. | `DEPENDENCY_UNAVAILABLE` |
 
-Recheck current read authority at the serialized release fence for every protected result, including both outcomes of 7a, absence results and new acknowledgements. If read access fails, return the same denial regardless of receipt existence or digest match. A historical receipt proves acceptance only in its original lineage. Release a new acknowledgement only after durable commit. On a uniqueness or serialization race, roll back and retry from step 1 within T5 bounds using the original identity, digest and preconditions.
+Recheck current read authority at the serialized release fence for every protected result, including both outcomes of 7a, absence results and new acknowledgements. For board reads that require an additional capability (such as `policy.inspect` requiring `moderate`), recheck that capability alongside current read authority at the serialized release fence. If read access fails, return the same denial regardless of receipt existence or digest match. A historical receipt proves acceptance only in its original lineage. Release a new acknowledgement only after durable commit. On a uniqueness or serialization race, roll back and retry from step 1 within T5 bounds using the original identity, digest and preconditions.
 
 Guild-scoped control actions (mapping changes, guild lockdown, recovery cancel) use the same order with these changes: step 3 compares the guild only, step 5 needs a current guild member and no board, skip the board read and lineage checks in steps 6–7b and retain the applicable registry and interaction rules, and the generation in step 12 has no board component.
 
@@ -145,14 +145,14 @@ Action registry (anything not listed is denied):
 | `request.withdraw` | board | `read` | own request |
 | `request.approve`, `request.deny` | board | `moderate` | pending request in this board, lineage and mode epoch; requester is not the actor |
 | `grant.issue` | board | `moderate`, no lockdown | recipient is not the actor, is a current member with read, has no edit restriction |
-| `grant.revoke` | board | `moderate`, or the recipient revoking their own grant | grant in this board. The recipient may revoke only their own |
+| `grant.revoke` | board | `moderate` | grant in this board; recipient is not the actor (`target != actor`) |
 | `restriction.apply`, `restriction.lift` for `read` or `edit` | board | `moderate` | target is not the actor and its mapped union contains neither `moderate` nor `configure` |
 | `restriction.apply`, `restriction.lift` for `moderate` | board | `configure` | target is not the actor and its mapped union lacks `configure` |
 | `lockdown.engage` | board | `moderate` or `configure` | none |
 | `lockdown.engage` | guild | `configure` | none |
 | `lockdown.lift` | board or guild | `configure` | none |
-| `mode.set`, `presenter.set`, `board.lock`, `board.unlock` | board | `moderate` or `configure` (as T6 requires "moderator or administrator") | T6 rules |
-| `policy.inspect` (active grants, requests, restrictions) | board | `moderate` or `configure` | none |
+| `mode.set`, `presenter.set`, `presenter.stop`, `board.lock`, `board.unlock` | board | `moderate` | ADR 0202 (T6) rules |
+| `policy.inspect` (active grants, pending draw requests, restrictions) | board | `moderate` | none |
 | `policy.mapping.set`, `policy.mapping.remove` | guild | `configure` | D4 rules |
 | `recovery.inspect` | guild | `configure` | pending proposal in this guild |
 | `recovery.cancel` | guild | `configure`, or fresh Discord owner or Administrator evidence (D3 items 1 to 3) | pending proposal in this guild. The Discord eligibility path is limited to its proposer |
@@ -162,7 +162,7 @@ Action registry (anything not listed is denied):
 | `setup`, `recovery.propose` | guild | fresh Discord owner or Administrator evidence (D3 items 1 to 3) | none |
 | `recovery.confirm` | guild | fresh Discord owner or Administrator evidence (D3 items 1 to 3) | the actor's pending proposal in this guild (D4) |
 
-`moderate` or `configure` suffices for the shared T6 controls and for engaging board lockdown. The action-specific alternatives for grant revocation and recovery cancellation confer authority only for those actions.
+`moderate` or `configure` suffices only for engaging a board lockdown (`lockdown.engage`). Mode, lock, presenter and board policy-inspection actions require `moderate` (`canModerateBoard` in ADR 0202 Matrix B); `configure` alone is denied (`FORBIDDEN`). The Discord eligibility alternative for `recovery.cancel` confers authority only for cancelling the proposer's own pending proposal.
 
 ### D3. The first administrator and `/setup`
 
@@ -248,7 +248,7 @@ Expiry. The issuer may choose a lifetime from 1 to 60 minutes. The default is 10
 
 Granting again to a member who has an active grant replaces it in the same commit. There is no renewal without a new issue, and a new issue advances the generation.
 
-Revocation. A moderator revokes with `grant.revoke`. The recipient may revoke their own grant. The commit marks the grant revoked and advances the board generation. A grant is also voided in the same transaction as a restriction on the recipient on that board, a lockdown covering the board, or an evidence update that leaves the recipient without membership, without access to the checked channel or without a read capability in the guild.
+Revocation. A moderator revokes another member's grant with `grant.revoke` (`target != actor`, matching ADR 0202 Matrix B). A grant recipient cannot revoke their own grant, even when the recipient holds `moderate`; self-revocation returns `FORBIDDEN` with no state change or generation advance. The commit marks the grant revoked and advances the board generation. A grant is also voided in the same transaction as a restriction on the recipient on that board, a lockdown covering the board, or an evidence update that leaves the recipient without membership, without access to the checked channel or without a read capability in the guild.
 
 When evidence records removal of any mapped Discord role from a member, void all their active grants across the guild in the same transaction as the evidence update and M advance (D7), even if another role preserves `read`. Restoring the role never revives those grants.
 
@@ -285,7 +285,7 @@ Alternatives:
 The generation that a command carries (`expectedPolicyGeneration` in GB-T0.S1 §4) is checked at the commit fence. This ADR defines it as the sum of up to three monotone unsigned 64-bit components:
 
 - G: guild component. Advanced by setup, recovery confirm, mapping changes and guild lockdown changes. The guild generation advance fences those grant revocations on every affected board when the guild change voids grants under D5.
-- B: board component. This is T6's `policy_generation`. Advanced by mode, presenter and lock changes (T6), grants issued, revoked or expired, restrictions, board lockdown changes and lineage changes.
+- B: board component. This is T6's `policyGeneration`. Advanced by mode and lock changes (T6), grants issued, revoked or expired, restrictions, board lockdown changes and lineage changes. Presentation changes (designating, reassigning or stopping a presenter, or presenter grace expiry) do not advance B or `policyGeneration`; they use ADR 0202's separate `presentationEpoch` so concurrent writers' valid edits are not made stale.
 - M: member component for one `(guild, member)`. Advanced whenever a committed evidence update changes that member's set of mapped roles, or removes or restores their membership or their access to a checked channel. Initialize each new M from the current guild floor F, including on rejoin. F starts at 0. G is 0 while a guild is unconfigured.
 
 The authoritative generation for a board action is G + B + M. For a guild-scoped action it is G + M. Every authority change must increase the applicable sum in the same transaction. Never reuse a generation in its scope, even when a restore or regrant brings old rights back. If the sum would exceed 2^64 − 1, writes in that scope stop. A mutation committed before a revocation stays accepted. A mutation that reaches the fence after the revocation commits and still depends on the old authority is refused, either by the generation check (`POLICY_STALE`) or by the capability checks. A prepared edit from before a revoke and a later regrant returns `POLICY_STALE` with no effect.
@@ -380,6 +380,10 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 57 | An administrator selects a foreign guild for `recovery.inspect` | `NOT_FOUND` at step 3, no proposal data or existence signal |
 | 58 | An eligible Discord proposer without `configure` calls `recovery.inspect` | `FORBIDDEN`, no proposal data or existence signal |
 | 59 | An administrator retains `configure` but the pending proposal is cancelled or expires before `recovery.inspect` releases its result, with no new proposal | Return an empty result |
+| 60 | In `open` mode, a writer submits a valid edit at `expectedPolicyGeneration = G + B + M` while a moderator designates, reassigns or stops a presenter (or presentation grace expires) | Presentation advances `presentationEpoch` only, leaving B and G + B + M unchanged. The edit succeeds |
+| 61 | An administrator with `configure` and without `moderate` calls `mode.set`, `presenter.set`, `presenter.stop`, `board.lock`, `board.unlock` or `policy.inspect` (including pending draw requests) | `FORBIDDEN` with no state change or queue disclosure |
+| 62 | A viewer or writer holding an active draw grant in `moderated` mode (without `moderate`) calls `grant.revoke` on their own grant | `FORBIDDEN` at step 9. The grant stays active and B is unchanged |
+| 63 | A moderator holding an active draw grant calls `grant.revoke` on their own grant; separately, another moderator revokes that grant | `FORBIDDEN` at step 11 for self-revocation with no state change or B advance; Allowed for the other moderator, advancing B |
 
 ### Failure behaviour
 
@@ -395,9 +399,9 @@ Unknown action, unknown level, unknown field, missing or stale evidence, missing
 
 - T2.S1 fixture has one `locked` flag. This ADR separates emergency lockdown (T2, checked in step 8, before target resolution) from board lock and mode (T6, `modeAllowsEdit`, checked in step 13). The effect on edits is the same.
 - The fixture models control actions only with a board selector. This ADR adds guild-scoped control actions (mapping, guild lockdown, recovery) that need no board visibility.
-- The fixture models generic control. This ADR gives each action its own authorization and target rules, including alternatives for shared board controls, grant revocation and recovery cancellation.
+- The fixture models generic control. This ADR gives each action its own authorization and target rules, including the board lockdown engagement alternative and the proposer recovery-cancellation alternative.
 - The fixture returns `NOT_FOUND` for verified guild departure with a live session. Under D2, end the existing session and return `UNAUTHENTICATED` at step 2 for verified departure or loss of session-channel access, including at read release. For other denials, a non-member interaction and a hidden board still return `NOT_FOUND` at step 5.
-- Replace the fixture's single generation with G + B + M for board actions and G + M for guild actions. T6's `policy_generation` becomes component B without change.
+- Replace the fixture's single generation with G + B + M for board actions and G + M for guild actions. T6's `policyGeneration` becomes component B without change (presentation changes use ADR 0202's `presentationEpoch` and do not advance B).
 - The fixture needs no setup or recovery. They are new here and rely on T8 for the interaction.
 - T0 §3 says exact matrices belong to T2 and T6 and that an unenumerated action is denied. This ADR does that and changes nothing in §3 or §4.
 - ADR 0002 is marked proposed. This ADR follows its direction (one shared command service for the Activity and the verified bot).
@@ -435,7 +439,7 @@ Limits: one server and one member, the owner. Not covered: a member who is not t
 - T1 / #35 (identity and evidence). Implement the session termination rule of D2, the owner and Administrator evidence of D3, and the bot-backed evidence, OAuth scope and freshness rules of D8. Measure observation delays in U7 to validate or lower the 60-second starting window.
 - T5 and `database/`. Rows for guild policy (state, G, guild floor F), role mappings (unique on guild and role), member component (M, retired under D7), grants, requests, restrictions, lockdown, recovery proposals and audit. A unique key that makes setup single-winner. One lock order guild, board, member for writes and for evidence updates, including grant revocation across affected boards in an evidence, mapping or recovery commit. One trusted transaction time source. Serialize retirement and allocation and maintain the independent high-water marks required by D7 for restore. A reinstall that finds a retained guild row keeps it.
 - T8 and `packages/contracts`. Command kinds and strict schemas for the actions in D2, the `/setup` mapping, the derivation of the single `expectedPolicyGeneration` value, and private admission and idempotency for interactions under D2. Use the existing error codes.
-- T6. The `modeAllowsEdit` input and `requestsOpen` input, the mode epoch on grants, the `moderate`-or-`configure` rule for mode control, and the statement that `policy_generation` is component B.
+- T6. The `modeAllowsEdit` input and `requestsOpen` input, the `modeEpoch` on grants and requests, the `moderate` (`canModerateBoard`) rule for mode, lock, presenter and board policy-inspection controls, `policyGeneration` as component B (unchanged by presentation transitions), and `presentationEpoch` for presentation controls.
 - T7. Visible states for pending request, denied, stale, locked and lockdown. Use `recovery.inspect` for the pending recovery view. Apply the same checks before notifying administrators.
 - T9. Include member counters in subject deletion and restore reconciliation under D7. Audit action registry entries for each protected transition above, denial telemetry bounds, retention of the audit and recovery records, and a runtime check that policy rows are covered by audited, anchored events.
 - T12 and the owner of `scripts/research/t2_permission_contract.py`. Extend the fixture and its tests to the points under "Differences from existing material".

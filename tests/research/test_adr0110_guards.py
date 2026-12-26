@@ -340,6 +340,87 @@ class RolesDecisionGuards(unittest.TestCase):
             with self.subTest(heading=heading):
                 self.assertIn('admission', section(heading))
 
+    def test_presentation_changes_use_presentation_epoch_not_component_b(self):
+        generation = section('### D7. Policy generation and immediate revocation')
+        b_line = next(line for line in generation.splitlines() if line.startswith('- B: '))
+        self.assertNotIn('mode, presenter and lock changes', b_line)
+        self.assertIn('mode and lock changes (T6)', b_line)
+        self.assertIn('do not advance B or `policyGeneration`', b_line)
+        self.assertIn("ADR 0202's separate `presentationEpoch`", b_line)
+        differences = section('### Differences from existing material')
+        self.assertNotIn('policy_generation', differences)
+        self.assertIn('`presentationEpoch`', differences)
+        handoffs = section('## Needed from other parts')
+        t6 = next(line for line in handoffs.splitlines() if line.startswith('- T6.'))
+        self.assertNotIn('policy_generation', t6)
+        self.assertIn('`policyGeneration` as component B', t6)
+        self.assertIn('`presentationEpoch`', t6)
+        case = row(section('### Abuse cases and expected outcomes'), '60')
+        self.assertIn('expectedPolicyGeneration = G + B + M', case[1])
+        self.assertIn('presenter', case[1])
+        self.assertIn('`presentationEpoch`', case[-1])
+        self.assertIn('edit succeeds', case[-1])
+        adr_0202 = (ROOT / 'docs/adr/0202-modes-and-presentation.md').read_text(encoding='utf-8')
+        self.assertIn('without incrementing `policyGeneration`', adr_0202)
+
+    def test_t6_board_controls_and_policy_inspect_require_moderate(self):
+        order = section('### D2. Order of checks and public outcomes')
+        self.assertNotIn('"moderator or administrator"', ADR)
+        self.assertNotIn('as T6 requires', ADR)
+        self.assertEqual(
+            row(order, '`mode.set`, `presenter.set`, `presenter.stop`, `board.lock`, `board.unlock`')[1:],
+            ['board', '`moderate`', 'ADR 0202 (T6) rules'],
+        )
+        self.assertEqual(
+            row(order, '`policy.inspect` (active grants, pending draw requests, restrictions)')[1:],
+            ['board', '`moderate`', 'none'],
+        )
+        self.assertIn('recheck that capability alongside current read authority at the serialized release fence',
+                      order)
+        self.assertIn('`moderate` or `configure` suffices only for engaging a board lockdown (`lockdown.engage`)',
+                      order)
+        self.assertIn('`configure` alone is denied (`FORBIDDEN`)', order)
+        differences = section('### Differences from existing material')
+        self.assertNotIn('shared board controls', differences)
+        handoffs = section('## Needed from other parts')
+        t6 = next(line for line in handoffs.splitlines() if line.startswith('- T6.'))
+        self.assertNotIn('`moderate`-or-`configure`', t6)
+        self.assertIn('`moderate` (`canModerateBoard`)', t6)
+        case = row(section('### Abuse cases and expected outcomes'), '61')
+        self.assertIn('without `moderate`', case[1])
+        for action in ('`mode.set`', '`presenter.set`', '`board.lock`', '`board.unlock`', '`policy.inspect`'):
+            self.assertIn(action, case[1])
+        self.assertIn('`FORBIDDEN`', case[-1])
+        self.assertIn('no state change or queue disclosure', case[-1])
+
+    def test_grant_revoke_requires_moderate_on_distinct_target(self):
+        order = section('### D2. Order of checks and public outcomes')
+        self.assertEqual(row(order, '`grant.revoke`')[1:], [
+            'board',
+            '`moderate`',
+            'grant in this board; recipient is not the actor (`target != actor`)',
+        ])
+        self.assertNotIn("one's own request, grant or recovery proposal", row(order, '11')[1])
+        self.assertNotIn('alternatives for grant revocation', order)
+        grants = section('### D5. Temporary grants and request-to-draw')
+        self.assertNotIn('The recipient may revoke their own grant', grants)
+        self.assertIn('`target != actor`', grants)
+        self.assertIn('cannot revoke their own grant', grants)
+        self.assertIn('`FORBIDDEN` with no state change or generation advance', grants)
+        differences = section('### Differences from existing material')
+        self.assertNotIn('grant revocation', differences)
+        cases = section('### Abuse cases and expected outcomes')
+        non_mod = row(cases, '62')
+        self.assertIn('without `moderate`', non_mod[1])
+        self.assertIn('`grant.revoke`', non_mod[1])
+        self.assertIn('`FORBIDDEN` at step 9', non_mod[-1])
+        self.assertIn('B is unchanged', non_mod[-1])
+        mod_self = row(cases, '63')
+        self.assertIn('moderator holding an active draw grant', mod_self[1])
+        self.assertIn('`grant.revoke`', mod_self[1])
+        self.assertIn('`FORBIDDEN` at step 11', mod_self[-1])
+        self.assertIn('Allowed for the other moderator', mod_self[-1])
+
 
 if __name__ == '__main__':
     unittest.main()
