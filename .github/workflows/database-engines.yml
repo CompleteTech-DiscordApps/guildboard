@@ -1,0 +1,98 @@
+name: Database engines
+on:
+  pull_request:
+    paths:
+      - 'database/**'
+      - 'tests/verification/test_t5_*'
+      - 'scripts/verification/run_t5_engine_tests.py'
+      - '.github/workflows/database-engines.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'database/**'
+      - 'tests/verification/test_t5_*'
+      - 'scripts/verification/run_t5_engine_tests.py'
+      - '.github/workflows/database-engines.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  engine-tests:
+    name: T5 SQL (${{ matrix.engine }} ${{ matrix.version }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: mysql
+            version: '8.4.11'
+            image: mysql@sha256:6ea90827b1100f8f2ae306a539f86d2c264a26ed435a2a9f75551dd5c3aeb242
+          - engine: mariadb
+            version: '11.4.13-MariaDB-ubu2404'
+            image: mariadb@sha256:1292844148b311e4ed4300022a996d39083f415a963e970cf47cad1b3b18e3a6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Pull digest-pinned engine image
+        env:
+          ENGINE_IMAGE: ${{ matrix.image }}
+        run: docker pull "$ENGINE_IMAGE"
+      - name: Prepare SQL client binary
+        env:
+          ENGINE: ${{ matrix.engine }}
+          ENGINE_IMAGE: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          client_dir="$RUNNER_TEMP/gb-sql-client"
+          mkdir -p "$client_dir"
+          chmod 0700 "$client_dir"
+          if [ "$ENGINE" = "mysql" ]; then
+            # The runner's client is 8.0 and lacks --no-login-paths, so use the client of the pinned engine image.
+            printf '#!/bin/sh\nexec %s run -i --rm --pull=never --network=none --user %s:%s -v %s:%s --entrypoint mysql %s "$@"\n' \
+              "$(command -v docker)" "$(id -u)" "$(id -g)" "$RUNNER_TEMP" "$RUNNER_TEMP" "$ENGINE_IMAGE" > "$client_dir/mysql"
+            chmod 0700 "$client_dir/mysql"
+            env -i "$client_dir/mysql" --no-defaults --no-login-paths --version
+            echo "GB_CLIENT_BIN=$client_dir/mysql" >> "$GITHUB_ENV"
+          else
+            cid="$(docker create --pull=never --network=none "$ENGINE_IMAGE")"
+            trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+            docker cp "$cid:/usr/bin/mariadb" "$client_dir/mariadb"
+            docker rm -f "$cid" >/dev/null
+            trap - EXIT
+            chmod 0700 "$client_dir/mariadb"
+            if ! env -i "$client_dir/mariadb" --no-defaults --version >/dev/null 2>&1; then
+              sudo DEBIAN_FRONTEND=noninteractive apt-get update
+              sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libmariadb3 libedit2 libncurses6 libtinfo6
+              if ! env -i "$client_dir/mariadb" --no-defaults --version >/dev/null 2>&1; then
+                stage="$RUNNER_TEMP/gb-mariadb-deb"
+                mkdir -p "$stage"
+                (cd "$stage" && apt-get download mariadb-client-core && dpkg-deb -x mariadb-client-core_*.deb "$stage/root")
+                cp -L "$stage/root/usr/bin/mariadb" "$client_dir/mariadb"
+                chmod 0700 "$client_dir/mariadb"
+              fi
+            fi
+            env -i "$client_dir/mariadb" --no-defaults --version
+            echo "GB_CLIENT_BIN=$client_dir/mariadb" >> "$GITHUB_ENV"
+          fi
+      - name: Run T5 schema and transaction engine suites without skips
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          ENGINE: ${{ matrix.engine }}
+          ENGINE_IMAGE: ${{ matrix.image }}
+        run: |
+          unset MYSQL_PWD
+          python3 -B scripts/verification/run_t5_engine_tests.py \
+            --engine "$ENGINE" \
+            --image "$ENGINE_IMAGE" \
+            --client "$GB_CLIENT_BIN" \
+            --scratch "$RUNNER_TEMP"
