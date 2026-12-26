@@ -28,7 +28,10 @@ BUILD = "engineering-build/manifest.json"
 ACTIVITY = "engineering-build/activity"
 RECIPE = "engineering-build/release-recipe.txt"
 BUILD_SCRIPT = "scripts/engineering/build.mjs"
-SETTINGS = {"package.json", "package-lock.json", "tsconfig.base.json", BUILD_SCRIPT}
+SETTINGS = {
+    "package.json", "package-lock.json", "tsconfig.base.json", BUILD_SCRIPT,
+    "scripts/engineering/boundaries.mjs", "scripts/engineering/typecheck.mjs",
+}
 LIMIT = 512 * 1024
 MAX_FILE = 16 * 1024 * 1024
 MAX_BUNDLE = 64 * 1024 * 1024

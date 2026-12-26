@@ -15,6 +15,7 @@ const projects = [
 ];
 const output = "engineering-build";
 const recipe = "scripts/engineering/build.mjs";
+const checks = ["scripts/engineering/boundaries.mjs", "scripts/engineering/typecheck.mjs"];
 const hash = (file) => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 function files(dir, source = false) {
   return fs
@@ -48,12 +49,18 @@ try {
       "package-lock.json",
       "tsconfig.base.json",
       recipe,
+      ...checks,
       ...projects.flatMap((project) => files(project, true)),
     ].sort();
   const inputs = inputPaths();
   const inputHashes = Object.fromEntries(inputs.map((file) => [file, hash(file)]));
   if (hash(new URL(import.meta.url)) !== inputHashes[recipe])
     throw new Error("executed recipe differs from build input");
+  for (const check of checks) {
+    const result = spawnSync(process.execPath, [check], { stdio: "inherit" });
+    if (result.error || result.status !== 0)
+      throw new Error(`build check failed: ${check}: ${result.error || result.status}`);
+  }
   for (const project of projects) {
     const result = spawnSync(process.execPath, [compiler, "-p", project], { stdio: "inherit" });
     if (result.error || result.status !== 0)

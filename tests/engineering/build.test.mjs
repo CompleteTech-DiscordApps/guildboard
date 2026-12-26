@@ -66,15 +66,14 @@ for (const phase of ["during Vite", "before publication"]) {
   test(`interruption ${phase} leaves no completion`, async () => {
     const dir = copy();
     try {
-      fs.symlinkSync(path.join(root, "node_modules"), path.join(dir, "node_modules"), "dir");
+      linkDependencies(dir);
       const ready = path.join(dir, "ready");
       const proceed = path.join(dir, "continue");
       if (phase === "during Vite") {
         fs.appendFileSync(
           path.join(dir, "apps/activity/vite.config.mjs"),
           `
-        import fs from "node:fs";
-        fs.writeFileSync(${JSON.stringify(ready)}, "vite");
+        console.error("Vite fixture ready");
         await new Promise(() => setInterval(() => {}, 1000));
       `,
         );
@@ -92,12 +91,13 @@ for (const phase of ["during Vite", "before publication"]) {
       child.stderr.on("data", (chunk) => {
         stderr += chunk;
       });
+      const isReady = () =>
+        phase === "during Vite" ? stderr.includes("Vite fixture ready") : fs.existsSync(ready);
       const exited = new Promise((resolve) =>
         child.once("exit", (code, signal) => resolve({ code, signal })),
       );
-      for (let i = 0; i < 2400 && !fs.existsSync(ready) && child.exitCode === null; i++)
-        await delay(100);
-      if (!fs.existsSync(ready)) {
+      for (let i = 0; i < 2400 && !isReady() && child.exitCode === null; i++) await delay(100);
+      if (!isReady()) {
         child.kill("SIGKILL");
         await exited;
         assert.fail(`build never reached handshake: ${stderr}`);
@@ -135,7 +135,7 @@ test("a Vite error removes partial Activity outputs and prevents completion", ()
 test("successful builds remove stale output and bind hashes deterministically", () => {
   const dir = copy();
   try {
-    fs.symlinkSync(path.join(root, "node_modules"), path.join(dir, "node_modules"), "dir");
+    linkDependencies(dir);
     fs.mkdirSync(path.join(dir, "apps/activity/dist"), { recursive: true });
     fs.writeFileSync(path.join(dir, "apps/activity/dist/deleted.js"), "stale");
     const first = run(dir, { ...process.env, NODE_ENV: "production" });
@@ -161,6 +161,15 @@ test("successful builds remove stale output and bind hashes deterministically", 
       .update(fs.readFileSync(path.join(dir, recipe)))
       .digest("hex");
     assert.equal(completed.inputs[recipe], recipeDigest);
+    for (const check of ["boundaries", "typecheck"]) {
+      const file = `scripts/engineering/${check}.mjs`;
+      assert.equal(
+        completed.inputs[file],
+        createHash("sha256")
+          .update(fs.readFileSync(path.join(dir, file)))
+          .digest("hex"),
+      );
+    }
     // The public workspace build must reproduce production even in a development shell.
     const second = spawnSync("npm", ["run", "build", "--workspace", "@guildboard/activity"], {
       cwd: dir,
@@ -265,25 +274,49 @@ test("invalid consumer fails despite stale declarations and invalidates build co
   }
 });
 
-for (const [source, diagnostic] of [
-  ["(42).toUpperCase();", /TS2339/],
-  ["import '@guildboard/config';", /forbidden dependency/],
+for (const [entry, args] of [
+  ["direct", null],
+  ["root", ["run", "build"]],
+  ["Activity", ["run", "build", "--workspace", "@guildboard/activity"]],
 ]) {
-  test(`Activity workspace build blocks ${diagnostic} before bundling`, () => {
+  test(`${entry} build removes stale output before rejecting a forbidden Activity import`, () => {
     const dir = copy();
     try {
       linkDependencies(dir);
-      fs.appendFileSync(path.join(dir, "apps/activity/src/app.ts"), source);
-      const result = spawnSync("npm", ["run", "build", "--workspace", "@guildboard/activity"], {
-        cwd: dir,
-        encoding: "utf8",
-      });
+      fs.appendFileSync(
+        path.join(dir, "apps/activity/src/app.ts"),
+        "import { parsePort } from '@guildboard/config';\nconsole.log(parsePort('80'));\n",
+      );
+      const output = path.join(dir, "engineering-build");
+      fs.mkdirSync(path.join(output, "activity"), { recursive: true });
+      fs.writeFileSync(path.join(output, "activity/index.html"), "stale");
+      fs.writeFileSync(path.join(output, "manifest.json"), "stale");
+      const result = args ? spawnSync("npm", args, { cwd: dir, encoding: "utf8" }) : run(dir);
       assert.notEqual(result.status, 0);
-      assert.match(result.stdout + result.stderr, diagnostic);
-      assert.ok(!fs.existsSync(path.join(dir, "engineering-build/manifest.json")));
-      assert.ok(!fs.existsSync(path.join(dir, "engineering-build/activity")));
+      assert.match(result.stderr, /forbidden dependency/);
+      assert.ok(!fs.existsSync(output));
+      assert.ok(!fs.existsSync(path.join(dir, "apps/activity/dist")));
     } finally {
       clean(dir);
     }
   });
 }
+
+test("Activity build rejects type errors in the no-emit check before compilation", () => {
+  const dir = copy();
+  try {
+    linkDependencies(dir);
+    fs.appendFileSync(path.join(dir, "apps/activity/src/app.ts"), "(42).toUpperCase();");
+    const result = spawnSync("npm", ["run", "build", "--workspace", "@guildboard/activity"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stdout + result.stderr, /TS2339/);
+    assert.match(result.stderr, /typecheck failed: apps\/activity \(--noEmit\)/);
+    assert.ok(!fs.existsSync(path.join(dir, "packages/contracts/dist/index.js")));
+    assert.ok(!fs.existsSync(path.join(dir, "engineering-build")));
+  } finally {
+    clean(dir);
+  }
+});
