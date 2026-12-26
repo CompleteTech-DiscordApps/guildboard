@@ -24,6 +24,26 @@ test("SDK sign-in cannot start without verified application and exact redirect b
   );
 });
 
+test("P4 isolates exact redirect binding from redirect registration and local validation", () => {
+  const controls = adr.split("**P4 redirect controls.** ")[1]?.split("\n\n")[0];
+  assert.ok(controls);
+  assert.match(controls, /independently valid alternate redirect to the same test application/);
+  assert.match(
+    controls,
+    /successful Discord token exchanges through the actual SDK flow.*each redirect/,
+  );
+  assert.match(controls, /fresh SDK-issued codes and swap only the redirect at exchange/);
+  assert.match(
+    controls,
+    /keeping the application, its valid credentials and each code's matching verifier/,
+  );
+  assert.match(controls, /Record Discord's exchange status and error classification/);
+  assert.match(
+    controls,
+    /If the SDK flow cannot establish both positive controls.*gate stays closed/,
+  );
+});
+
 test("unsupported channel types, including threads, fail closed for both callers", () => {
   assert.match(adr, /Only guild text .*guild voice .*guild announcement/);
   assert.match(adr, /Deny every other type, including public, private and announcement threads/);
@@ -68,13 +88,48 @@ test("source ordering publishes cross-channel invalidations independently of fre
   );
   assert.match(adr, /invalidates affected evidence across channels in the same transaction/);
   assert.match(adr, /channel B sees its removal with role definitions cached at 10:00:10/);
-  assert.match(adr, /reject delayed older member answers/);
+  assert.match(adr, /Check conflicts before discarding delayed older member answers/);
+});
+
+test("conflicts in overlapping source reads fence disputed authority before commit and release", () => {
+  assert.match(adr, /compared with every overlapping observation of the same source/);
+  assert.match(
+    adr,
+    /Overlapping or tied reads that disagree about authority have unknown provider order/,
+  );
+  assert.match(
+    adr,
+    /Publish the conflict.*under the member fence before any further affected commit or release/,
+  );
+  assert.match(
+    adr,
+    /membership, member state, role assignments, ownership, role definitions and channel overwrites/,
+  );
+  assert.match(
+    adr,
+    /Deny any authority that depends on the disputed values across all affected channels/,
+  );
+  assert.match(adr, /\| P7 \|.*both completion orders across channels/);
 });
 
 test("ownership has its own version and transfers invalidate both member fences", () => {
   assert.match(adr, /monotonic accepted version for each member read, guild ownership read/);
   assert.match(adr, /ownership transfer.*former and new owners.*across all channels/);
   assert.match(adr, /\| P7 \|.*ownership.*\|.*former owner's cached channel access/);
+});
+
+test("conflicting former-owner replies cannot create an unverified reverse transfer", () => {
+  assert.match(
+    adr,
+    /reply naming a previously removed owner conflicts with the last accepted owner/,
+  );
+  assert.match(adr, /Retain the last accepted owner and existing removal records/);
+  assert.match(adr, /Record a reverse transfer.*only after verified provider ordering/);
+  assert.match(
+    adr,
+    /new read sent after those replies completed that confirms the last accepted owner/,
+  );
+  assert.match(adr, /The former owner's removal stays in force/);
 });
 
 test("a later REST read cannot restore authority fenced by an observed removal", () => {

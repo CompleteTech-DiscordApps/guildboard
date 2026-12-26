@@ -57,6 +57,100 @@ class EvidenceFenceTest(unittest.TestCase):
         other = self.fence.refresh("other-member", "channel-a", roles=(136, original_roles))
         self.assertTrue(self.fence.allows(other, now=136))
 
+    def test_overlapping_role_reads_fence_prepared_writes_and_queued_releases_across_channels(self):
+        retained = frozenset({"retained-role"})
+        original = retained | {"removed-role"}
+        grant = (103, original)
+        removal = (102, retained)
+        for first, second in ((grant, removal), (removal, grant)):
+            with self.subTest(grant_completes_first=first == grant):
+                fence = EvidenceFence({
+                    "channel-a": frozenset({"removed-role"}),
+                    "channel-b": frozenset({"removed-role"}),
+                    "independent": retained,
+                })
+                prepared_write = fence.refresh(
+                    "member", "channel-a", roles=(100, original), owner=(100, "owner")
+                )
+                queued_release = fence.refresh("member", "channel-b")
+                self.assertTrue(fence.allows(prepared_write, now=100))
+                self.assertTrue(fence.allows(queued_release, now=100))
+
+                write_during_overlap = fence.refresh(
+                    "member", "channel-a", roles=first, completed_at=104
+                )
+                release_during_overlap = fence.refresh("member", "channel-b")
+                self.assertEqual(fence.allows(write_during_overlap, now=104), first == grant)
+                self.assertEqual(fence.allows(release_during_overlap, now=104), first == grant)
+
+                channel_b = fence.refresh("member", "channel-b", roles=second, completed_at=105)
+                self.assertFalse(fence.allows(prepared_write, now=105))
+                self.assertFalse(fence.allows(queued_release, now=105))
+                self.assertFalse(fence.allows(write_during_overlap, now=105))
+                self.assertFalse(fence.allows(release_during_overlap, now=105))
+                self.assertFalse(fence.allows(channel_b, now=105))
+                self.assertFalse(fence.allows(fence.refresh("member", "channel-a"), now=105))
+
+                still_disputed = fence.refresh("member", "channel-b", roles=(106, original))
+                self.assertFalse(fence.allows(still_disputed, now=106))
+                self.assertTrue(fence.allows(fence.refresh("member", "independent"), now=106))
+
+    def test_delayed_role_read_also_checks_overlaps_before_the_latest_publication(self):
+        no_roles = frozenset()
+        with_role = frozenset({"removed-role"})
+        self.fence.refresh("member", "channel-b", roles=(100, no_roles), owner=(100, "owner"))
+        self.fence.refresh("member", "channel-b", roles=(101, no_roles), completed_at=102)
+        accepted = self.fence.refresh("member", "channel-a", roles=(103, with_role), completed_at=104)
+        self.assertTrue(self.fence.allows(accepted, now=104))
+
+        delayed = self.fence.refresh("member", "channel-a", roles=(101, with_role), completed_at=105)
+        self.assertFalse(self.fence.allows(accepted, now=105))
+        self.assertFalse(self.fence.allows(delayed, now=105))
+
+    def test_former_owner_reply_fences_current_owner_without_recording_a_reverse_transfer(self):
+        no_roles = frozenset()
+        self.fence.refresh(
+            "former-owner", "channel-a", roles=(100, no_roles), owner=(100, "former-owner")
+        )
+        owner_write = self.fence.refresh(
+            "current-owner", "channel-a",
+            roles=(101, frozenset({"retained-role"})), owner=(101, "current-owner"),
+        )
+        self.assertTrue(self.fence.allows(owner_write, now=101))
+
+        stale = self.fence.refresh(
+            "former-owner", "channel-b", owner=(102, "former-owner"), completed_at=104
+        )
+        self.assertFalse(self.fence.allows(stale, now=104))
+        self.assertFalse(self.fence.allows(owner_write, now=104))
+        self.assertFalse(self.fence.allows(self.fence.refresh("current-owner", "channel-a"), now=104))
+        self.assertTrue(self.fence.allows(self.fence.refresh("current-owner", "channel-b"), now=104))
+
+        overlapping = self.fence.refresh(
+            "current-owner", "channel-a", owner=(103, "current-owner"), completed_at=105
+        )
+        self.assertFalse(self.fence.allows(overlapping, now=105))
+        corroborated = self.fence.refresh("current-owner", "channel-a", owner=(106, "current-owner"))
+        self.assertTrue(self.fence.allows(corroborated, now=106))
+        self.assertFalse(self.fence.allows(self.fence.refresh("former-owner", "channel-a"), now=106))
+        self.assertEqual(self.fence.removed_owners, {"former-owner"})
+
+    def test_disagreeing_overlapping_ownership_reads_do_not_confirm_a_transfer(self):
+        no_roles = frozenset()
+        self.fence.refresh("other-owner", "channel-a", roles=(100, no_roles))
+        original = self.fence.refresh(
+            "owner", "channel-a", roles=(100, no_roles), owner=(100, "owner"), completed_at=101
+        )
+        self.assertTrue(self.fence.allows(original, now=101))
+        conflicting = self.fence.refresh(
+            "other-owner", "channel-b", owner=(101, "other-owner"), completed_at=102
+        )
+        self.assertFalse(self.fence.allows(conflicting, now=102))
+        self.assertFalse(self.fence.allows(original, now=102))
+        current_owner = self.fence.refresh("owner", "channel-a", owner=(103, "owner"))
+        self.assertFalse(self.fence.allows(current_owner, now=103))
+        self.assertEqual(self.fence.removed_owners, set())
+
     def test_ownership_read_counts_toward_the_evidence_deadline(self):
         evidence = self.fence.refresh(
             "owner", "channel-a", roles=(120, frozenset()), owner=(100, "owner")
