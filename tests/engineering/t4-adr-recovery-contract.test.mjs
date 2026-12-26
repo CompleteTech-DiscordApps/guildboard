@@ -462,3 +462,32 @@ test("viewport admission and lossy delivery preserve the T6 handoff", () => {
   assert.match(handoff, /no durable write.*command reply/);
   assert.match(t4, /ViewportUpdateV1[\s\S]*ViewportBroadcastV1/);
 });
+
+test("duplicate command members get the T9 safe rejection before lookup", () => {
+  const { malformedCommand } = JSON.parse(
+    readFileSync("docs/specifications/fixtures/GB-T9-S1-scenarios.json", "utf8"),
+  );
+  const field = malformedCommand.INVALID_MESSAGE.duplicate_field.repeat;
+  const wire = adr.split("#### 2.")[1].split("#### 3.")[0];
+  assert.doesNotMatch(wire, /binary, duplicate keys/);
+  assert.match(wire, /no top-level `type`.*duplicate member.*before object mapping/);
+  assert.match(
+    wire,
+    /no command reply is pending.*`RejectionV1`.*`INVALID_MESSAGE`.*server-generated `requestId`/,
+  );
+  assert.match(wire, /Skip scope resolution, digest calculation and receipt lookup/);
+  const scenario = adr.split("\n").find((line) => line.includes("`TC-T4-01`"));
+  assert.ok(scenario.includes(`repeat \`${field}\``));
+  assert.match(scenario, /escaped.*nested.*INVALID_MESSAGE.*no lookup or effects/);
+});
+
+test("ambiguous dispatch and a second malformed command close without a reply", () => {
+  const wire = adr.split("#### 2.")[1].split("#### 3.")[0];
+  assert.match(wire, /repeated top-level `type`.*close the socket without a reply/);
+  assert.match(
+    wire,
+    /reply is pending.*even with duplicate members.*close the socket without a reply/,
+  );
+  const scenario = adr.split("\n").find((line) => line.includes("`TC-T4-15`"));
+  assert.match(scenario, /repeated `operationId`.*pending.*repeated `type`.*close without a reply/);
+});
