@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add offline systemd service profiles and validation for the planned VPS deployment.
+
 - Exercise synthetic access loss and late receipts in the standalone T7 shell.
 
 - Establish engineering roadmap, native GitHub hierarchy and repository foundation.

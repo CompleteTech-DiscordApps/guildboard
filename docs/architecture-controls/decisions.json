@@ -518,6 +518,74 @@
         "tests/verification/test_t5_operation_transaction.py",
         "tests/verification/test_database_engines_ci.py"
       ]
+    },
+    {
+      "id": "DEC-0030",
+      "revision": 1,
+      "boundary": "infra/godaddy/services/README.md",
+      "old_sha256": "485b9ab42d86baf0072cbaf5424f8bf686f9174e32389c637322f1a90b74d098",
+      "new_sha256": "7d75fa8d9f127042c5d652b96f5827c327415f2f16441ef69f06b830643549d6",
+      "rationale": "Apply ADR 0402 service profile as an offline integration artifact with deployment prerequisites open.",
+      "alternatives": [
+        "Defer service profiles until all runtime entry points are available."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t10_service_units.py"
+      ]
+    },
+    {
+      "id": "DEC-0031",
+      "revision": 1,
+      "boundary": "infra/godaddy/services/guildboard-api@.service",
+      "old_sha256": null,
+      "new_sha256": "6a6061325ef04996730abca78b02df8c85557beb39542ae3fc8680c728c8c21b",
+      "rationale": "Apply ADR 0402 service profile as an offline integration artifact with deployment prerequisites open.",
+      "alternatives": [
+        "Defer service profiles until all runtime entry points are available."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t10_service_units.py"
+      ]
+    },
+    {
+      "id": "DEC-0032",
+      "revision": 1,
+      "boundary": "infra/godaddy/services/guildboard-backup@.service",
+      "old_sha256": null,
+      "new_sha256": "33b3808ec5ff28e07aba1740cea165d682ded3b278081e6e7a6812909e2529ec",
+      "rationale": "Apply ADR 0402 service profile as an offline integration artifact with deployment prerequisites open.",
+      "alternatives": [
+        "Defer service profiles until all runtime entry points are available."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t10_service_units.py"
+      ]
+    },
+    {
+      "id": "DEC-0033",
+      "revision": 1,
+      "boundary": "infra/godaddy/services/guildboard-migrate@.service",
+      "old_sha256": null,
+      "new_sha256": "6678c799ef722ab58a4850e0b1379dfccc327b8a90610829e06da635c3c42b23",
+      "rationale": "Apply ADR 0402 service profile as an offline integration artifact with deployment prerequisites open.",
+      "alternatives": [
+        "Defer service profiles until all runtime entry points are available."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t10_service_units.py"
+      ]
     }
   ]
 }
