@@ -468,7 +468,7 @@
       "revision": 1,
       "boundary": "apps/activity/README.md",
       "old_sha256": "c9d6de45d306b05b7a1cb1d3af3d18882152b02b0fd6d3650b4219d2b40b3e90",
-      "new_sha256": "9c197a9384095817868ef86e4c60d2047951293f1f319df84709dd12fa90fce9",
+      "new_sha256": "986320a4b52653ba20e09b4519dc86ebd719bdb841fc016df75440916c824e10",
       "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
       "alternatives": [
         "Defer the Activity shell until product integration is ready."
@@ -570,7 +570,7 @@
       "revision": 1,
       "boundary": "apps/activity/src/style.css",
       "old_sha256": null,
-      "new_sha256": "de5d0d927854c8bc569475f04d02e8639dabf630ada51eb469ce13139183740d",
+      "new_sha256": "537b4eaefc83a82760d0f3fc4762b46f437e63d1ea574e769c1e2b811792b139",
       "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
       "alternatives": [
         "Defer the Activity shell until product integration is ready."

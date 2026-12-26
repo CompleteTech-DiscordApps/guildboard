@@ -1,14 +1,14 @@
 {
   "version": 1,
   "boundaries": {
-    "apps/activity/README.md": "9c197a9384095817868ef86e4c60d2047951293f1f319df84709dd12fa90fce9",
+    "apps/activity/README.md": "986320a4b52653ba20e09b4519dc86ebd719bdb841fc016df75440916c824e10",
     "apps/activity/index.html": "631685c8d9633cf19039647143cae4dab7fd30efab08b2873c25f6307ea12106",
     "apps/activity/package.json": "1f56e311e5c453016e5ea701ec3c83b532b27e08e206d1689f892294cbc6e062",
     "apps/activity/src/app.ts": "e9bcc67916e41acee9be013999a9eec46e9561998d736e32c47a942535d94b5c",
     "apps/activity/src/index.ts": "eadb0f7accd03390e947e9497b214580f52884013ff3b46f0f1db90970013896",
     "apps/activity/src/main.ts": "80b463f35269a5c3f183098f2bf9c4dfe4e1237dcfc863d7c1237418b3d23311",
     "apps/activity/src/reconnect.ts": "26ba4ff6f45fd62d89e574bd3322bb3a0556d38f4dba5811335ef0f0c78b14dd",
-    "apps/activity/src/style.css": "de5d0d927854c8bc569475f04d02e8639dabf630ada51eb469ce13139183740d",
+    "apps/activity/src/style.css": "537b4eaefc83a82760d0f3fc4762b46f437e63d1ea574e769c1e2b811792b139",
     "apps/activity/tsconfig.json": "59d2fb0b93e43978bd03e2ce8a71b6ea6b5ca8519025538d1675aeb5bad054bc",
     "apps/activity/vite.config.mjs": "6fb6be5f07a7b9e9eb27c295cf775bfb46a6c37d1e9429377a69ffac9dd7e5d3",
     "apps/api/README.md": "cf9cc97a56565e2bf39b01d69b13f85bb6610a248d61400527724df26eef1769",

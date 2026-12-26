@@ -27,9 +27,10 @@ function copy() {
     });
   return dir;
 }
-function run(dir) {
+function run(dir, env = process.env) {
   return spawnSync(process.execPath, [path.join(root, "scripts/engineering/build.mjs")], {
     cwd: dir,
+    env,
     encoding: "utf8",
   });
 }
@@ -137,7 +138,7 @@ test("successful builds remove stale output and bind hashes deterministically", 
     fs.symlinkSync(path.join(root, "node_modules"), path.join(dir, "node_modules"), "dir");
     fs.mkdirSync(path.join(dir, "apps/activity/dist"), { recursive: true });
     fs.writeFileSync(path.join(dir, "apps/activity/dist/deleted.js"), "stale");
-    const first = run(dir);
+    const first = run(dir, { ...process.env, NODE_ENV: "production" });
     assert.equal(first.status, 0, first.stderr);
     assert.ok(!fs.existsSync(path.join(dir, "apps/activity/dist/deleted.js")));
     const manifest = fs.readFileSync(path.join(dir, "engineering-build/manifest.json"), "utf8");
@@ -160,7 +161,12 @@ test("successful builds remove stale output and bind hashes deterministically", 
       .update(fs.readFileSync(path.join(dir, recipe)))
       .digest("hex");
     assert.equal(completed.inputs[recipe], recipeDigest);
-    const second = run(dir);
+    // The public workspace build must reproduce production even in a development shell.
+    const second = spawnSync("npm", ["run", "build", "--workspace", "@guildboard/activity"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, NODE_ENV: "development" },
+    });
     assert.equal(second.status, 0, second.stderr);
     assert.equal(
       fs.readFileSync(path.join(dir, "engineering-build/manifest.json"), "utf8"),

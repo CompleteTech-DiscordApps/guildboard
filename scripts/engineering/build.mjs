@@ -59,6 +59,8 @@ try {
     if (result.error || result.status !== 0)
       throw new Error(`build failed: ${project}: ${result.error || result.status}`);
   }
+  // Vite selects the React runtime from NODE_ENV even in production mode.
+  process.env.NODE_ENV = "production";
   const { build } = await import("vite");
   await build({ root: "apps/activity" });
   const bundle = files(`${output}/activity`);
