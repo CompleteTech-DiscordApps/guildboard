@@ -6,11 +6,15 @@ CONTROLS = Path(__file__).resolve().parents[2] / 'docs/architecture-controls'
 
 
 class ActivityDecisionTests(unittest.TestCase):
-    def test_scaffold_decisions_follow_database_and_telemetry_decisions(self):
+    def test_scaffold_decisions_follow_service_decisions(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
         expected = [
             'database/README.md',
             'apps/api/src/telemetry.ts',
+            'infra/godaddy/services/guildboard-api@.service',
+            'infra/godaddy/services/guildboard-backup@.service',
+            'infra/godaddy/services/guildboard-migrate@.service',
+            'infra/godaddy/services/README.md',
             'apps/activity/README.md',
             'apps/activity/package.json',
             'apps/activity/tsconfig.json',

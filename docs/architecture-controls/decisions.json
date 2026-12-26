@@ -539,6 +539,74 @@
     {
       "id": "DEC-0031",
       "revision": 1,
+      "boundary": "infra/godaddy/services/guildboard-api@.service",
+      "old_sha256": null,
+      "new_sha256": "6a6061325ef04996730abca78b02df8c85557beb39542ae3fc8680c728c8c21b",
+      "rationale": "Apply ADR 0402 service profile as an offline integration artifact with deployment prerequisites open.",
+      "alternatives": [
+        "Defer service profiles until all runtime entry points are available."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t10_service_units.py"
+      ]
+    },
+    {
+      "id": "DEC-0032",
+      "revision": 1,
+      "boundary": "infra/godaddy/services/guildboard-backup@.service",
+      "old_sha256": null,
+      "new_sha256": "33b3808ec5ff28e07aba1740cea165d682ded3b278081e6e7a6812909e2529ec",
+      "rationale": "Apply ADR 0402 service profile as an offline integration artifact with deployment prerequisites open.",
+      "alternatives": [
+        "Defer service profiles until all runtime entry points are available."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t10_service_units.py"
+      ]
+    },
+    {
+      "id": "DEC-0033",
+      "revision": 1,
+      "boundary": "infra/godaddy/services/guildboard-migrate@.service",
+      "old_sha256": null,
+      "new_sha256": "c99c8b496fb9cdee933e12294d84906ef90d13ff6478033b727f6530848db2d6",
+      "rationale": "Apply ADR 0402 service profile as an offline integration artifact with deployment prerequisites open.",
+      "alternatives": [
+        "Defer service profiles until all runtime entry points are available."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t10_service_units.py"
+      ]
+    },
+    {
+      "id": "DEC-0034",
+      "revision": 1,
+      "boundary": "infra/godaddy/services/README.md",
+      "old_sha256": "485b9ab42d86baf0072cbaf5424f8bf686f9174e32389c637322f1a90b74d098",
+      "new_sha256": "9e3251638fa6ffd7f009c6c80b592ff2aa8c0dc164a4652c072aee2c3900fe4f",
+      "rationale": "Apply ADR 0402 service profile as an offline integration artifact with deployment prerequisites open.",
+      "alternatives": [
+        "Defer service profiles until all runtime entry points are available."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t10_service_units.py"
+      ]
+    },
+    {
+      "id": "DEC-0035",
+      "revision": 1,
       "boundary": "apps/activity/README.md",
       "old_sha256": "c9d6de45d306b05b7a1cb1d3af3d18882152b02b0fd6d3650b4219d2b40b3e90",
       "new_sha256": "986320a4b52653ba20e09b4519dc86ebd719bdb841fc016df75440916c824e10",
@@ -554,7 +622,7 @@
       ]
     },
     {
-      "id": "DEC-0032",
+      "id": "DEC-0036",
       "revision": 1,
       "boundary": "apps/activity/package.json",
       "old_sha256": "339976ae187be69e7399dafe82f0806b6dd527320d73874bfdc051fb07a661cf",
@@ -571,7 +639,7 @@
       ]
     },
     {
-      "id": "DEC-0033",
+      "id": "DEC-0037",
       "revision": 1,
       "boundary": "apps/activity/tsconfig.json",
       "old_sha256": "af814ce87fe9582d3bec5140eab3576e3e58bd9530f8e1b537e229c530c3438d",
@@ -588,7 +656,7 @@
       ]
     },
     {
-      "id": "DEC-0034",
+      "id": "DEC-0038",
       "revision": 1,
       "boundary": "apps/activity/index.html",
       "old_sha256": null,
@@ -605,7 +673,7 @@
       ]
     },
     {
-      "id": "DEC-0035",
+      "id": "DEC-0039",
       "revision": 1,
       "boundary": "apps/activity/src/app.ts",
       "old_sha256": null,
@@ -622,7 +690,7 @@
       ]
     },
     {
-      "id": "DEC-0036",
+      "id": "DEC-0040",
       "revision": 1,
       "boundary": "apps/activity/src/main.ts",
       "old_sha256": null,
@@ -639,7 +707,7 @@
       ]
     },
     {
-      "id": "DEC-0037",
+      "id": "DEC-0041",
       "revision": 1,
       "boundary": "apps/activity/src/style.css",
       "old_sha256": null,
@@ -656,7 +724,7 @@
       ]
     },
     {
-      "id": "DEC-0038",
+      "id": "DEC-0042",
       "revision": 1,
       "boundary": "apps/activity/vite.config.mjs",
       "old_sha256": null,
