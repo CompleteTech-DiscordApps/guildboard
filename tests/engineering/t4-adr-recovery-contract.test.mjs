@@ -42,3 +42,32 @@ test("the ADR and T4 handoff use the canonical element field names", () => {
   }
   assert.match(adr, /elementRevision/);
 });
+
+test("ADR index records the proposed T4 decision in numeric order", () => {
+  const index = readFileSync("docs/adr/README.md", "utf8");
+  assert.match(
+    index,
+    /\| `0200` \| \[Realtime protocol and shared contracts\]\(0200-realtime-protocol-and-contracts\.md\) \| Proposed \| \[GB-T4\.S1 \(#133\)\]/,
+  );
+  assert.ok(index.indexOf("| `0004` |") < index.indexOf("| `0200` |"));
+  assert.ok(index.indexOf("| `0200` |") < index.indexOf("| `0400` |"));
+});
+
+test("recovery catches concurrent commits from SQL without accumulating live events", () => {
+  assert.match(adr, /Post-H events are not queued during recovery/);
+  assert.match(adr, /read contiguous events from SQL after the last sent revision/);
+  assert.match(adr, /atomically.*live delivery/);
+  assert.match(adr, /commits exceeding 1 MiB during the transfer/);
+});
+
+test("activation requires a tested shared abuse budget profile", () => {
+  assert.match(adr, /finite T8\/T9 profile before activation/);
+  assert.match(adr, /one active recovery per socket/);
+  assert.match(adr, /second resume/);
+  assert.match(adr, /resume and command rate limits/);
+  assert.match(
+    adr,
+    /connection and shared resource budgets across users, boards, guilds and the process/,
+  );
+  assert.match(adr, /TC-T4-16/);
+});
