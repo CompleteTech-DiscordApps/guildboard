@@ -13,6 +13,18 @@ class ADR0300RegressionTests(unittest.TestCase):
                      'New writes remain blocked until that fence'):
             self.assertIn(text, ADR)
 
+    def test_storage_fault_does_not_prove_rollback(self):
+        d3 = ADR.split('### D3.')[1].split('### D4.')[0]
+        row = next(line for line in d3.splitlines()
+                   if line.startswith('| Disk full or log failure |'))
+        self.assertNotIn('The transaction fails', row)
+        for text in ('Report failure only with proof that the transaction did not commit',
+                     'If the `COMMIT` outcome is unresolved, withhold the ACK',
+                     'return `DEPENDENCY_UNAVAILABLE`',
+                     'After storage recovers, reconcile using the original scoped `operationId`, digest and preconditions',
+                     'backoff before retrying on a full disk'):
+            self.assertIn(text, row)
+
     def test_current_witness_for_ack_and_outbox(self):
         for text in ('each new ACK and each outbox release',
                      'currently authoritative storage generation',
