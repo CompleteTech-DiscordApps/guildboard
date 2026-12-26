@@ -59,9 +59,9 @@ jobs:
           chmod 0700 "$client_dir"
           # Run the extracted client on the runner so the suite can kill the SQL process directly.
           cid="$(docker create --pull=never --network=none "$ENGINE_IMAGE")"
-          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          trap 'docker rm --force --volumes "$cid" >/dev/null || true' EXIT
           docker cp -L "$cid:/usr/bin/$ENGINE" "$client"
-          docker rm -f "$cid" >/dev/null
+          docker rm --force --volumes "$cid" >/dev/null
           trap - EXIT
           chmod 0700 "$client"
           if [ "$ENGINE" = "mysql" ]; then

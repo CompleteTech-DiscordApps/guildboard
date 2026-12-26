@@ -83,41 +83,52 @@ class DatabaseEnginesWorkflowPolicyTests(unittest.TestCase):
         preparation = self.text.split("      - name: Prepare SQL client binary\n", 1)[1]
         preparation = preparation.split("\n      - name:", 1)[0]
         script = textwrap.dedent(preparation.split("        run: |\n", 1)[1])
-        with tempfile.TemporaryDirectory() as temp:
-            temp_dir = Path(temp)
-            docker = temp_dir / "docker"
-            docker.write_text(
-                '#!/bin/bash\n'
-                'set -eu\n'
-                'case "$1" in\n'
-                '  create) test "$*" = "create --pull=never --network=none $ENGINE_IMAGE"; echo fixture ;;\n'
-                '  cp) test "$2" = "-L"; test "$3" = "fixture:/usr/bin/mysql"; cp /bin/true "$4" ;;\n'
-                '  rm) test "$*" = "rm -f fixture"; touch "$RUNNER_TEMP/removed" ;;\n'
-                '  *) exit 1 ;;\n'
-                'esac\n',
-                encoding="ascii",
-            )
-            docker.chmod(0o700)
-            github_env = temp_dir / "github-env"
-            proc = subprocess.run(
-                ["bash", "-c", script],
-                env={
-                    "PATH": f"{temp}:/usr/bin:/bin",
-                    "RUNNER_TEMP": temp,
-                    "ENGINE": "mysql",
-                    "ENGINE_IMAGE": MYSQL_DIGEST_IMAGE,
-                    "GITHUB_ENV": str(github_env),
-                },
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            client = temp_dir / "gb-sql-client" / "mysql"
-            self.assertEqual(github_env.read_text(encoding="utf-8"), f"GB_CLIENT_BIN={client}\n")
-            self.assertEqual(client.read_bytes(), Path("/bin/true").read_bytes())
-            self.assertEqual(stat.S_IMODE(client.stat().st_mode), 0o700)
-            self.assertTrue((temp_dir / "removed").is_file())
+        for copy_status, remove_status in ((0, 0), (42, 0), (42, 43)):
+            with self.subTest(copy_status=copy_status, remove_status=remove_status), tempfile.TemporaryDirectory() as temp:
+                temp_dir = Path(temp)
+                docker = temp_dir / "docker"
+                docker.write_text(
+                    '#!/bin/bash\n'
+                    'set -eu\n'
+                    'case "$1" in\n'
+                    '  create) test "$*" = "create --pull=never --network=none $ENGINE_IMAGE"; echo fixture ;;\n'
+                    '  cp) test "$2" = "-L"; test "$3" = "fixture:/usr/bin/mysql"; '
+                    'test "$COPY_STATUS" = 0 || exit "$COPY_STATUS"; cp /bin/true "$4" ;;\n'
+                    '  rm) test "$*" = "rm --force --volumes fixture"; touch "$RUNNER_TEMP/removal-attempt"; '
+                    'if [ "$REMOVE_STATUS" != 0 ]; then echo "synthetic removal failure" >&2; fi; '
+                    'exit "$REMOVE_STATUS" ;;\n'
+                    '  *) exit 1 ;;\n'
+                    'esac\n',
+                    encoding="ascii",
+                )
+                docker.chmod(0o700)
+                github_env = temp_dir / "github-env"
+                proc = subprocess.run(
+                    ["bash", "-c", script],
+                    env={
+                        "PATH": f"{temp}:/usr/bin:/bin",
+                        "RUNNER_TEMP": temp,
+                        "ENGINE": "mysql",
+                        "ENGINE_IMAGE": MYSQL_DIGEST_IMAGE,
+                        "GITHUB_ENV": str(github_env),
+                        "COPY_STATUS": str(copy_status),
+                        "REMOVE_STATUS": str(remove_status),
+                    },
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                self.assertEqual(proc.returncode, copy_status, proc.stderr)
+                self.assertTrue((temp_dir / "removal-attempt").is_file())
+                if remove_status != 0:
+                    self.assertIn("synthetic removal failure", proc.stderr)
+                if copy_status == 0:
+                    client = temp_dir / "gb-sql-client" / "mysql"
+                    self.assertEqual(github_env.read_text(encoding="utf-8"), f"GB_CLIENT_BIN={client}\n")
+                    self.assertEqual(client.read_bytes(), Path("/bin/true").read_bytes())
+                    self.assertEqual(stat.S_IMODE(client.stat().st_mode), 0o700)
+                else:
+                    self.assertFalse(github_env.exists())
 
 
 class ZeroSkipGateTests(unittest.TestCase):
@@ -254,15 +265,17 @@ class ContainerFixtureLifecycleTests(unittest.TestCase):
             ("mariadb", MARIADB_DIGEST_IMAGE, self.mariadb_client, SCHEMA.MARIADB),
         ):
             with self.subTest(engine=engine):
-                docker_calls = []
                 bound_sockets = []
-                state = {"cid": "c" * 64, "label": None, "datadir": None, "socket": None, "removed": False}
+                containers = {}
+                removals = []
+                daemon_id, extraction_id = "c" * 64, "d" * 64
+                state = {"datadir": None, "socket": None}
 
                 def fake_run(argv, *args, **kwargs):
                     cmd = list(argv)
                     if cmd[0] == sys.executable:
                         return real_run(cmd, *args, **kwargs)
-                    if cmd[0] == str(client):
+                    if Path(cmd[0]).name == client.name:
                         if "--version" in cmd:
                             return subprocess.CompletedProcess(cmd, 0, f"{engine} client\n", "")
                         if "--user=root" in cmd:
@@ -271,8 +284,15 @@ class ContainerFixtureLifecycleTests(unittest.TestCase):
                             cmd, 0, f"{version}\t1\t{state['datadir']}\n", ""
                         )
                     self.assertEqual(cmd[0], "docker")
-                    docker_calls.append(cmd)
                     sub = cmd[1]
+                    if sub == "create":
+                        self.assertEqual(engine, "mariadb")
+                        containers[extraction_id] = cmd[cmd.index("--label") + 1].split("=", 1)[1]
+                        return subprocess.CompletedProcess(cmd, 0, extraction_id + "\n", "")
+                    if sub == "cp":
+                        self.assertEqual(cmd[2], f"{extraction_id}:/usr/bin/mariadb")
+                        shutil.copyfile(client, cmd[3])
+                        return subprocess.CompletedProcess(cmd, 0, "", "")
                     if sub == "image" and cmd[2] == "inspect":
                         digest = image.split("@", 1)[1]
                         payload = [{"Id": "sha256:" + "d" * 64, "RepoDigests": [f"{engine}@{digest}"]}]
@@ -299,7 +319,7 @@ class ContainerFixtureLifecycleTests(unittest.TestCase):
                         else:
                             self.assertIn("--mysqlx=0", cmd)
                         label_val = cmd[cmd.index("--label") + 1]
-                        state["label"] = label_val.split("=", 1)[1]
+                        containers[daemon_id] = label_val.split("=", 1)[1]
                         for token in cmd:
                             if token.startswith("--datadir="):
                                 state["datadir"] = token.split("=", 1)[1]
@@ -310,23 +330,28 @@ class ContainerFixtureLifecycleTests(unittest.TestCase):
                                 self.assertIn("ACCOUNT LOCK;", init_text)
                                 self.assertIn("CREATE USER 'gbfix_", init_text)
                         srv = socklib.socket(socklib.AF_UNIX, socklib.SOCK_STREAM)
+                        self.addCleanup(srv.close)
                         srv.bind(state["socket"])
                         bound_sockets.append(srv)
-                        return subprocess.CompletedProcess(cmd, 0, state["cid"] + "\n", "")
+                        return subprocess.CompletedProcess(cmd, 0, daemon_id + "\n", "")
                     if sub == "inspect":
                         return subprocess.CompletedProcess(cmd, 0, "true\n", "")
                     if sub == "ps":
-                        out = "" if state["removed"] else state["cid"] + "\n"
+                        token = cmd[cmd.index("--filter") + 1].rsplit("=", 1)[1]
+                        out = "\n".join(cid for cid, label in containers.items() if label == token)
                         return subprocess.CompletedProcess(cmd, 0, out, "")
                     if sub == "container" and cmd[2] == "inspect":
-                        payload = [{"Config": {"Labels": {RUNNER.LABEL_KEY: state["label"]}}}]
+                        payload = [{"Config": {"Labels": {RUNNER.LABEL_KEY: containers[cmd[3]]}}}]
                         return subprocess.CompletedProcess(cmd, 0, json.dumps(payload), "")
                     if sub == "rm":
-                        state["removed"] = True
-                        for srv in bound_sockets:
-                            srv.close()
-                        bound_sockets.clear()
-                        return subprocess.CompletedProcess(cmd, 0, state["cid"] + "\n", "")
+                        cid = cmd[-1]
+                        self.assertEqual(cmd[2:-1], ["--force", "--volumes"])
+                        del containers[cid]
+                        removals.append(cid)
+                        if cid == daemon_id:
+                            for srv in bound_sockets:
+                                srv.close()
+                        return subprocess.CompletedProcess(cmd, 0, cid + "\n", "")
                     if sub == "logs":
                         return subprocess.CompletedProcess(cmd, 0, "", "")
                     raise AssertionError(f"unexpected docker command: {cmd}")
@@ -339,16 +364,24 @@ class ContainerFixtureLifecycleTests(unittest.TestCase):
                         engine=engine,
                         image=image,
                         scratch=self.root,
-                        explicit_client=client,
+                        explicit_client=client if engine == "mysql" else None,
                         suite_dir=self.suite_dir,
                         patterns=("test_synthetic.py",),
                     )
-                self.assertTrue(state["removed"])
+                expected_removals = [daemon_id] if engine == "mysql" else [daemon_id, extraction_id]
+                self.assertCountEqual(removals, expected_removals)
+                self.assertEqual(containers, {})
                 self.assertEqual(list(self.root.glob("gbt5-*")), [])
 
-    def test_unlocked_root_or_label_mismatch_fails_closed(self):
+    def test_log_failures_preserve_preflight_error_and_attempt_both_cleanups(self):
+        for daemon_ready, cleanup_fails in ((True, False), (True, True), (False, False)):
+            with self.subTest(daemon_ready=daemon_ready, cleanup_fails=cleanup_fails):
+                self.check_failed_fixture_teardown(daemon_ready, cleanup_fails)
+
+    def check_failed_fixture_teardown(self, daemon_ready, cleanup_fails):
         state = {"cid": "e" * 64, "label": None, "datadir": None, "socket": None}
-        bound_sockets = []
+        removed = []
+        extra_id = "f" * 64
 
         def fake_run(argv, *args, **kwargs):
             cmd = list(argv)
@@ -375,39 +408,63 @@ class ContainerFixtureLifecycleTests(unittest.TestCase):
                     elif token.startswith("--socket="):
                         state["socket"] = token.split("=", 1)[1]
                 srv = socklib.socket(socklib.AF_UNIX, socklib.SOCK_STREAM)
+                self.addCleanup(srv.close)
                 srv.bind(state["socket"])
-                bound_sockets.append(srv)
                 return subprocess.CompletedProcess(cmd, 0, state["cid"] + "\n", "")
             if sub == "inspect":
-                return subprocess.CompletedProcess(cmd, 0, "true\n", "")
+                running = "true" if daemon_ready else "false"
+                return subprocess.CompletedProcess(cmd, 0, running + "\n", "")
             if sub == "logs":
-                return subprocess.CompletedProcess(cmd, 0, "synthetic log\n", "")
+                if cleanup_fails:
+                    return subprocess.CompletedProcess(cmd, 1, "", "synthetic logs failure")
+                raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
             if sub == "ps":
-                return subprocess.CompletedProcess(cmd, 0, state["cid"] + "\n", "")
+                ids = [state["cid"], extra_id] if cleanup_fails else [state["cid"]]
+                return subprocess.CompletedProcess(cmd, 0, "\n".join(ids), "")
             if sub == "container":
                 return subprocess.CompletedProcess(
                     cmd, 0, json.dumps([{"Config": {"Labels": {RUNNER.LABEL_KEY: state["label"]}}}]), ""
                 )
             if sub == "rm":
-                for srv in bound_sockets:
-                    srv.close()
-                bound_sockets.clear()
-                return subprocess.CompletedProcess(cmd, 0, state["cid"] + "\n", "")
+                removed.append(cmd[-1])
+                if cleanup_fails and cmd[-1] == state["cid"]:
+                    raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+                return subprocess.CompletedProcess(cmd, 0, cmd[-1] + "\n", "")
             raise AssertionError(f"unexpected command: {cmd}")
 
         clean_env = {k: v for k, v in os.environ.items() if k != "MYSQL_PWD"}
-        with patch.dict(os.environ, clean_env, clear=True), patch.object(
-            subprocess, "run", side_effect=fake_run
+        diagnostics = io.StringIO()
+        primary = "root@localhost remained usable" if daemon_ready else "daemon exited before readiness"
+        real_rmtree = shutil.rmtree
+        scratch_removed = []
+
+        def remove_scratch(path):
+            scratch_removed.append(path)
+            if cleanup_fails:
+                raise PermissionError("synthetic scratch cleanup failure")
+            real_rmtree(path)
+
+        with (
+            patch.dict(os.environ, clean_env, clear=True),
+            patch.object(subprocess, "run", side_effect=fake_run),
+            patch.object(shutil, "rmtree", side_effect=remove_scratch),
+            patch.object(sys, "stderr", diagnostics),
         ):
-            with self.assertRaisesRegex(RUNNER.RunnerError, "root@localhost remained usable"):
-                RUNNER.run_container_fixture(
-                    engine="mysql",
-                    image=MYSQL_DIGEST_IMAGE,
-                    scratch=self.root,
-                    explicit_client=self.mysql_client,
-                    suite_dir=self.suite_dir,
-                    patterns=("test_synthetic.py",),
-                )
+            self.assertEqual(RUNNER.main([
+                "--engine", "mysql", "--image", MYSQL_DIGEST_IMAGE,
+                "--client", str(self.mysql_client), "--scratch", str(self.root),
+            ]), 1)
+        self.assertIn(primary, diagnostics.getvalue().splitlines()[0])
+        self.assertIn("container logs", diagnostics.getvalue())
+        self.assertEqual(len(scratch_removed), 1)
+        expected_removals = [state["cid"]]
+        if cleanup_fails:
+            expected_removals.append(extra_id)
+            self.assertIn("synthetic logs failure", diagnostics.getvalue())
+            self.assertIn("failed to remove container", diagnostics.getvalue())
+            self.assertIn("synthetic scratch cleanup failure", diagnostics.getvalue())
+            real_rmtree(scratch_removed[0])
+        self.assertEqual(removed, expected_removals)
         self.assertEqual(list(self.root.glob("gbt5-*")), [])
 
 

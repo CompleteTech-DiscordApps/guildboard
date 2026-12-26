@@ -31,6 +31,7 @@ ENGINE_SUITES = ("test_t5_initial_schema.py", "test_t5_operation_transaction.py"
 FIXTURE_ENV = ("GB_SCHEMA_CLIENT", "GB_SCHEMA_SOCKET", "GB_SCHEMA_USER")
 LABEL_KEY = "tech.complete.guildboard.t5.ci"
 MAX_UNIX_SOCKET_BYTES = 104
+_DOCKER_COMMAND_ERRORS = (OSError, subprocess.SubprocessError, UnicodeError)
 
 
 def _load_schema_module():
@@ -180,9 +181,10 @@ def _ensure_pinned_image(engine: str, image: str, expected_digest: str) -> None:
         raise RunnerError(f"local image digest mismatch for {image}: {digests!r}")
 
 
-def _prepare_passwd_file(image: str, work_dir: Path, uid: int, gid: int) -> Path:
+def _prepare_passwd_file(image: str, label: str, work_dir: Path, uid: int, gid: int) -> Path:
     raw = _docker(
-        "run", "--rm", "--pull=never", "--network=none", "--entrypoint", "cat", image, "/etc/passwd",
+        "run", "--rm", "--label", label, "--pull=never", "--network=none", "--entrypoint", "cat",
+        image, "/etc/passwd",
         timeout=30,
     ).stdout
     has_uid = False
@@ -201,26 +203,28 @@ def _prepare_passwd_file(image: str, work_dir: Path, uid: int, gid: int) -> Path
     return passwd_path
 
 
-def _resolve_or_extract_client(engine: str, image: str, work_dir: Path, explicit: Path | None) -> Path:
+def _resolve_or_extract_client(
+    engine: str, image: str, label: str, work_dir: Path, explicit: Path | None
+) -> Path:
     if explicit is not None:
         return validate_client_binary(engine, explicit)
     expected_name = EXPECTED_CLIENTS[engine]
     client_dir = work_dir / "bin"
     target = client_dir / expected_name
     if engine == "mariadb":
-        created = _docker("create", "--pull=never", "--network=none", image, timeout=30, check=False)
+        # Label before creation so fixture teardown can also clean up after a create timeout.
+        created = _docker(
+            "create", "--label", label, "--pull=never", "--network=none", image, timeout=30, check=False,
+        )
         if created.returncode == 0:
             cid = created.stdout.strip()
-            try:
-                copied = _docker("cp", f"{cid}:/usr/bin/mariadb", str(target), timeout=30, check=False)
-                if copied.returncode == 0 and target.is_file():
-                    os.chmod(target, 0o700)
-                    try:
-                        return validate_client_binary(engine, target)
-                    except RunnerError:
-                        target.unlink(missing_ok=True)
-            finally:
-                _docker("rm", "--force", cid, timeout=30, check=False)
+            copied = _docker("cp", f"{cid}:/usr/bin/mariadb", str(target), timeout=30, check=False)
+            if copied.returncode == 0 and target.is_file():
+                os.chmod(target, 0o700)
+                try:
+                    return validate_client_binary(engine, target)
+                except RunnerError:
+                    target.unlink(missing_ok=True)
     found = shutil.which(expected_name)
     if not found:
         raise RunnerError(f"could not find required {expected_name!r} client binary")
@@ -256,7 +260,11 @@ def _remove_owned_containers(token: str) -> list[str]:
     if listed.returncode != 0:
         return [f"failed to list owned containers: {listed.stderr.strip()}"]
     for cid in [line.strip() for line in listed.stdout.splitlines() if line.strip()]:
-        inspected = _docker("container", "inspect", cid, timeout=30, check=False)
+        try:
+            inspected = _docker("container", "inspect", cid, timeout=30, check=False)
+        except _DOCKER_COMMAND_ERRORS as exc:
+            errors.append(f"failed to inspect container {cid[:12]}: {exc}")
+            continue
         if inspected.returncode != 0:
             errors.append(f"failed to inspect container {cid[:12]}")
             continue
@@ -265,10 +273,14 @@ def _remove_owned_containers(token: str) -> list[str]:
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             errors.append(f"malformed inspect output for {cid[:12]}: {exc}")
             continue
-        if labels.get(LABEL_KEY) != token:
+        if not isinstance(labels, dict) or labels.get(LABEL_KEY) != token:
             errors.append(f"refusing removal of container without matching ownership label: {cid[:12]}")
             continue
-        removed = _docker("rm", "--force", cid, timeout=30, check=False)
+        try:
+            removed = _docker("rm", "--force", "--volumes", cid, timeout=30, check=False)
+        except _DOCKER_COMMAND_ERRORS as exc:
+            errors.append(f"failed to remove container {cid[:12]}: {exc}")
+            continue
         if removed.returncode != 0:
             errors.append(f"failed to remove container {cid[:12]}: {removed.stderr.strip()}")
     return errors
@@ -297,12 +309,11 @@ def run_container_fixture(
     container_name = f"guildboard-t5-{engine}-{token}"
     fixture_user = f"gbfix_{secrets.token_hex(8)}"
 
-    base_dir = Path(tempfile.mkdtemp(prefix=f"gbt5-{engine}-", dir=resolved_scratch)).resolve(strict=True)
-    os.chmod(base_dir, 0o700)
+    base_dir = Path(tempfile.mkdtemp(prefix=f"gbt5-{engine}-", dir=resolved_scratch))
     container_id = None
-    succeeded = False
-    cleanup_errors = []
+    fixture_error = None
     try:
+        os.chmod(base_dir, 0o700)
         fixture_root = base_dir / "f"
         fixture_data = fixture_root / "data"
         socket_path = fixture_root / "s.sock"
@@ -320,8 +331,8 @@ def run_container_fixture(
             raise RunnerError("fixture paths are not canonical")
 
         _ensure_pinned_image(engine, image, expected_digest)
-        passwd_file = _prepare_passwd_file(image, work_dir, uid, gid)
-        client_path = _resolve_or_extract_client(engine, image, work_dir, explicit_client)
+        passwd_file = _prepare_passwd_file(image, label, work_dir, uid, gid)
+        client_path = _resolve_or_extract_client(engine, image, label, work_dir, explicit_client)
 
         init_sql = work_dir / "init.sql"
         init_sql.write_text(
@@ -418,9 +429,10 @@ def run_container_fixture(
             raise RunnerError(
                 f"{engine} container failed to start (exit {started.returncode}): {started.stderr.strip()}"
             )
-        container_id = started.stdout.strip()
-        if not re.fullmatch(r"[0-9a-f]{64}", container_id):
-            raise RunnerError(f"unexpected container ID from docker run: {container_id!r}")
+        started_id = started.stdout.strip()
+        if not re.fullmatch(r"[0-9a-f]{64}", started_id):
+            raise RunnerError(f"unexpected container ID from docker run: {started_id!r}")
+        container_id = started_id
 
         cli = _client_argv(client_path, socket_path, fixture_user)
         deadline = time.monotonic() + 90
@@ -430,10 +442,7 @@ def run_container_fixture(
                 "inspect", "-f", "{{.State.Running}}", container_id, timeout=15, check=False
             )
             if running.returncode != 0 or running.stdout.strip() != "true":
-                logs = _docker("logs", "--tail", "80", container_id, timeout=15, check=False)
-                raise RunnerError(
-                    f"{engine} daemon exited before readiness:\n{logs.stdout}\n{logs.stderr}"
-                )
+                raise RunnerError(f"{engine} daemon exited before readiness")
             if socket_path.is_socket():
                 probe = subprocess.run(
                     [*cli, "-e", "SELECT VERSION(), @@global.skip_networking, @@global.datadir"],
@@ -488,24 +497,35 @@ def run_container_fixture(
             GB_SCHEMA_USER=fixture_user,
         )
         run_suites_in_subprocesses(suite_dir, patterns, suite_env)
-        succeeded = True
+    except BaseException as exc:
+        fixture_error = exc
+        raise
     finally:
-        if not succeeded and container_id is not None:
-            logs = _docker("logs", "--tail", "80", container_id, timeout=15, check=False)
-            if logs.stdout or logs.stderr:
-                print(
-                    f"--- {engine} container logs (last 80 lines) ---\n"
-                    f"{logs.stdout}{logs.stderr}",
-                    file=sys.stderr,
-                    flush=True,
-                )
-        cleanup_errors.extend(_remove_owned_containers(token))
+        if fixture_error is not None and container_id is not None:
+            try:
+                logs = _docker("logs", "--tail", "80", container_id, timeout=15, check=False)
+                if logs.returncode != 0:
+                    fixture_error.add_note(f"failed to collect {engine} container logs (exit {logs.returncode})")
+                if logs.stdout or logs.stderr:
+                    fixture_error.add_note(
+                        f"--- {engine} container logs (last 80 lines) ---\n{logs.stdout}{logs.stderr}"
+                    )
+            except Exception as exc:
+                fixture_error.add_note(f"failed to collect {engine} container logs: {exc}")
+
+        try:
+            cleanup_errors = _remove_owned_containers(token)
+        except Exception as exc:
+            cleanup_errors = [f"failed to clean up owned containers: {exc}"]
         try:
             shutil.rmtree(base_dir)
-        except OSError as exc:
+        except Exception as exc:
             cleanup_errors.append(f"failed to remove temporary fixture directory: {exc}")
-    if cleanup_errors:
-        raise RunnerError("; ".join(cleanup_errors))
+        if cleanup_errors:
+            if fixture_error is None:
+                raise RunnerError("; ".join(cleanup_errors))
+            for error in cleanup_errors:
+                fixture_error.add_note(error)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -556,6 +576,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except RunnerError as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
+        for note in getattr(exc, "__notes__", ()):
+            print(note, file=sys.stderr)
         return 1
 
 
