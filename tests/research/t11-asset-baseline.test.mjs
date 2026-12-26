@@ -67,12 +67,29 @@ test("invalid invocation and unavailable temp storage yield no receipt", async (
   assert.deepEqual(await readdir(root), []);
 });
 
+function signalFirstStore(child) {
+  let sent = false;
+  return (_, name) => {
+    if (!sent && name?.startsWith("gb-asset-baseline-")) {
+      sent = true;
+      child.kill("SIGTERM");
+    }
+  };
+}
+
+test("store events send termination only once", () => {
+  const signals = [];
+  const onStore = signalFirstStore({ kill: (signal) => signals.push(signal) });
+  onStore("rename", "unrelated");
+  onStore("rename", "gb-asset-baseline-store");
+  onStore("rename", "gb-asset-baseline-store");
+  assert.deepEqual(signals, ["SIGTERM"]);
+});
+
 test("termination during a live cell drains it and emits no receipt", async (t) => {
   const { root, env } = await fixture(t);
-  const watcher = watch(root, (_, name) => {
-    if (name?.startsWith("gb-asset-baseline-")) child.kill("SIGTERM");
-  });
   const child = spawn(process.execPath, [script], { env, timeout: 30_000 });
+  const watcher = watch(root, signalFirstStore(child));
   let stdout = "";
   let stderr = "";
   child.stdout.setEncoding("utf8").on("data", (chunk) => {
