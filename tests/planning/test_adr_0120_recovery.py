@@ -212,6 +212,70 @@ class Adr0120Recovery(unittest.TestCase):
         self.assertIn('withhold the final chunk', self.text)
         self.assertIn('before releasing the rest of the upload', self.text)
 
+    def test_guild_mutation_receipts_are_authorized_at_lookup_commit_and_release(self):
+        part = self.section('**Guild-only HTTP mutations**', '**Idempotency, retries')
+        self.assert_in_order(
+            part, '`POST /v1/guild/mappings` (set and remove)',
+            '`POST /v1/guild/recovery/cancel`', '`POST /v1/guild/recovery/withdraw`',
+            '`(guildId, actorUserId, kind, operationId)`', 'verified session',
+            'action kind, payload and guild preconditions', 'Exclude `requestId`',
+            '`preHandler`', 'current action-specific guild outcome visibility',
+            'Under the guild configuration and policy SQL fence',
+            'before inventory access or digest comparison', 'verified receipt and coverage rules',
+            'exact match returns the original outcome', 'On a proven miss',
+            'current action authority', 'commit guild state, receipt and required audit atomically',
+            'At each serialized release', 'recheck the same guild outcome visibility',
+            'receipt-independent denial',
+        )
+        self.assertIn('Repeat for mapping set, mapping remove, recovery cancel and recovery withdraw', self.text)
+        self.assertIn('lose the HTTP response after commit', self.text)
+        self.assertIn('revoke guild outcome access before lookup and after lookup but before release', self.text)
+
+    def test_discord_conceals_board_continuity_at_admission_and_acknowledgement(self):
+        first = self.section('1. Upon first authenticated', '2. On any **repeated')
+        self.assert_in_order(
+            first, 'Before using any continuity result', 'require current scoped board read',
+            'missing, foreign or unreadable', 'same receipt-independent board denial',
+            'earliest plausible creation time through admission', 'Missing or ambiguous proof',
+            'disclose `DEPENDENCY_UNAVAILABLE` only after current scope authorization',
+            'no admission, receipt lookup or command execution', 'Once proven', 'durably freeze',
+        )
+        acknowledgement = self.section('**Discord 3-second deadline', '### Alternatives evaluated')
+        self.assert_in_order(
+            acknowledgement, 'same generic ephemeral `type: 4` denial',
+            'same acknowledgement deadline and response scheduling',
+            'independent of continuity, recovery or receipt state', 'do not defer a concealed board denial',
+        )
+        self.assertIn('Recheck current scope authority at the type 5 release fence', acknowledgement)
+        self.assertIn('compare the public response and acknowledgement for missing, foreign and unreadable boards', self.text)
+
+    def test_asset_and_export_delivery_rechecks_every_asset_for_every_release(self):
+        egress = self.section('5. **`onSend`', '### 2.')
+        self.assert_in_order(
+            egress, 'asset and export metadata and every queued chunk',
+            'current scoped read authority for the board and each included asset',
+            'asset deletion and asset access changes', 'including under backpressure',
+            'fence cannot be enforced', 'suppress that release and all later queued protected chunks',
+        )
+        handoff = self.section('4. **`ADR 0110`', '5. **`packages/collaboration`')
+        self.assertIn('per-asset scoped read', handoff)
+        self.assertIn('every asset/export metadata and chunk release', handoff)
+        self.assertIn('revoke access to one included asset while board read remains allowed', self.text)
+
+    def test_fragmented_websocket_commands_use_the_complete_message_byte_limit(self):
+        ingress = self.section('**64 KiB command limit and raw JSON defense**', '**Safe error mapping**')
+        self.assert_in_order(
+            ingress, '65,536', 'complete `guildboard.v1` command message',
+            'count encoded payload bytes across all fragments', 'first byte above the limit',
+            'before JSON parsing or dispatch', '1009',
+        )
+        validation = self.section('2. **`preParsing`', '3. **`preHandler`')
+        self.assertIn('each complete inbound message', validation)
+        acceptance = self.section('Runtime acceptance also requires these focused cases', '### Review and consumer handoffs')
+        self.assertIn('fragmented valid command of exactly 65,536 encoded bytes', acceptance)
+        self.assertIn('fragmented command totaling 65,537 bytes', acceptance)
+        self.assertIn('no JSON parsing or dispatch for the oversized message', acceptance)
+
 
 if __name__ == '__main__':
     unittest.main()
