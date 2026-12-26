@@ -123,13 +123,40 @@ class Adr0301HandoffTest(unittest.TestCase):
         self.assertNotIn('65-day worst case', ADR)
 
     def test_live_head_failure_stops_protected_transition(self):
-        self.requires('| Daily manifest missed |', '| Live accepted head missing, stale or unavailable',
+        self.requires('| Daily manifest missed', '| Live accepted head missing, stale or unavailable',
                       'Reject audit-required transitions before acceptance with no effect')
 
     def test_all_retained_segments_and_append_capacity(self):
         self.requires('every retained segment from independently trusted checkpoints through the live accepted head',
                       'continued audited appends beyond the current 4,096-record model ceiling',
                       'verification of all retained segments after expiry')
+
+    def test_daily_manifest_expiry_preserves_quiet_predecessors(self):
+        self.requires('including days when no chain advanced',
+                      'unbroken sequence of predecessor links through the trusted current manifest',
+                      'retire only a prefix no longer needed by retained anchors',
+                      'independently authenticated manifest-chain checkpoint',
+                      'first surviving manifest against that checkpoint')
+        acceptance = next((line for line in ADR.splitlines() if line.startswith('| T12 manifest retention |')), '')
+        for phrase in ('two days with appends separated by a quiet day',
+                       'reject pruning the quiet manifest while the earlier anchor is needed',
+                       'verify through a permitted prefix retirement'):
+            self.assertIn(phrase, acceptance)
+
+    def test_audit_event_expiry_bounds_normal_live_retention(self):
+        self.requires('minimum verified age reaches one year',
+                      'ordinary history and exports during normal operation and after recovery',
+                      'maximum span of 24 hours',
+                      'within 24 hours of the youngest event reaching its verified cutoff',
+                      'at most 48 hours after an individual event\'s verified cutoff')
+        acceptance = next((line for line in ADR.splitlines() if line.startswith('| T12 audit expiry |')), '')
+        for phrase in ('two differently aged events in the same segment',
+                       'exclude the older event at its cutoff while the younger event remains available',
+                       'whole-segment purge deadline'):
+            self.assertIn(phrase, acceptance)
+        disclosure = next(line for line in ADR.splitlines() if line.startswith('| #322 |'))
+        for phrase in ('per-event audit cutoff', '24-hour segment span', '24-hour routine live purge lag'):
+            self.assertIn(phrase, disclosure)
 
     def test_audit_restore_reconciles_retention_before_exposure(self):
         self.requires('Before a recovered generation serves audit history or exports',
@@ -143,6 +170,8 @@ class Adr0301HandoffTest(unittest.TestCase):
                        'inaccessible through history and exports',
                        'retained history verifies from the expiry checkpoint through the live accepted head',
                        'hold placed or released after the backup',
+                       'custody-only evidence can contribute to the integrity proof',
+                       'including that evidence in either history or export prevents exposure',
                        'keep recovery isolated'):
             self.assertIn(phrase, acceptance)
 

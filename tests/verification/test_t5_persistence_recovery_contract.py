@@ -179,6 +179,9 @@ class Disaster:
     audit_tail: tuple = (5, 6)
     audit_retention_current: bool = True
     audit_hold_custody_verified: bool = True
+    # Current decisions supplied by the independent expiry and hold evidence.
+    audit_expired: tuple = ()
+    audit_custody_only: tuple = ()
     audit_history: tuple = (5, 6)
     audit_export: tuple = (5, 6)
     generation_fenced: bool = True
@@ -330,6 +333,10 @@ def disaster_attempt(case, history=History(), target_lineage="lineage-b", proven
                      reservation=FIXTURE_RESERVATION, *, allocator=None):
     restored_cut = (case.source_generation, case.restored_sql_cut, case.restored_object_set,
                     case.restored_reference_set, case.deletion_cut)
+    publishable_audit = tuple(
+        record for record in case.audit_tail
+        if record not in case.audit_expired and record not in case.audit_custody_only
+    )
     verified = all((
         case.manifest_verified, case.deletion_independent, case.exposure_fence,
         restored_cut == DISASTER_DELETION_PROOF,
@@ -340,7 +347,7 @@ def disaster_attempt(case, history=History(), target_lineage="lineage-b", proven
         case.checkpoint <= case.anchored_head,
         case.audit_tail == tuple(range(case.checkpoint + 1, case.anchored_head + 1)),
         case.audit_retention_current, case.audit_hold_custody_verified,
-        case.audit_history == case.audit_tail, case.audit_export == case.audit_tail,
+        case.audit_history == publishable_audit, case.audit_export == publishable_audit,
     ))
     promoted = history.promote(target_lineage, reservation, proven_complete, allocator=allocator) if verified else None
     if promoted is None:
@@ -637,7 +644,7 @@ class ContractScenarios(unittest.TestCase):
         # The eligible backup still has segment 4. The current checkpoint is 4
         # after expiry, and the retained tail still verifies to live head 6.
         retained_tail = (5, 6)
-        recovered = replace(backup, checkpoint=4, audit_tail=retained_tail)
+        recovered = replace(backup, checkpoint=4, audit_tail=retained_tail, audit_expired=(4,))
         self.assertEqual(disaster_result(recovered), ("ISOLATED", []))
         for stale_projection in ("audit_history", "audit_export"):
             with self.subTest(stale_projection=stale_projection):
@@ -651,6 +658,35 @@ class ContractScenarios(unittest.TestCase):
             with self.subTest(missing_proof=missing_proof):
                 self.assertEqual(disaster_result(replace(reconciled, **{missing_proof: False})),
                                  ("ISOLATED", []))
+
+    def test_disaster_verifies_custody_only_audit_evidence_without_publishing_it(self):
+        # A hold placed after backup restricts record 5 even before it expires.
+        recovered = replace(Disaster(), audit_custody_only=(5,))
+        reconciled = replace(recovered, audit_history=(6,), audit_export=(6,))
+        self.assertEqual(disaster_result(reconciled), ("EXPOSED", ["exposure"]))
+        for projection in ("audit_history", "audit_export"):
+            for invalid in ((5, 6), ()):
+                with self.subTest(projection=projection, invalid=invalid):
+                    self.assertEqual(disaster_result(replace(reconciled, **{projection: invalid})),
+                                     ("ISOLATED", []))
+        self.assertEqual(disaster_result(replace(reconciled, audit_tail=(6,))), ("ISOLATED", []))
+
+    def test_disaster_expires_audit_records_individually_in_an_intact_segment(self):
+        # The two contiguous records in one segment have different expiry
+        # deadlines. The current decisions change while the verified tail stays intact.
+        before_expiry = Disaster()
+        self.assertEqual(disaster_result(before_expiry), ("EXPOSED", ["exposure"]))
+
+        older_expired = replace(before_expiry, audit_expired=(5,), audit_history=(6,), audit_export=(6,))
+        self.assertEqual(disaster_result(older_expired), ("EXPOSED", ["exposure"]))
+        for projection in ("audit_history", "audit_export"):
+            for invalid in ((5, 6), ()):
+                with self.subTest(projection=projection, invalid=invalid):
+                    self.assertEqual(disaster_result(replace(older_expired, **{projection: invalid})),
+                                     ("ISOLATED", []))
+
+        both_expired = replace(older_expired, audit_expired=(5, 6), audit_history=(), audit_export=())
+        self.assertEqual(disaster_result(both_expired), ("EXPOSED", ["exposure"]))
 
     def test_disaster_promotion_stays_isolated_for_previously_used_lineages(self):
         allocator = AllocatorAuthority()
