@@ -50,7 +50,9 @@ test("ADR index records the proposed T4 decision in numeric order", () => {
     /\| `0200` \| \[Realtime protocol and shared contracts\]\(0200-realtime-protocol-and-contracts\.md\) \| Proposed \| \[GB-T4\.S1 \(#133\)\]/,
   );
   assert.ok(index.indexOf("| `0004` |") < index.indexOf("| `0200` |"));
-  assert.ok(index.indexOf("| `0200` |") < index.indexOf("| `0400` |"));
+  assert.doesNotMatch(index, /^(?:<<<<<<<|=======|>>>>>>>)/m);
+  assert.ok(index.indexOf("| `0200` |") < index.indexOf("| `0302` |"));
+  assert.ok(index.indexOf("| `0302` |") < index.indexOf("| `0400` |"));
 });
 
 test("recovery catches concurrent commits from SQL without accumulating live events", () => {
