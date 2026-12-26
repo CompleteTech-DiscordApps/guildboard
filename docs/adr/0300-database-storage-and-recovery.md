@@ -20,7 +20,7 @@ Out of scope (decided elsewhere or not decided here): retention of deleted data 
 
 ## Evidence
 
-Accessed on 2026-12-26 unless noted. "Unproven" means no engine, filesystem, browser or Discord was run in this job.
+Sources were accessed on 2026-12-26 unless noted. The evidence for the existing asset publisher is local. The proposed shared store and target deployment still need integration evidence.
 
 | Claim used by this ADR | Source | Status |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ The package is a library used by the API (owner: Antigravity 1) and by jobs that
 | Create snapshot, create checkpoint, list history | See D4. | Created, refused, unavailable. |
 | Restore checkpoint | The contract §5 document restore as one lifecycle commit. | As Commit operation, plus source or projection rejected. |
 | Compact events | See D4. | Compacted range, or refused with the missing condition. |
-| Reserve, finalize, open, release asset; reconcile orphans | See D5. | Per step; a crash leaves only private unreferenced bytes. |
+| Reserve, finalize, open, release asset; reconcile orphans | See D5. | Per step. A crash before SQL publication can leave private staging state for reclamation. |
 | Record and read backup coverage | Pins cut-reachable bytes and reads the verified-backup evidence for compaction. | Pinned, or refused. |
 
 Rules for every operation: the caller supplies a verified guild and board; the package never accepts a client path, a client role claim or an unscoped ID; it never returns data for another scope. A refusal creates no accepted state or reachable reference. Bounded denial telemetry and private staging records, pins and bytes follow their T9 and D4/D5 cleanup rules. Reconcile uncertain commits through D3.
