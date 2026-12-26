@@ -280,6 +280,12 @@ class T6AdrTests(unittest.TestCase):
         self.assertIn(f"| [{title}]({ADR_PATH.name}) | Proposed |", row)
         self.assertEqual(re.findall(r"\]\(https://[^)]+/issues/(\d+)\)", row), ["196", "197"])
 
+    def test_adr_index_is_one_continuous_table(self):
+        index = (ADR_PATH.parent / "README.md").read_text(encoding="utf-8")
+        table = index.split("## ADR index", 1)[1].split("| --- | --- | --- | --- |", 1)[1]
+        for row in table.strip().split("\n"):
+            self.assertRegex(row, r"^\| `[0-9]{4}` \|")
+
     def test_adr_index_lists_all_decisions_in_order(self):
         index = (ADR_PATH.parent / "README.md").read_text(encoding="utf-8")
         rows = re.findall(r"^\| `(\d{4})` \| \[[^\]]+\]\(([^)]+)\)", index, re.M)
