@@ -2,20 +2,44 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {focusEditor, pressUndo, validateEvidence} from './remote-undo-probe.mjs';
 
-const element = (id, x, isDeleted = false) => ({id, type: 'rectangle', x, y: 1, width: 20, height: 20, version: 1, isDeleted});
+const element = (id, x, isDeleted = false) => ({id, type: 'rectangle', x, y: 1, width: 20, height: 20, version: 1, versionNonce: 10, isDeleted});
 function evidence() {
   const base = [element('remote', 1), element('dead', 2, true)];
   const local = [...base, element('local', 3)];
   return {trials: ['control', 'separate', 'same'].map(name => {
     const remote = structuredClone(local);
-    if (name === 'separate') { remote[0].x = 71; remote[0].version++; }
-    if (name === 'same') { remote[2].x = 73; remote[2].version++; }
+    if (name === 'separate') { remote[0].x = 71; remote[0].version++; remote[0].versionNonce++; }
+    if (name === 'same') { remote[2].x = 73; remote[2].version++; remote[2].versionNonce++; }
     const after = structuredClone(remote); after[2].isDeleted = true;
-    return {name, localId: 'local', snapshots: {beforeLocal: structuredClone(base), beforeRemote: structuredClone(local), beforeUndo: remote, afterUndo: after}, callbacks: [{phase: 'local', elements: structuredClone(local)}], overflow: false};
+    const callbacks = [{phase: 'local', elements: structuredClone(local)}];
+    if (name === 'control') callbacks.push({phase: 'undo', elements: structuredClone(after)});
+    else callbacks.push({phase: 'remote', elements: structuredClone(remote)});
+    return {name, localId: 'local', snapshots: {beforeLocal: structuredClone(base), beforeRemote: structuredClone(local), beforeUndo: remote, afterUndo: after}, callbacks, overflow: false};
   }), blockedRequests: [], pageErrors: []};
 }
 test('complete observations and divergent remote outcomes are retained', () => {
   const data = evidence(); data.trials[1].snapshots.afterUndo[0].x = 1;
+  assert.doesNotThrow(() => validateEvidence(data));
+});
+test('hydration changes nonce only on its target in both trials', () => {
+  for (const [trial, target, other] of [[1, 0, 2], [2, 2, 0]]) {
+    for (const mutate of [
+      t => { t.snapshots.beforeUndo[target].versionNonce = t.snapshots.beforeRemote[target].versionNonce; },
+      t => { t.snapshots.beforeUndo[other].versionNonce++; },
+    ]) {
+      const data = evidence(); mutate(data.trials[trial]);
+      data.trials[trial].callbacks[1].elements = structuredClone(data.trials[trial].snapshots.beforeUndo);
+      assert.throws(() => validateEvidence(data));
+    }
+  }
+});
+test('hydration and successful control undo require matching callbacks', () => {
+  for (const trial of [0, 1, 2]) {
+    const data = evidence(); data.trials[trial].callbacks.pop();
+    assert.throws(() => validateEvidence(data));
+  }
+  const data = evidence();
+  data.trials[1].snapshots.afterUndo = structuredClone(data.trials[1].snapshots.beforeUndo);
   assert.doesNotThrow(() => validateEvidence(data));
 });
 test('missing trials, checkpoints, tombstones, callbacks or overflow are rejected', () => {

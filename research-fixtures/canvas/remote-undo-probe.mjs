@@ -52,10 +52,16 @@ export function validateEvidence(evidence) {
       assert.ok(isDeepStrictEqual(beforeRemote, beforeUndo));
       assert.notEqual(find(afterUndo, t.localId)?.isDeleted, false, 'control must undo local edit');
       assert.deepEqual(afterUndo.filter(e => e.id !== t.localId), beforeLocal, 'control must restore the ordered seed');
+      assert.ok(t.callbacks.some(c => c.phase === 'undo' && isDeepStrictEqual(c.elements, afterUndo)), 'control undo callback must capture the scene');
     } else {
       const target = t.name === 'same' ? t.localId : 'remote';
-      const expected = beforeRemote.map(e => e.id === target ? {...e, x: e.x + 70, version: e.version + 1} : e);
-      assert.deepEqual(beforeUndo, expected, 'hydration must change only the target position and version');
+      const oldTarget = find(beforeRemote, target);
+      const newTarget = find(beforeUndo, target);
+      assert.ok(Number.isInteger(oldTarget.versionNonce) && Number.isInteger(newTarget?.versionNonce));
+      assert.notEqual(newTarget.versionNonce, oldTarget.versionNonce, 'hydration must change the version nonce');
+      const expected = beforeRemote.map(e => e.id === target ? {...e, x: e.x + 70, version: e.version + 1, versionNonce: newTarget.versionNonce} : e);
+      assert.deepEqual(beforeUndo, expected, 'hydration must change only the target position, version and nonce');
+      assert.ok(t.callbacks.some(c => c.phase === 'remote' && isDeepStrictEqual(c.elements, beforeUndo)), 'remote callback must capture the hydrated scene');
     }
   }
   return evidence;
@@ -129,7 +135,7 @@ export async function runRemoteUndo() {
         await page.evaluate(() => { window.probePhase = 'remote'; });
         if (name !== 'control') await page.evaluate(({id}) => {
           const elements = window.editor.getSceneElementsIncludingDeleted().map(e =>
-            e.id === id ? {...e, x: e.x + 70, version: e.version + 1} : e);
+            e.id === id ? {...e, x: e.x + 70, version: e.version + 1, versionNonce: (e.versionNonce + 1) % 2147483648} : e);
           window.editor.updateScene({elements, captureUpdate: window.capture.NEVER});
         }, {id: name === 'same' ? local.id : 'remote'});
         await frame(page);
