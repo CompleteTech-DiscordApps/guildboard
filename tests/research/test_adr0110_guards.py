@@ -193,6 +193,33 @@ class RolesDecisionGuards(unittest.TestCase):
         self.assertEqual(pending, {'0100': 'identity and sessions', '0120': 'API and bot'})
         self.assertNotRegex(ADR.replace(related, ''), r'\bADR (0100|0120)\b')
 
+    def test_member_erasure_preserves_generation_order(self):
+        rule = section('### D7. Policy generation and immediate revocation')
+        self.assertNotIn('Component counters are never deleted', rule)
+        self.assertIn('F = max(F, M + 1)', rule)
+        self.assertIn('erase the member link in the same transaction', rule)
+        self.assertIn('Initialize each new M from the current guild floor F, including on rejoin', rule)
+        self.assertIn('strictly above every prior M in the guild', rule)
+        self.assertIn('raise each surviving M to at least F', rule)
+        self.assertIn('independent of the backup', rule)
+        self.assertIn('keep the restore isolated', rule)
+        handoffs = section('## Needed from other parts')
+        t5 = next(line for line in handoffs.splitlines() if line.startswith('- T5 '))
+        self.assertNotIn('never deleted', t5)
+        self.assertIn('guild floor F', t5)
+        self.assertIn('D7', t5)
+        acceptance = section('### Acceptance tests the consumers must add (before the behaviour)')
+        self.assertIn('restore a backup taken before deletion', acceptance)
+        self.assertIn('pre-deletion commands', acceptance)
+
+    def test_fixture_handoff_distinguishes_departure_from_hidden_scope(self):
+        differences = section('### Differences from existing material')
+        self.assertNotIn("fixture's outcomes are unchanged", differences)
+        self.assertIn('fixture returns `NOT_FOUND` for verified guild departure', differences)
+        self.assertIn('end the existing session and return `UNAUTHENTICATED` at step 2', differences)
+        self.assertIn('a non-member interaction and a hidden board still return `NOT_FOUND` at step 5',
+                      differences)
+
     def test_session_removal_is_decided_in_the_check_order(self):
         order = ' '.join(section('### D2. Order of checks and public outcomes').split())
         self.assertIn('When verified evidence shows loss of guild membership or access to the session channel, '
