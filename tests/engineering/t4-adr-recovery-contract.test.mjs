@@ -195,10 +195,6 @@ test("presence expiry and teardown remove only the current publication they own"
 test("a retry digest conflict preserves the unresolved original save", () => {
   assert.match(
     adr,
-    /isOutcomeAmbiguousRejection\(code\)\x60 \(\x60true\x60 for [^)]+\x60IDEMPOTENCY_CONFLICT\x60/,
-  );
-  assert.match(
-    adr,
     /\x60IDEMPOTENCY_CONFLICT\x60 rejects the mismatched attempt; the original frozen operation remains unresolved/,
   );
   assert.match(adr, /Lose the ACK, retry with the same operation ID and a different digest/);
@@ -238,4 +234,80 @@ test("fragmented WebSocket text is bounded before parsing and allows control fra
     /Split a multibyte UTF-8 character across continuation boundaries with an interleaved ping/,
   );
   assert.match(adr, /one command is parsed and dispatched, and the transport sends pong/);
+});
+
+test("document restore proves the serving cut before touching receipt evidence", () => {
+  const readCheck = adr.indexOf("**Ingress, scope, and current read check**");
+  const restoreCheck = adr.indexOf("**Restore serving inventory proof**");
+  const receiptLookup = adr.indexOf("**Retained receipt lookup");
+  const coverageLookup = adr.indexOf("**Lineage and coverage check");
+  assert.ok(readCheck >= 0 && readCheck < restoreCheck);
+  assert.ok(restoreCheck < receiptLookup && receiptLookup < coverageLookup);
+
+  const proof = adr.slice(restoreCheck, receiptLookup);
+  assert.match(proof, /every document restore attempt or retry/);
+  assert.match(proof, /exact verified guild, board, serving generation, lineage and revision/);
+  assert.match(
+    proof,
+    /current trusted issuer independently established outside the recoverable state/,
+  );
+  assert.match(proof, /\x60DEPENDENCY_UNAVAILABLE\x60.*without consulting any receipt or coverage/);
+  assert.match(
+    adr,
+    /transaction.*verifies the serving inventory under the same fence before either lookup/,
+  );
+  assert.match(
+    adr,
+    /stale or unverifiable serving inventory.*matching, conflicting and absent receipts.*zero receipt and coverage lookups/,
+  );
+  assert.match(
+    t4,
+    /independent proof of the current scoped\s+serving cut before any receipt or coverage lookup/,
+  );
+});
+
+test("ready stays at a fixed fenced cut while steady commits continue", () => {
+  assert.match(adr, /Under the room sequencer.*fix \x60R\x60.*pin the exact T5 cut/);
+  assert.match(adr, /Commits above \x60R\x60 never supersede that ready cut/);
+  assert.match(
+    adr,
+    /After ready is released.*read successive revisions starting at \x60R \+ 1\x60 from SQL/,
+  );
+  assert.match(adr, /atomically register normal live fanout at the next revision/);
+  assert.match(
+    adr,
+    /steady commits throughout a multi-frame ready manifest and client verification.*one ready at the original \x60R\x60.*ordered delivery starting at \x60R \+ 1\x60/,
+  );
+  assert.doesNotMatch(adr, /supersedes a streamed ready candidate|retry the comparison/);
+});
+
+test("a board reader can rejoin on a verified projection after an individual asset denial", () => {
+  assert.match(adr, /fresh projected snapshot with \x60S = H\x60/);
+  assert.match(adr, /omit denied records.*references to denied assets.*referentially closed/);
+  assert.match(
+    adr,
+    /derive the snapshot, reachable asset manifest and state digest from that same projection/,
+  );
+  assert.match(adr, /projected cursor.*null cursor/);
+  assert.match(adr, /\x60ProjectedRevisionV1\x60.*\x60upserts\x60.*\x60removedElementIds\x60/);
+  assert.match(adr, /one projected revision per committed revision.*empty delta/i);
+  assert.match(
+    adr,
+    /fresh null-cursor rejoin.*asset remains referenced for another authorized reader.*verify the projected digest and exact manifest.*advance through both a hidden-only and a visible edit/,
+  );
+  assert.match(t4, /reader-authorized snapshot omits\s+fenced records and references/);
+});
+
+test("a pre-lookup throttle cannot settle an earlier unknown save", () => {
+  assert.doesNotMatch(adr, /isOutcomeAmbiguousRejection\(/);
+  assert.match(
+    adr,
+    /only a matching durable receipt or definitive evidence that the original operation failed before commit/,
+  );
+  assert.match(adr, /pre-lookup \x60RATE_LIMITED\x60.*only the retry.*original save stays frozen/);
+  assert.match(
+    adr,
+    /Lose the ACK, throttle an exact retry before lookup.*keep the original save pending.*later authorized exact retry.*original receipt.*zero additional writes/,
+  );
+  assert.match(t4, /throttle on a later\s+attempt leaves the original save frozen/);
 });
