@@ -251,3 +251,38 @@ class EvidenceFenceTest(unittest.TestCase):
         deadline = 101 + MEMBERSHIP_MAX_AGE_SECONDS
         self.assertTrue(self.fence.allows(accepted, now=deadline - 1))
         self.assertFalse(self.fence.allows(accepted, now=deadline))
+
+    def test_owner_conflict_cannot_renew_accepted_ownership(self):
+        deadline = 100 + MEMBERSHIP_MAX_AGE_SECONDS
+        self.fence.refresh("member", "channel-b", owner=(100, "owner"))
+        accepted = self.fence.ownership
+        cached = self.fence.refresh(
+            "member", "channel-b", roles=(deadline - 1, frozenset({"retained-role"}))
+        )
+        self.assertTrue(self.fence.allows(cached, now=deadline - 1))
+        self.assertFalse(self.fence.allows(cached, now=deadline))
+        for now, candidate in ((deadline, "other"), (deadline + 1, "owner")):
+            disputed = self.fence.refresh("member", "channel-b", owner=(now, candidate))
+            self.assertFalse(self.fence.allows(disputed, now=now))
+            self.assertEqual(self.fence.ownership, accepted)
+            self.assertNotEqual(disputed.owner_version, cached.owner_version)
+
+        verified = self.fence.refresh(
+            "member", "channel-b", owner=(deadline + 2, "owner"), owner_order_verified=True
+        )
+        self.assertTrue(self.fence.allows(verified, now=deadline + 2))
+        self.assertFalse(self.fence.allows(cached, now=deadline + 2))
+
+    def test_role_only_evidence_has_its_own_deadline_and_no_owner_override(self):
+        deadline = 100 + MEMBERSHIP_MAX_AGE_SECONDS
+        self.fence.refresh("owner", "channel-a", owner=(100, "owner"))
+        independent = self.fence.refresh(
+            "owner", "channel-b", roles=(deadline - 1, frozenset({"retained-role"})),
+            roles_only=True,
+        )
+        no_role = self.fence.refresh("owner", "channel-a", roles_only=True)
+        self.assertFalse(self.fence.allows(no_role, now=deadline - 1))
+        self.assertTrue(self.fence.allows(independent, now=deadline))
+        self.fence.refresh("owner", "channel-a", owner=(deadline, "other"))
+        self.assertTrue(self.fence.allows(independent, now=deadline))
+        self.assertFalse(self.fence.allows(independent, now=deadline - 1 + MEMBERSHIP_MAX_AGE_SECONDS))

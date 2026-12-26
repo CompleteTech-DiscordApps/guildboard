@@ -669,7 +669,22 @@ test("the same socket uses refreshed evidence for a held receipt and later comma
   expectError(ws.receive(next), "FORBIDDEN");
   assert.deepEqual(fixture.snapshot(), afterRefresh);
   fixture.session.write = true;
-  assert.equal(ws.receive(next).revision, "10");
+  fixture.board.policyGeneration = "9";
+  const afterRegrant = fixture.snapshot();
+  expectError(ws.receive(next), "POLICY_STALE");
+  assert.deepEqual(fixture.snapshot(), afterRegrant);
+
+  const fresh = command({
+    operationId: "00000000-0000-4000-8000-000000000014",
+    expectedPolicyGeneration: "9",
+    baseRevision: "9",
+  });
+  assert.deepEqual(ws.receive(fresh), {
+    ...acceptedReceipt,
+    operationId: fresh.operationId,
+    policyGeneration: "9",
+    revision: "10",
+  });
 });
 
 test("a different server session with the same generation requires a fresh upgrade", () => {
@@ -682,7 +697,7 @@ test("a different server session with the same generation requires a fresh upgra
   assert.deepEqual(upgrade(fixture).receive(command()), acceptedReceipt);
 });
 
-test("new writes require read, write, lineage, policy generation, and base revision", () => {
+test("read access alone cannot authorize a new write", () => {
   const fixture = fakeTransport();
   const ws = upgrade(fixture);
   const post = (body) => authenticated(fixture, "POST", operationPath, { body });
@@ -691,7 +706,14 @@ test("new writes require read, write, lineage, policy generation, and base revis
   assert.equal(authenticated(fixture, "GET", target).status, 200);
   expectHttpError(post(command()), 403, "FORBIDDEN");
   expectError(ws.receive(command()), "FORBIDDEN");
-  fixture.session.write = true;
+  assert.deepEqual(fixture.snapshot(), before);
+});
+
+test("new writes require matching lineage, policy generation, and base revision", () => {
+  const fixture = fakeTransport();
+  const ws = upgrade(fixture);
+  const post = (body) => authenticated(fixture, "POST", operationPath, { body });
+  const before = fixture.snapshot();
   for (const [packet, code] of [
     [command({ lineageId: otherLineageId }), "LINEAGE_CHANGED"],
     [command({ expectedPolicyGeneration: "6" }), "POLICY_STALE"],

@@ -240,3 +240,14 @@ test("identity and transport preserve the socket binding during evidence refresh
     /\| P9 \|.*protected command and release.*cross a routine evidence refresh.*same socket.*hard expiry/,
   );
 });
+
+test("separate Discord reads must prove a common permission state", () => {
+  const rule = adr.split("**Compatible sources.** ")[1]?.split("\n")[0];
+  assert.ok(rule);
+  assert.match(rule, /same provider snapshot.*verified provider guarantee.*held simultaneously/);
+  assert.match(rule, /No such proof.*Discord REST.*disabled.*DEPENDENCY_UNAVAILABLE/);
+  assert.match(
+    adr,
+    /\| P6 \|.*read the member.*remove the role.*grant.*overwrite.*deny.*session.*interaction.*commit and release/,
+  );
+});

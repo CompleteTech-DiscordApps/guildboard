@@ -29,7 +29,7 @@ class Evidence:
     member: str
     channel: str
     roles_version: int
-    owner_version: int
+    owner_version: int | None  # None explicitly excludes the owner override.
 
 
 class EvidenceFence:
@@ -55,14 +55,16 @@ class EvidenceFence:
         owner: tuple[int, str] | None = None,
         completed_at: int | None = None,
         owner_order_verified: bool = False,
+        roles_only: bool = False,
     ) -> Evidence | None:
         if owner is not None:
             self._publish_owner(*owner, completed_at, owner_order_verified)
         if roles is not None:
             self._publish_roles(member, *roles, completed_at)
-        if self.ownership is None or member not in self.roles:
+        if member not in self.roles or (not roles_only and self.ownership is None):
             return None
-        return Evidence(member, channel, self.role_versions[member], self.owner_version)
+        owner_version = None if roles_only else self.owner_version
+        return Evidence(member, channel, self.role_versions[member], owner_version)
 
     def _publish_owner(
         self, started_at: int, owner: str, completed_at: int | None, order_verified: bool
@@ -71,21 +73,22 @@ class EvidenceFence:
         previous = self.ownership
         previous_owner = self.owner
         differs = owner != previous_owner
-        if previous is None or started_at > previous.started_at or order_verified:
-            self.ownership = Observation(started_at, completed_at, owner)
-            self.owner_version += 1
-        elif differs:
-            # A delayed disagreement fences owner access without replacing the newer read.
-            self.owner_version += 1
+        if previous is not None and not order_verified:
+            if differs:
+                # Invalidate dependent evidence without refreshing the accepted read.
+                self.owner_conflict = True
+                self.owner_version += 1
+                return
+            if self.owner_conflict or started_at <= previous.started_at:
+                return
 
-        if previous_owner is None or order_verified:
-            if previous_owner is not None and differs:
-                self.removed_owners.add(previous_owner)
-                self.removed_owners.discard(owner)
-            self.owner = owner
-            self.owner_conflict = False
-        elif differs:
-            self.owner_conflict = True
+        if previous_owner is not None and differs:
+            self.removed_owners.add(previous_owner)
+            self.removed_owners.discard(owner)
+        self.ownership = Observation(started_at, completed_at, owner)
+        self.owner_version += 1
+        self.owner = owner
+        self.owner_conflict = False
 
     def _publish_roles(
         self, member: str, started_at: int, roles: frozenset[str], completed_at: int | None
@@ -113,26 +116,27 @@ class EvidenceFence:
             self.role_versions[member] = self.role_versions.get(member, 0) + 1
 
     def allows(self, evidence: Evidence | None, now: int) -> bool:
-        if evidence is None or self.ownership is None:
+        if evidence is None or evidence.roles_version != self.role_versions[evidence.member]:
             return False
         roles = self.roles[evidence.member]
-        ownership = self.ownership
-        if (
-            evidence.roles_version != self.role_versions[evidence.member]
-            or evidence.owner_version != self.owner_version
-        ):
+        if not self._fresh(roles, now):
             return False
-        oldest_read = min(roles.started_at, ownership.started_at)
-        if (
-            now < max(roles.completed_at, ownership.completed_at)
-            or now - oldest_read >= MEMBERSHIP_MAX_AGE_SECONDS
-        ):
-            return False
-        if evidence.member == self.owner and not self.owner_conflict:
-            return True
+        if evidence.owner_version is not None:
+            if (
+                evidence.owner_version != self.owner_version
+                or self.ownership is None
+                or not self._fresh(self.ownership, now)
+            ):
+                return False
+            if evidence.member == self.owner and not self.owner_conflict:
+                return True
         effective_roles = (
             roles.value
             - self.removed_roles.get(evidence.member, set())
             - self.disputed_roles.get(evidence.member, set())
         )
         return bool(effective_roles & self.view_roles[evidence.channel])
+
+    @staticmethod
+    def _fresh(observation: Observation[Value], now: int) -> bool:
+        return observation.completed_at <= now < observation.started_at + MEMBERSHIP_MAX_AGE_SECONDS
