@@ -1,4 +1,5 @@
 """Regression checks for the T12 harness decision and handoff."""
+import json
 import unittest
 from pathlib import Path
 
@@ -48,6 +49,43 @@ class TestHarnessDecision(unittest.TestCase):
         self.assertIn("`SqlFixtureError` (`preflight:blocked`)", ADR)
         self.assertIn("zero setup mutations or workload queries", ADR)
 
+    def test_bot_ingress_exercises_the_production_verifier(self):
+        discord = ADR.split("### 4. ", 1)[1].split("### 5. ", 1)[0]
+        self.assertIn("actual bot HTTP ingress with the production verifier and local test keys", discord)
+        self.assertIn("valid signed requests, invalid signatures (including changed raw body bytes), and replayed requests", discord)
+        self.assertIn("before command translation", discord)
+        self.assertIn("Simulated verifier outcomes are reserved for downstream policy and command tests", discord)
+        self.assertNotIn("bot interaction signature/transport adapters", discord)
+        self.assertIn("actual bot ingress with the production verifier", HANDOFF)
+
+    def test_ci_typechecks_harness_and_typescript_suites(self):
+        runner = ADR.split("### 1. ", 1)[1].split("### 2. ", 1)[0]
+        self.assertIn("`npm run typecheck` covers the eight production workspace projects", runner)
+        self.assertIn("harness implementation job (`#392`) must add a test-only TypeScript project", runner)
+        self.assertIn("shared fakes in `tests/harness/` and TypeScript test suites outside the production projects", runner)
+        self.assertIn("Declare each fake's conformance to its production port in TypeScript", runner)
+        static_lane = next(line for line in ADR.splitlines() if line.startswith("| 1. Static"))
+        self.assertIn("required test-only TypeScript check", static_lane)
+        self.assertIn("require its test-only TypeScript check in CI", HANDOFF)
+
+    def test_sql_runtime_privilege_evidence_requires_restricted_connection(self):
+        sql = ADR.split("### 3. ", 1)[1].split("### 4. ", 1)[0]
+        self.assertIn("schema and trusted test SQL fixture", sql)
+        self.assertIn("`run.writer()` uses the fixture administrator account", sql)
+        self.assertIn("A local or hosted run claiming runtime privilege coverage must use a separate application connection", sql)
+        self.assertIn("restricted to the application runtime grants", sql)
+        self.assertIn("distinct `SELECT`-only observer", sql)
+        self.assertIn("require a separate restricted application connection", HANDOFF)
+
+    def test_absent_sql_socket_and_offline_integration_report_distinct_errors(self):
+        sql = ADR.split("### 3. ", 1)[1].split("### 4. ", 1)[0]
+        handoff = " ".join(HANDOFF.split())
+        self.assertIn('an absent socket raises `ValueError("socket")` before starting a SQL client', sql)
+        self.assertNotIn("PrerequisiteUnavailable", sql)
+        self.assertIn("`t12_fixture_harness.py` raises `PrerequisiteUnavailable`", ADR)
+        self.assertIn('raises `ValueError("socket")` before starting a SQL client', handoff)
+        self.assertIn("offline harness `integration` target raises `PrerequisiteUnavailable`", handoff)
+
     def test_build_jobs_run_separate_boundary_check(self):
         self.assertIn("Production build and bundling jobs must run that check", ADR)
         self.assertIn("standalone lint and build do not run it", ADR)
@@ -64,6 +102,19 @@ class TestHarnessDecision(unittest.TestCase):
         self.assertIn("offered, started and completed work", ADR)
         self.assertIn("timeout, loss, conflict, rejection and throttle counts", ADR)
         self.assertIn("Dropped arrivals and rejected operations without the relevant completion have no such latency sample", ADR)
+
+    def test_peer_visibility_target_uses_the_hot_board_profile(self):
+        matrix = json.loads((ROOT / "docs/research/t12-validation-matrix.json").read_text())
+        baseline = next(profile for profile in matrix["load_profiles"] if profile["id"] == "baseline")
+        rate = baseline["operations_per_editor_second"]
+        viewers = baseline["viewers_per_board"]
+        load = ADR.split("### 7. ", 1)[1].split("## Contracts", 1)[0]
+        self.assertIn("`baseline` rate and viewer count", load)
+        self.assertIn(f"`{rate}` offered new writes per editor per second (`{25 * rate}` total)", load)
+        self.assertIn(f"`{viewers}` concurrent read-only viewers", load)
+        self.assertIn("`p95 < 500 ms`", load)
+        self.assertIn("Evaluate this target on the hot-board profile", load)
+        self.assertIn(f"{25 * rate} offered writes/s and {viewers} read-only viewers", HANDOFF)
 
 
 if __name__ == "__main__":
