@@ -140,5 +140,89 @@ class ObservabilityRecoveryDecisionTests(unittest.TestCase):
         self.assertIn('denied direct journal reads and logged reads on the approved path', ADR)
 
 
+    def test_online_dump_cancels_pending_or_held_global_read_lock(self):
+        source_lock = ADR.partition('*Source lock budget and privileges*:')[2].split('*Capture and replay scope*:', 1)[0]
+        for requirement in ('`SELECT` on approved tables', '`RELOAD`', '`REPLICATION CLIENT`',
+                            '`SESSION lock_wait_timeout`', 'independent monotonic watchdog',
+                            '`KILL CONNECTION` through a separate control connection',
+                            'verify the server-side session and pending or held locks are gone',
+                            'preserve the cursor and defer retry', 'disable further online dumps'):
+            self.assertIn(requirement, source_lock)
+        self.assertLess(source_lock.index('Before starting the dump'), source_lock.index('cancel the identified dump session'))
+        self.assertIn('an independent writer progresses without waiting for the long update to finish', ADR)
+        self.assertIn('timeout after lock acquisition', ADR)
+
+    def test_capture_and_replay_reject_unapproved_event_groups_and_accounts(self):
+        capture = ADR.partition('*Capture and replay scope*:')[2].split('*5-minute incremental copy*:', 1)[0]
+        for requirement in ('T5 and T9 must approve a dedicated Guildboard source instance',
+                            'reviewed migration statements', 'full effects of every event group',
+                            'including statement-logged DDL and implicit commits',
+                            'Before any off-host transfer',
+                            'accounts, grants, system-schema changes, unrelated SQL',
+                            'including in the file prefix or suffix outside the replay interval',
+                            'Reject the entire cut', 'never silently filter events or advance the cursor'):
+            self.assertIn(requirement, capture)
+        restore = ADR.split('4. **Automated restore', 1)[1].split('5. **Alerts', 1)[0]
+        self.assertLess(restore.index('verify the capture and replay scope'), restore.index('import the nightly base dump'))
+        self.assertIn('Compare target accounts and grants against the approved isolated baseline before and after import/replay', restore)
+        self.assertIn('replay approved application rows and a migration across a rotation exactly once', ADR)
+        self.assertIn('Include a mixed-scope transaction and an unrecognized event', ADR)
+
+    def test_pruning_and_rotation_preserve_dependencies_of_retained_points(self):
+        retention = ADR.partition('*Backup dependency retention*:')[2].split('*Recovery hypotheses*:', 1)[0]
+        for requirement in ('each retained recovery point and approved hold',
+                            'nightly base, exact binary log and asset versions',
+                            'all decryption and authentication keys',
+                            'Serialize pruning and key retirement with publication, holds and authorized restores',
+                            'atomically publish and verify a complete replacement chain',
+                            'withdraw them before deleting the dependency'):
+            self.assertIn(requirement, retention)
+        self.assertIn('Age out a nightly base while a newer point and an approved hold still need its artifacts and the old key version', ADR)
+        self.assertIn('Test mandatory expiry with no replacement', ADR)
+
+    def test_isolated_drill_requires_exact_cut_hashes_and_fenced_client_denials(self):
+        capture = ADR.partition('*Exact-cut hash evidence*:')[2].split('*Private staging*:', 1)[0]
+        self.assertIn('canonical hashes of every scoped board at that same consistent read cut', capture)
+        self.assertIn('Verify inventory authenticity and completeness before publication', capture)
+        self.assertIn('hashInventorySha256', ADR)
+        restore = ADR.split('4. **Automated restore', 1)[1].split('5. **Alerts', 1)[0]
+        self.assertLess(restore.index('recompute canonical database and scoped board hashes'),
+                        restore.index('reconcile through the independent authoritative T9 deletion-marker source'))
+        self.assertLess(restore.index('independently authenticated expected hashes for that exact cut'),
+                        restore.index('activate the isolated route while the fence is held'))
+        self.assertIn('Through supported HTTP, WSS and export paths', restore)
+        self.assertIn('deleted or revoked board content, assets, exports and references stay inaccessible', restore)
+        self.assertIn('including to previously authorized sessions', restore)
+        self.assertIn('passing isolated canaries and the isolated hash and exposure checks', restore)
+        self.assertIn('a mismatch on a non-canary board', ADR)
+        self.assertIn('Race a later deletion or revocation with queued delivery', ADR)
+
+    def test_failed_or_missing_jobs_open_investigations_before_staleness(self):
+        contracts = ADR.split('### Runtime boundary and configuration contracts', 1)[1].split('### Failure behavior', 1)[0]
+        for requirement in ('independently approved schedule of expected nightly and five-minute jobs',
+                            'receipts bound to the expected job',
+                            'any failed, interrupted or unverifiable attempt when observed',
+                            'missing verification receipt at the approved finish deadline',
+                            'Unavailable recovery points and stale recovery-point age are separate triggers'):
+            self.assertIn(requirement, contracts)
+        failure = next(line for line in ADR.splitlines() if line.startswith('| Failed/interrupted nightly dump'))
+        self.assertIn('opens an investigation even while the previous cut is fresh', failure)
+        self.assertIn('omit a scheduled job past its finish deadline', ADR)
+
+    def test_shutdown_requires_bounded_metric_handoff_and_exposes_missing_window(self):
+        shutdown = ADR.split('2. **Loopback-only', 1)[1].split('3. **Encrypted nightly', 1)[0]
+        for requirement in ('one `flushMs` deadline',
+                            'seal the final closed metric window with its authenticated coverage evidence',
+                            'Before closing the listener and reporting metric flush success',
+                            'authenticated collector acknowledgment of durable receipt for that exact snapshot and evidence',
+                            'atomically commit both to a bounded, access-restricted encrypted spool',
+                            'by the approved collection deadline', 'Abort outstanding work at the deadline',
+                            'evaluator derives the expected window independently'):
+            self.assertIn(requirement, shutdown)
+        self.assertIn('Stop after sealing the final window but before the next scheduled scrape', ADR)
+        self.assertIn('spool recovery after process exit', ADR)
+        self.assertIn('make the spool unavailable or full', ADR)
+
+
 if __name__ == '__main__':
     unittest.main()
