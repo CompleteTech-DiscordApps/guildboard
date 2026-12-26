@@ -8,6 +8,21 @@ HANDOFF = (ROOT / "docs/workstreams/T12.md").read_text().split("### ADR 0401", 1
 
 
 class TestHarnessDecision(unittest.TestCase):
+    def test_authority_constraints_distinguish_proposed_interaction_view(self):
+        constraints = ADR.split("## Evidence", 1)[0]
+        self.assertIn("Accepted [GB-T0.S1 system contract]", constraints)
+        self.assertIn("direction for a controlled experiment", constraints)
+        self.assertIn("and the [architecture interaction view]", constraints)
+        self.assertIn("are proposed, pending independent architecture, security and consumer review and acceptance", constraints)
+        self.assertNotIn("Accepted server-authority and interaction boundaries", constraints)
+
+    def test_adr_is_indexed_in_same_change(self):
+        index = (ROOT / "docs/adr/README.md").read_text()
+        self.assertIn("| `0401` | [Test harness, CI lanes and evidence levels](0401-test-harness.md) | Proposed | [GB-T12.01.01 (#391)]", index)
+        self.assertNotIn("ADR index job", ADR)
+        self.assertNotIn("ADR index updates", ADR)
+        self.assertNotIn("ADR index edit", HANDOFF)
+
     def test_denials_allow_only_approved_redacted_audits(self):
         self.assertGreaterEqual(ADR.count("separately approved redacted denial audit"), 4)
         self.assertGreaterEqual(ADR.count("no acceptance audit"), 4)
