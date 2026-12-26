@@ -75,6 +75,32 @@ read-only principal cannot create any migration object.
 python3 -B -m unittest discover -s tests/verification -p test_t5_initial_schema.py -v
 ```
 
+## Hosted engine CI
+
+[`.github/workflows/database-engines.yml`](../.github/workflows/database-engines.yml)
+runs on pull requests and pushes to `main` touching `database/**`,
+`tests/verification/test_t5_*`,
+`scripts/verification/run_t5_engine_tests.py` or the workflow file. One
+matrix job starts digest-pinned MySQL `8.4.11` and another starts
+digest-pinned MariaDB `11.4.13-MariaDB-ubu2404`, each inside an isolated
+`--network=none` container with `skip_networking=1`, effective-UID mode-`0700`
+socket and `data` directories, `MYSQL_PWD` unset, `root@localhost` locked, and
+a generated passwordless `localhost` fixture account.
+
+[`scripts/verification/run_t5_engine_tests.py`](../scripts/verification/run_t5_engine_tests.py)
+executes `test_t5_initial_schema.py` and `test_t5_operation_transaction.py`
+with `GB_SCHEMA_CLIENT`, `GB_SCHEMA_SOCKET` and `GB_SCHEMA_USER`, and fails
+the run if any test fails, errors or is skipped:
+
+```bash
+python3 -B scripts/verification/run_t5_engine_tests.py --use-existing-fixture
+```
+
+This workflow is unproven until GitHub Actions executes a green run on both
+engines. Passing synthetic fixture suites still do not establish runtime
+authorization, uncertain-`COMMIT` recovery, daemon crash durability or GoDaddy
+VPS operation.
+
 Application authorization, transaction ordering, lifecycle transitions,
 stable IDs, canonical payloads, quota admission and append-only audit
 privileges require their own verification. The externally protected deletion
