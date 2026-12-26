@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 
 const adr = readFileSync("docs/adr/0100-identity-membership-sessions.md", "utf8");
 const index = readFileSync("docs/adr/README.md", "utf8");
+const identity = readFileSync("docs/workstreams/T1.md", "utf8");
+const transport = readFileSync("docs/workstreams/T8.md", "utf8");
 const indexRows = [
   ...index.matchAll(/^\| `(\d{4})` \| \[([^\]]+)\]\(([^)]+)\) \| ([^|]+) \| ([^|]+) \|$/gm),
 ];
@@ -170,7 +172,7 @@ test("ownership has its own version and transfers invalidate both member fences"
   assert.match(adr, /\| P7 \|.*ownership.*\|.*former owner's cached channel access/);
 });
 
-test("ownership changes require provider ordering regardless of local removal history", () => {
+test("ownership conflicts require provider ordering regardless of local removal history", () => {
   assert.match(
     adr,
     /Any reply naming a different owner conflicts with the last accepted owner.*absent from local history/,
@@ -178,13 +180,24 @@ test("ownership changes require provider ordering regardless of local removal hi
   assert.match(adr, /Retain the last accepted owner and existing removal records/);
   assert.match(
     adr,
-    /Only verified provider ordering.*grant owner-derived access to the candidate.*durable removal/,
+    /Only verified provider ordering can resolve the conflict.*confirm the accepted owner.*establish a transfer/,
+  );
+  assert.match(adr, /A recorded removal describes an earlier tenure/);
+  assert.match(
+    adr,
+    /Independently sufficient role-based access remains usable on current evidence/,
   );
   assert.match(
     adr,
-    /new read sent after those replies completed that confirms the last accepted owner/,
+    /\| P7 \|.*transfer back to a recorded former owner.*later reply naming the accepted owner/,
   );
-  assert.match(adr, /Those removal records stay in force/);
+});
+
+test("older agreeing replies preserve current authority evidence and freshness", () => {
+  assert.match(
+    adr,
+    /Keep the accepted observation separate from overlap history.*An older or tied agreeing reply leaves its version and freshness deadline unchanged/,
+  );
 });
 
 test("a later REST read cannot restore authority fenced by an observed removal", () => {
@@ -212,4 +225,18 @@ test("browser sockets stay blocked until a compatible authenticated upgrade is a
   assert.match(adr, /do not enable the browser board socket until T8 and security agree/);
   assert.match(adr, /origin, credential handling, limits, status codes and fixtures/);
   assert.doesNotMatch(adr, /token is sent in the \*\*first message\*\*/);
+});
+
+test("identity and transport preserve the socket binding during evidence refresh", () => {
+  assert.match(
+    adr,
+    /evidence refresh preserves the session ID, handle, generation and hard expiry/,
+  );
+  assert.match(identity, /preserves the session ID, handle, generation and original\s+hard expiry/);
+  assert.match(transport, /evidence\s+refresh preserves both bound session values/);
+  assert.match(transport, /Use the current membership evidence and policy versions/);
+  assert.match(
+    adr,
+    /\| P9 \|.*protected command and release.*cross a routine evidence refresh.*same socket.*hard expiry/,
+  );
 });

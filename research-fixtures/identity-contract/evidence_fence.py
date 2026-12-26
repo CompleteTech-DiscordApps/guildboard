@@ -19,7 +19,6 @@ Value = TypeVar("Value")
 
 @dataclass(frozen=True)
 class Observation(Generic[Value]):
-    version: int
     started_at: int
     completed_at: int
     value: Value
@@ -38,12 +37,14 @@ class EvidenceFence:
         self.view_roles = view_roles
         self.owner: str | None = None
         self.ownership: Observation[str] | None = None
-        self.roles: dict[str, list[Observation[frozenset[str]]]] = {}
+        self.owner_version = 0
+        self.roles: dict[str, Observation[frozenset[str]]] = {}
+        self.role_history: dict[str, list[Observation[frozenset[str]]]] = {}
+        self.role_versions: dict[str, int] = {}
         self.removed_owners: set[str] = set()
         self.removed_roles: dict[str, set[str]] = {}
         self.disputed_roles: dict[str, set[str]] = {}
-        self.former_owner_seen_at: int | None = None
-        self.unrecorded_owner_conflict = False
+        self.owner_conflict = False
 
     def refresh(
         self,
@@ -61,53 +62,65 @@ class EvidenceFence:
             self._publish_roles(member, *roles, completed_at)
         if self.ownership is None or member not in self.roles:
             return None
-        return Evidence(member, channel, self.roles[member][-1].version, self.ownership.version)
+        return Evidence(member, channel, self.role_versions[member], self.owner_version)
 
     def _publish_owner(
         self, started_at: int, owner: str, completed_at: int | None, order_verified: bool
     ) -> None:
         completed_at = started_at if completed_at is None else completed_at
         previous = self.ownership
-        version = 1 if previous is None else previous.version + 1
-        self.ownership = Observation(version, started_at, completed_at, owner)
+        previous_owner = self.owner
+        differs = owner != previous_owner
+        if previous is None or started_at > previous.started_at or order_verified:
+            self.ownership = Observation(started_at, completed_at, owner)
+            self.owner_version += 1
+        elif differs:
+            # A delayed disagreement fences owner access without replacing the newer read.
+            self.owner_version += 1
 
-        if self.owner is None or order_verified:
-            if self.owner is not None and owner != self.owner:
-                self.removed_owners.add(self.owner)
+        if previous_owner is None or order_verified:
+            if previous_owner is not None and differs:
+                self.removed_owners.add(previous_owner)
                 self.removed_owners.discard(owner)
             self.owner = owner
-            self.former_owner_seen_at = None
-            self.unrecorded_owner_conflict = False
-        elif owner != self.owner:
-            if owner in self.removed_owners:
-                self.former_owner_seen_at = completed_at
-            else:
-                self.unrecorded_owner_conflict = True
-        elif self.former_owner_seen_at is not None and started_at > self.former_owner_seen_at:
-            self.former_owner_seen_at = None
+            self.owner_conflict = False
+        elif differs:
+            self.owner_conflict = True
 
     def _publish_roles(
         self, member: str, started_at: int, roles: frozenset[str], completed_at: int | None
     ) -> None:
         completed_at = started_at if completed_at is None else completed_at
-        history = self.roles.setdefault(member, [])
+        current = self.roles.get(member)
+        history = self.role_history.setdefault(member, [])
         disputed = self.disputed_roles.setdefault(member, set())
         removed = self.removed_roles.setdefault(member, set())
+        previous_disputed_count = len(disputed)
         # A long-running request can overlap more than the last published reply.
         for observation in reversed(history):
             if observation.completed_at < started_at:
                 break
             disputed.update(observation.value.symmetric_difference(roles) - removed)
-        if history and history[-1].completed_at < started_at:
-            removed.update(history[-1].value - roles - disputed)
-        history.append(Observation(len(history) + 1, started_at, completed_at, roles))
+        reply = Observation(started_at, completed_at, roles)
+        history.append(reply)
+        if current is not None and current.completed_at < started_at:
+            removed.update(current.value - roles - disputed)
+
+        newer = current is None or started_at > current.started_at
+        if newer:
+            self.roles[member] = reply
+        if newer or len(disputed) != previous_disputed_count:
+            self.role_versions[member] = self.role_versions.get(member, 0) + 1
 
     def allows(self, evidence: Evidence | None, now: int) -> bool:
         if evidence is None or self.ownership is None:
             return False
-        roles = self.roles[evidence.member][-1]
+        roles = self.roles[evidence.member]
         ownership = self.ownership
-        if (roles.version, ownership.version) != (evidence.roles_version, evidence.owner_version):
+        if (
+            evidence.roles_version != self.role_versions[evidence.member]
+            or evidence.owner_version != self.owner_version
+        ):
             return False
         oldest_read = min(roles.started_at, ownership.started_at)
         if (
@@ -115,11 +128,7 @@ class EvidenceFence:
             or now - oldest_read >= MEMBERSHIP_MAX_AGE_SECONDS
         ):
             return False
-        if (
-            evidence.member == self.owner
-            and self.former_owner_seen_at is None
-            and not self.unrecorded_owner_conflict
-        ):
+        if evidence.member == self.owner and not self.owner_conflict:
             return True
         effective_roles = (
             roles.value

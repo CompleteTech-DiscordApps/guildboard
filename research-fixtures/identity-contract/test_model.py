@@ -145,22 +145,36 @@ class IdentityContractTest(unittest.TestCase):
         self.assertEqual(authorize(state, request, self.now + 30), "DEPENDENCY_UNAVAILABLE")
         self.assertEqual(authorize(state, request, None), "DEPENDENCY_UNAVAILABLE")
 
-    def test_refresh_rotates_after_role_removal_and_preserves_hard_expiry(self):
+    def test_refreshed_session_rechecks_roles_and_preserves_hard_expiry(self):
         state = self.open_session()
         old_request = self.access_request(state)
         refreshed_at = state.session.expires_at - 1
         membership = replace(self.membership, checked_at=refreshed_at, version=2, role_ids=())
         status, updated = refresh(state, old_request, membership, refreshed_at)
         self.assertEqual(status, "OK")
-        self.assertEqual(updated.session.session_id, "session-2")
-        self.assertEqual(updated.session.generation, 2)
+        self.assertEqual(updated.session.session_id, state.session.session_id)
+        self.assertEqual(updated.session.generation, state.session.generation)
         self.assertEqual(updated.session.expires_at, state.session.expires_at)
         self.assertEqual(updated.session.membership, membership)
-        self.assertEqual(authorize(updated, old_request, refreshed_at), "UNAUTHENTICATED")
-        request = self.access_request(updated)
-        self.assertEqual(authorize(updated, request, refreshed_at), "OK")
-        self.assertEqual(authorize(updated, request, refreshed_at, required_role_id="401"), "FORBIDDEN")
-        self.assertEqual(authorize(updated, request, state.session.expires_at), "UNAUTHENTICATED")
+        self.assertEqual(authorize(updated, old_request, refreshed_at), "OK")
+        self.assertEqual(authorize(updated, old_request, refreshed_at, required_role_id="401"), "FORBIDDEN")
+        self.assertEqual(authorize(updated, old_request, state.session.expires_at), "UNAUTHENTICATED")
+
+    def test_socket_binding_authorizes_protected_use_across_routine_refresh(self):
+        state = self.open_session()
+        # Capture the ID, generation and scope as the transport would at upgrade.
+        bound_request = self.access_request(state)
+        self.assertEqual(authorize(state, bound_request, self.now), "OK")
+        refreshed_at = self.now + 30
+        self.assertEqual(authorize(state, bound_request, refreshed_at), "DEPENDENCY_UNAVAILABLE")
+
+        membership = replace(self.membership, version=2, checked_at=refreshed_at)
+        status, updated = refresh(state, bound_request, membership, refreshed_at)
+        self.assertEqual(status, "OK")
+        self.assertEqual(updated.session.membership, membership)
+        self.assertEqual(authorize(updated, bound_request, refreshed_at, required_role_id="401"), "OK")
+        self.assertEqual(authorize(updated, bound_request, refreshed_at + 29), "OK")
+        self.assertEqual(authorize(updated, bound_request, refreshed_at + 30), "DEPENDENCY_UNAVAILABLE")
 
     def test_refresh_denials_do_not_overwrite_authority(self):
         state = self.open_session()
@@ -188,7 +202,7 @@ class IdentityContractTest(unittest.TestCase):
         request = self.access_request(state)
         removed = replace(self.membership, checked_at=101, version=2, allowed=False)
         status, updated = refresh(state, request, removed, 101)
-        self.assertEqual(status, "OK")
+        self.assertEqual(status, "UNAUTHENTICATED")
         self.assertIsNone(updated.session)
         self.assertEqual(authorize(updated, request, 101), "UNAUTHENTICATED")
 
@@ -211,7 +225,7 @@ class IdentityContractTest(unittest.TestCase):
         self.assert_unchanged(revoke, "UNAUTHENTICATED", revoked, request, now)
         self.assert_unchanged(exchange, "UNAUTHENTICATED", revoked, self.intent, self.evidence, self.membership, self.now)
 
-    def test_generation_exhaustion_retires_authority_on_refresh_or_revoke(self):
+    def test_generation_exhaustion_allows_evidence_refresh_and_can_retire_authority(self):
         last_generation = (1 << 64) - 1
         pending = replace(self.pending, generation=last_generation - 1)
         status, state = exchange(pending, self.intent, self.evidence, self.membership, self.now)
@@ -223,13 +237,13 @@ class IdentityContractTest(unittest.TestCase):
         for role_ids in (self.membership.role_ids, ()):
             with self.subTest(role_ids=role_ids):
                 current = replace(self.membership, role_ids=role_ids, checked_at=refreshed_at, version=2)
-                status, retired = refresh(state, request, current, refreshed_at)
-                self.assertEqual(status, "DEPENDENCY_UNAVAILABLE")
-                self.assertEqual(retired, State(None, None, last_generation))
-                self.assertEqual(authorize(retired, request, refreshed_at), "UNAUTHENTICATED")
+                status, updated = refresh(state, request, current, refreshed_at)
+                self.assertEqual(status, "OK")
+                self.assertEqual(updated, replace(state, session=replace(state.session, membership=current)))
+                self.assertEqual(authorize(updated, request, refreshed_at), "OK")
                 self.assertEqual(
-                    authorize(retired, request, refreshed_at, required_role_id="401"),
-                    "UNAUTHENTICATED",
+                    authorize(updated, request, refreshed_at, required_role_id="401"),
+                    "OK" if role_ids else "FORBIDDEN",
                 )
 
         status, revoked = revoke(state, request, self.now)

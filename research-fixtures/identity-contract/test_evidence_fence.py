@@ -3,6 +3,7 @@
 import unittest
 
 from evidence_fence import EvidenceFence
+from model import MEMBERSHIP_MAX_AGE_SECONDS
 
 
 class EvidenceFenceTest(unittest.TestCase):
@@ -142,7 +143,37 @@ class EvidenceFenceTest(unittest.TestCase):
         self.assertFalse(self.fence.allows(accepted, now=105))
         self.assertFalse(self.fence.allows(delayed, now=105))
 
-    def test_former_owner_reply_fences_current_owner_without_recording_a_reverse_transfer(self):
+    def test_delayed_agreeing_role_read_preserves_the_accepted_version_and_deadline(self):
+        for started_at in (100, 101):
+            with self.subTest(started_at=started_at):
+                fence = EvidenceFence(self.fence.view_roles)
+                roles = frozenset({"removed-role", "retained-role"})
+                prepared_write = fence.refresh(
+                    "member", "channel-a", roles=(101, roles), owner=(101, "owner"), completed_at=102
+                )
+                queued_release = fence.refresh("member", "channel-b")
+                delayed = fence.refresh("member", "channel-b", roles=(started_at, roles), completed_at=103)
+                self.assertEqual(delayed, queued_release)
+                deadline = 101 + MEMBERSHIP_MAX_AGE_SECONDS
+                for evidence in (prepared_write, queued_release, delayed):
+                    self.assertTrue(fence.allows(evidence, now=deadline - 1))
+                    self.assertFalse(fence.allows(evidence, now=deadline))
+
+    def test_delayed_role_loss_fences_old_evidence_and_preserves_independent_freshness(self):
+        retained = frozenset({"retained-role"})
+        prepared_write = self.fence.refresh(
+            "member", "channel-a", roles=(101, retained | {"removed-role"}), owner=(101, "owner")
+        )
+        independent = self.fence.refresh(
+            "member", "channel-b", roles=(100, retained), completed_at=102
+        )
+        self.assertFalse(self.fence.allows(prepared_write, now=102))
+        self.assertFalse(self.fence.allows(self.fence.refresh("member", "channel-a"), now=102))
+        deadline = 101 + MEMBERSHIP_MAX_AGE_SECONDS
+        self.assertTrue(self.fence.allows(independent, now=deadline - 1))
+        self.assertFalse(self.fence.allows(independent, now=deadline))
+
+    def test_transfer_back_stays_fenced_until_verified_even_if_accepted_owner_reappears(self):
         no_roles = frozenset()
         self.fence.refresh(
             "former-owner", "channel-a", roles=(100, no_roles), owner=(100, "former-owner")
@@ -153,12 +184,16 @@ class EvidenceFenceTest(unittest.TestCase):
             owner_order_verified=True,
         )
         self.assertTrue(self.fence.allows(owner_write, now=101))
+        owner_release = self.fence.refresh("current-owner", "channel-b")
+        self.assertTrue(self.fence.allows(owner_release, now=101))
 
-        stale = self.fence.refresh(
+        # Ownership has returned to the former owner, but this reply has no ordering proof.
+        transfer_back = self.fence.refresh(
             "former-owner", "channel-b", owner=(102, "former-owner"), completed_at=104
         )
-        self.assertFalse(self.fence.allows(stale, now=104))
+        self.assertFalse(self.fence.allows(transfer_back, now=104))
         self.assertFalse(self.fence.allows(owner_write, now=104))
+        self.assertFalse(self.fence.allows(owner_release, now=104))
         self.assertFalse(self.fence.allows(self.fence.refresh("current-owner", "channel-a"), now=104))
         self.assertTrue(self.fence.allows(self.fence.refresh("current-owner", "channel-b"), now=104))
 
@@ -166,10 +201,23 @@ class EvidenceFenceTest(unittest.TestCase):
             "current-owner", "channel-a", owner=(103, "current-owner"), completed_at=105
         )
         self.assertFalse(self.fence.allows(overlapping, now=105))
-        corroborated = self.fence.refresh("current-owner", "channel-a", owner=(106, "current-owner"))
-        self.assertTrue(self.fence.allows(corroborated, now=106))
-        self.assertFalse(self.fence.allows(self.fence.refresh("former-owner", "channel-a"), now=106))
-        self.assertEqual(self.fence.removed_owners, {"former-owner"})
+        for now in (106, 107):
+            with self.subTest(now=now):
+                stale = self.fence.refresh("current-owner", "channel-a", owner=(now, "current-owner"))
+                self.assertFalse(self.fence.allows(stale, now=now))
+                self.assertFalse(self.fence.allows(self.fence.refresh("former-owner", "channel-a"), now=now))
+                self.assertTrue(self.fence.allows(self.fence.refresh("current-owner", "channel-b"), now=now))
+                self.assertEqual(self.fence.owner, "current-owner")
+                self.assertEqual(self.fence.removed_owners, {"former-owner"})
+
+        verified = self.fence.refresh(
+            "former-owner", "channel-a", owner=(108, "former-owner"), owner_order_verified=True
+        )
+        self.assertTrue(self.fence.allows(verified, now=108))
+        self.assertFalse(self.fence.allows(owner_write, now=108))
+        self.assertFalse(self.fence.allows(self.fence.refresh("current-owner", "channel-a"), now=108))
+        self.assertTrue(self.fence.allows(self.fence.refresh("current-owner", "channel-b"), now=108))
+        self.assertEqual(self.fence.removed_owners, {"current-owner"})
 
     def test_disagreeing_overlapping_ownership_reads_do_not_confirm_a_transfer(self):
         no_roles = frozenset()
@@ -193,3 +241,13 @@ class EvidenceFenceTest(unittest.TestCase):
         )
         self.assertTrue(self.fence.allows(evidence, now=129))
         self.assertFalse(self.fence.allows(evidence, now=130))
+
+    def test_delayed_agreeing_owner_read_preserves_the_current_evidence(self):
+        accepted = self.fence.refresh(
+            "owner", "channel-a", roles=(101, frozenset()), owner=(101, "owner"), completed_at=102
+        )
+        delayed = self.fence.refresh("owner", "channel-a", owner=(100, "owner"), completed_at=103)
+        self.assertEqual(delayed, accepted)
+        deadline = 101 + MEMBERSHIP_MAX_AGE_SECONDS
+        self.assertTrue(self.fence.allows(accepted, now=deadline - 1))
+        self.assertFalse(self.fence.allows(accepted, now=deadline))

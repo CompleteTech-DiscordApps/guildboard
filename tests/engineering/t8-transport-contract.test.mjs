@@ -647,6 +647,31 @@ test("upgrade and each operation enforce current synthetic session and membershi
   assert.deepEqual(fixture.snapshot(), before);
 });
 
+test("the same socket uses refreshed evidence for a held receipt and later commands", () => {
+  const fixture = fakeTransport();
+  const ws = upgrade(fixture);
+  fixture.clock.now = 149;
+  assert.equal(ws.receive(command(), { holdResponse: true }), undefined);
+
+  fixture.clock.now = 150;
+  fixture.session.membershipUntil = 199;
+  fixture.session.write = false;
+  fixture.board.policyGeneration = "8";
+  assert.deepEqual(ws.takeResponse(), acceptedReceipt);
+  assert.equal(ws.closed, false);
+
+  const next = command({
+    operationId: "00000000-0000-4000-8000-000000000013",
+    expectedPolicyGeneration: "8",
+    baseRevision: "9",
+  });
+  const afterRefresh = fixture.snapshot();
+  expectError(ws.receive(next), "FORBIDDEN");
+  assert.deepEqual(fixture.snapshot(), afterRefresh);
+  fixture.session.write = true;
+  assert.equal(ws.receive(next).revision, "10");
+});
+
 test("a different server session with the same generation requires a fresh upgrade", () => {
   const fixture = fakeTransport();
   const ws = upgrade(fixture);
