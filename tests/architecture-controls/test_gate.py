@@ -28,13 +28,29 @@ class GateTests(unittest.TestCase):
         return hashlib.sha256(p.read_bytes()).hexdigest() if p.exists() else None
     def test_unchanged(self): self.assertEqual(gate.check(self.base,self.head),0)
     def test_parser_test_addition_has_matching_baseline_and_decision(self):
-        path = 'packages/config/test/verify-parsers.test.ts'
-        (self.base/path).unlink()
-        baseline = self.base/'docs/architecture-controls/baseline.json'
-        data = json.loads(baseline.read_text())
-        del data['boundaries'][path]
-        baseline.write_text(json.dumps(data))
+        path = 'packages/config/test/synthetic-addition.test.ts'
+        (self.head/path).write_text('synthetic test')
+        self.seal()
+        with self.assertRaises(gate.Invalid): gate.check(self.base, self.head)
+        self.record(path, None, self.digest(self.head, path))
         self.assertEqual(gate.check(self.base, self.head), 1)
+    def test_addition_check_survives_parser_test_evolution(self):
+        path = 'packages/config/test/verify-parsers.test.ts'
+        for action in ('edit', 'delete'):
+            with self.subTest(action=action):
+                for root in (self.base, self.head):
+                    shutil.rmtree(root)
+                    shutil.copytree(ROOT, root)
+                for root in (self.base, self.head):
+                    target = root/path
+                    if action == 'edit': target.write_text('later version')
+                    else: target.unlink(missing_ok=True)
+                    self.save(root, 'docs/architecture-controls/baseline.json', {'version':1,'boundaries':gate.inventory(root)})
+                    decisions = root/'docs/architecture-controls/decisions.json'
+                    data = json.loads(decisions.read_text())
+                    data['records'] = [r for r in data['records'] if r['id'] != 'DEC-0027']
+                    decisions.write_text(json.dumps(data))
+                self.test_parser_test_addition_has_matching_baseline_and_decision()
     def test_changed_requires_matching_record(self):
         p='apps/api/README.md'; old=self.digest(self.base,p); (self.head/p).write_text('changed'); self.seal(); new=self.digest(self.head,p)
         with self.assertRaises(gate.Invalid): gate.check(self.base,self.head)
