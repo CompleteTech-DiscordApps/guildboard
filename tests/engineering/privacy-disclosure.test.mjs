@@ -12,6 +12,15 @@ const paragraph = (label) => {
   return line;
 };
 
+test("staged uploads stay private and recipients need current authorization", () => {
+  const assets = paragraph("- **Assets, imports and exports");
+  assert.match(assets, /Uploads stay in private quarantine until they are validated and finalized/);
+  assert.match(
+    assets,
+    /Recipients may access only finalized assets and exports they are currently authorized to receive/,
+  );
+});
+
 test("accountable audit excludes board content and raw personal metadata", () => {
   const audit = paragraph("- **Audit records");
   assert.match(
@@ -19,6 +28,29 @@ test("accountable audit excludes board content and raw personal metadata", () =>
     /Accountable audit records exclude all board content and raw personal metadata/,
   );
   assert.match(audit, /Separately authorized incident evidence may be kept under a scoped hold/);
+});
+
+test("audit and operational copy disclosures cover access, expiry and scoped holds", () => {
+  const audit = paragraph("- **Audit records");
+  assert.match(audit, /keeps accountable audit records separate from operational logs/);
+  assert.match(
+    audit,
+    /approved access and retention rules, including when records expire, will cover both stores and copies in log collectors and evidence archives/,
+  );
+  assert.match(
+    audit,
+    /scoped hold, including any collector or archive copies covered by that hold/,
+  );
+  assert.match(paragraph("Retention periods for each class"), /are \*\*pending decisions\*\*/);
+});
+
+test("accepting a deletion blocks reads, writes and stale delivery before cleanup", () => {
+  const deletion = paragraph("The route for requesting deletion");
+  assert.match(
+    deletion,
+    /Accepting an authorized deletion request immediately blocks affected reads and writes and stops stale delivery\. After acceptance, Guildboard can continue cleaning up affected live records and references/,
+  );
+  assert.match(deletion, /An interrupted cleanup must be retried with the block still in place/);
 });
 
 test("marker access and minimum coverage are disclosed despite pending retention periods", () => {
@@ -69,7 +101,7 @@ test("board version restore verifies earlier deletions and applies new ones thro
   );
 });
 
-test("backup release requires verified board history and receipt evidence", () => {
+test("backup release requires verified board history, receipts, audit history and assets", () => {
   const restore = paragraph("Before a restored backup");
   assert.match(
     restore,
@@ -77,11 +109,20 @@ test("backup release requires verified board history and receipt evidence", () =
   );
   assert.match(
     restore,
-    /Guildboard must also check the integrity of audit records and retained assets/,
+    /verify the integrity and continuity of the restored audit history against protected external checkpoints and an independent record of the latest accepted audit entry/,
   );
   assert.match(
     restore,
+    /cover every accepted entry through the latest one, including entries after the last checkpoint/,
+  );
+  assert.match(restore, /verify the integrity of retained assets/);
+  assert.match(
+    restore,
     /If any required check fails or cannot be completed,.*the restored copy stays isolated/,
+  );
+  assert.match(
+    restore,
+    /when a current independent record of the latest accepted audit entry is unavailable/,
   );
 });
 
