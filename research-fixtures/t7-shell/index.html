@@ -142,8 +142,8 @@
     label { display: block; font-weight: 600; }
     input { display: block; inline-size: 100%; margin-block: 0.25rem 0.75rem; }
     [aria-invalid="true"] { border-color: var(--error); }
-    #save-error { color: var(--error); }
-    #save-error:empty { margin: 0; }
+    #save-error, #details-error { color: var(--error); }
+    #save-error:empty, #details-error:empty { margin: 0; }
 
     .controls { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-start: 0.75rem; }
     .skip-link {
@@ -219,6 +219,8 @@
   <dialog id="details-dialog" aria-labelledby="details-title">
     <h2 id="details-title">Board details</h2>
     <p>A sample board with one text note. The controls in Simulated outcomes deliver local save results.</p>
+    <p id="details-status" role="status" aria-atomic="true"></p>
+    <p id="details-error" role="alert" aria-atomic="true"></p>
     <button id="details-close" type="button" autofocus>Close</button>
   </dialog>
 
@@ -256,6 +258,8 @@
     const details = document.getElementById("board-details");
     const dialog = document.getElementById("details-dialog");
     const close = document.getElementById("details-close");
+    const dialogStatus = document.getElementById("details-status");
+    const dialogError = document.getElementById("details-error");
 
     function setAvailable(button, available) {
       button.setAttribute("aria-disabled", String(!available));
@@ -265,23 +269,33 @@
       return writeAccess && ["draft", "retry", "rejected"].includes(phase);
     }
 
+    function setFeedback(message, ...regions) {
+      // The native modal makes the shell's feedback inaccessible while open.
+      for (const region of regions) {
+        if (region.textContent !== message) region.textContent = message;
+      }
+    }
+
     function setPhase(next) {
       phase = next;
+      const saved = "Saved revision " + accepted?.revision + " (simulated).";
+      const viewOnly = "View only. Editing requires the editor role.";
       const messages = {
         ready: "Ready to edit.",
         draft: "Unsaved draft.",
         pending: "Waiting for a simulated receipt.",
         unconfirmed: "Connection interrupted. Save outcome unknown.",
         retry: "Reconnected. Retry the same save to confirm its outcome.",
-        saved: "Saved revision " + accepted?.revision + " (simulated).",
+        saved,
         rejected: "Draft retained.",
         "invalid-config": "Shell unavailable.",
         unavailable: "Board unavailable.",
-        "view-only": "View only. Editing requires the editor role.",
+        "view-only": viewOnly,
         "view-pending": "View only. Waiting for a simulated receipt.",
         "view-unconfirmed": "View only. Connection interrupted. Save outcome unknown.",
+        "view-saved": saved + " " + viewOnly,
       };
-      if (status.textContent !== messages[phase]) status.textContent = messages[phase];
+      setFeedback(messages[phase], status, dialogStatus);
       status.dataset.phase = phase;
       if (operation) status.dataset.operation = operation.operationId;
       else delete status.dataset.operation;
@@ -309,7 +323,7 @@
     }
 
     function clearError() {
-      if (error.textContent) error.textContent = "";
+      setFeedback("", error, dialogError);
       for (const input of [textInput, xInput]) {
         input.removeAttribute("aria-invalid");
         input.removeAttribute("aria-describedby");
@@ -319,7 +333,7 @@
     function showFieldError(input, message) {
       input.setAttribute("aria-invalid", "true");
       input.setAttribute("aria-describedby", error.id);
-      error.textContent = message;
+      setFeedback(message, error, dialogError);
       input.focus();
     }
 
@@ -338,7 +352,7 @@
       accepted = { ...operation.payload, revision: receipt.revision };
       operation = null;
       showAccepted();
-      setPhase(writeAccess ? "saved" : "view-only");
+      setPhase(writeAccess ? "saved" : "view-saved");
     }
 
     function mockReceipt(receiptLineage) {
@@ -409,9 +423,10 @@
       if (!["pending", "view-pending"].includes(phase)) return;
       operation = null;
       setPhase(writeAccess ? "rejected" : "view-only");
-      error.textContent = writeAccess
+      const message = writeAccess
         ? "The simulated save was rejected. Review the draft and submit it again."
         : "The simulated save was rejected. Editing requires the editor role.";
+      setFeedback(message, error, dialogError);
     });
     stale.addEventListener("click", () => {
       if (["pending", "view-pending"].includes(phase)) receiveReceipt(mockReceipt("previous-lineage"));
@@ -485,9 +500,10 @@
       setPhase(mode === "editor" ? "ready" : "view-only");
     } else {
       setPhase(mode);
-      error.textContent = mode === "unavailable"
+      const message = mode === "unavailable"
         ? "A simulated prerequisite is unavailable."
         : "Unsupported fixture configuration. Open the file without query parameters.";
+      setFeedback(message, error, dialogError);
     }
   </script>
 </body>
