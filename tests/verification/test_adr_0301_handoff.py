@@ -7,9 +7,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ADR_DIR = ROOT / 'docs/adr'
 ADR_ENTRIES = (
+    (202, '0202-modes-and-presentation.md', (196, 197)),
     (301, '0301-limits-retention-and-audit.md', (301, 308)),
     (302, '0302-observability-backup-and-recovery.md', (358, 372)),
     (400, '0400-activity-interface.md', (228, 229)),
+    (401, '0401-test-harness.md', (391,)),
+    (402, '0402-deployment.md', (325,)),
 )
 ADR_SOURCES = {number: (ADR_DIR / path).read_text() for number, path, _ in ADR_ENTRIES}
 ADR = ADR_SOURCES[301]
