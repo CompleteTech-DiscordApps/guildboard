@@ -12,6 +12,26 @@ type Window = Readonly<{
   snapshot: ReturnType<Recorder["snapshot"]>;
   status: ReturnType<Recorder["status"]>;
 }>;
+type VerifiedReader = Readonly<{ readerId: string; scope: string }>;
+type AccessEvent =
+  | (Readonly<{ outcome: "allowed" }> & VerifiedReader)
+  | Readonly<{ outcome: "denied"; readerId: null; scope: null }>;
+
+const denied: AccessEvent = Object.freeze({ outcome: "denied", readerId: null, scope: null });
+
+function validIdentifier(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(value);
+}
+
+function accessEvent(reader: VerifiedReader | null): AccessEvent {
+  if (!reader || typeof reader !== "object" || Array.isArray(reader)) return denied;
+  // Copy only verified identifiers before deferring the evidence callback.
+  const readerId = Object.getOwnPropertyDescriptor(reader, "readerId")?.value;
+  const scope = Object.getOwnPropertyDescriptor(reader, "scope")?.value;
+  if (!validIdentifier(readerId) || !validIdentifier(scope)) return denied;
+  return Object.freeze({ outcome: "allowed", readerId, scope });
+}
+
 type Options = Readonly<{
   startUtc: string;
   endUtc: string;
@@ -22,10 +42,10 @@ type Options = Readonly<{
   port: number;
   /** Trusted dedicated restricted journal transport, never stdout or stderr. */
   journal: (line: string, signal: AbortSignal) => PromiseLike<void> | void;
-  /** Trusted runtime credential verifier. */
-  authenticate: (authorization: string) => boolean;
+  /** Return approved identifiers for this snapshot, or null on denial. */
+  authenticate: (authorization: string) => VerifiedReader | null;
   /** Restricted accountable access evidence; a failure prevents a successful scrape. */
-  access: (outcome: "allowed" | "denied", signal: AbortSignal) => PromiseLike<void> | void;
+  access: (event: AccessEvent, signal: AbortSignal) => PromiseLike<void> | void;
   /** Seal coverage evidence and confirm authenticated exact-window receipt or encrypted durable spool. */
   finalWindow: (window: Window, signal: AbortSignal) => PromiseLike<boolean> | boolean;
   drainMs: number;
@@ -83,15 +103,17 @@ export function createTelemetry(options: Options) {
         res.writeHead(503).end();
         return;
       }
-      let allowed = false;
+      let event: AccessEvent = denied;
       try {
         const credential = req.headers.authorization;
-        allowed =
+        if (
           req.method === "GET" &&
           req.url === "/metrics" &&
           typeof credential === "string" &&
-          credential.length > 0 &&
-          authenticate(credential) === true;
+          credential.length > 0
+        ) {
+          event = accessEvent(authenticate(credential));
+        }
       } catch {
         /* Fail closed. */
       }
@@ -104,7 +126,7 @@ export function createTelemetry(options: Options) {
       const evidence = Promise.resolve()
         .then(() => {
           if (controller.signal.aborted) throw new Error("Access cancelled");
-          return access(allowed ? "allowed" : "denied", controller.signal);
+          return access(event, controller.signal);
         })
         .then(
           () => true,
@@ -122,7 +144,7 @@ export function createTelemetry(options: Options) {
         if (!res.destroyed) res.writeHead(503).end();
         return;
       }
-      if (!allowed) {
+      if (event.outcome === "denied") {
         res.writeHead(403).end();
         return;
       }

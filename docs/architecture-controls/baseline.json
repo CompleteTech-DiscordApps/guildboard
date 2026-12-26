@@ -18,7 +18,7 @@
     "apps/api/src/operational-metrics.ts": "c84c441c3a6f6f77d86e48104ba2706e7420a269c02e7cbefde244b0d3b65ff7",
     "apps/api/src/private-asset-publication.ts": "129e4bd9fa8492308de2515bb620cedf89d4f65935e91ee4413419f1e910c2af",
     "apps/api/src/resource-admission.ts": "c3ab811fb93596b8c00e4a8c102e67994d22bc3cd287515a44978cebb46efd64",
-    "apps/api/src/telemetry.ts": "c2145020ce90a47fb2eb438d60077d5856e21fcaa7f16d8b712f6e6217e07793",
+    "apps/api/src/telemetry.ts": "225715f85643439d856d51a257d77c9530262d60d37d2712e95d75ab8f46f5b6",
     "apps/api/tsconfig.json": "3bff4e05652baeac4a983156e420117f182bafe79b4268ee028fd393fc90d46d",
     "apps/bot/README.md": "b0f54638dad3d615fd72f012024921b3348b5c981130cf841e87c38055256bd0",
     "apps/bot/package.json": "970cb9fcd1984d7d69b2a3c4af00242e54b4762e018f707b427c9a9e479edea3",

@@ -17,6 +17,9 @@ const build = spawnSync(
 assert.equal(build.status, 0, build.stderr + build.stdout);
 const { createTelemetry } = await import(pathToFileURL(path.join(output, "telemetry.js")));
 
+const collector = { readerId: "collector", scope: "metrics" };
+const denied = { outcome: "denied", readerId: null, scope: null };
+
 function fixture(overrides = {}) {
   const events = [],
     lines = [],
@@ -35,9 +38,9 @@ function fixture(overrides = {}) {
       journal: (line) => {
         lines.push(line);
       },
-      authenticate: (value) => value === "Bearer secret",
-      access: (outcome) => {
-        events.push(outcome);
+      authenticate: (value) => (value === "Bearer secret" ? collector : null),
+      access: (event) => {
+        events.push(event);
       },
       finalWindow: async (window) => {
         phases.push("handoff");
@@ -67,7 +70,7 @@ test("restricted log sink, authenticated loopback metrics, and ordered shutdown"
   const response = await fetch(url, { headers: { authorization: "Bearer secret" } });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).snapshot[0].value, 3);
-  assert.deepEqual(f.events, ["denied", "denied", "allowed"]);
+  assert.deepEqual(f.events, [denied, denied, { outcome: "allowed", ...collector }]);
   const log = {
     schema_version: 1,
     utc: "2026-12-26T00:00:00Z",
@@ -94,6 +97,73 @@ test("restricted log sink, authenticated loopback metrics, and ordered shutdown"
   assert.equal(f.lines.length, 1);
   assert.deepEqual(JSON.parse(f.lines[0]), log);
   assert.ok(f.lines[0].endsWith("\n"));
+});
+
+test("overlapping scrapes retain their verified reader and scope through evidence failure", async (t) => {
+  const shared = {};
+  const events = [];
+  const bothStarted = Promise.withResolvers();
+  const first = { readerId: "collector-a", scope: "primary" };
+  const second = { readerId: "collector-b", scope: "backup" };
+  const f = fixture({
+    authenticate: (value) => {
+      Object.assign(shared, value === "Bearer first" ? first : second);
+      queueMicrotask(() => Object.assign(shared, { readerId: "changed", scope: "changed" }));
+      return shared;
+    },
+    access: async (event) => {
+      events.push(event);
+      if (events.length === 2) bothStarted.resolve();
+      await bothStarted.promise;
+      if (event.readerId === first.readerId) throw new Error("evidence unavailable");
+    },
+  });
+  const service = createTelemetry(f.options);
+  t.after(() => service.shutdown());
+  const { port } = await service.listen();
+  const scrape = (authorization) =>
+    fetch(`http://127.0.0.1:${port}/metrics`, { headers: { authorization } });
+  const [failed, ok] = await Promise.all([scrape("Bearer first"), scrape("Bearer second")]);
+  assert.deepEqual(
+    events.sort((a, b) => a.readerId.localeCompare(b.readerId)),
+    [
+      { outcome: "allowed", ...first },
+      { outcome: "allowed", ...second },
+    ],
+  );
+  assert.ok(events.every(Object.isFrozen));
+  assert.equal(failed.status, 503);
+  assert.equal(await failed.text(), "");
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), {
+    snapshot: service.metrics.snapshot(),
+    status: service.metrics.status(),
+  });
+});
+
+test("malformed verifier results yield only anonymous denial evidence", async (t) => {
+  let result;
+  const f = fixture({ authenticate: () => result });
+  const service = createTelemetry(f.options);
+  t.after(() => service.shutdown());
+  const { port } = await service.listen();
+  for (result of [
+    true,
+    { scope: "primary" },
+    { readerId: "collector" },
+    { readerId: "a".repeat(65), scope: "primary" },
+    { readerId: "collector", scope: "b".repeat(65) },
+    { readerId: "Bearer invalid", scope: "primary" },
+    { readerId: "collector", scope: "" },
+    { readerId: "collector", scope: "primary\n" },
+  ]) {
+    const response = await fetch(`http://127.0.0.1:${port}/metrics`, {
+      headers: { authorization: "Bearer invalid" },
+    });
+    assert.equal(response.status, 403);
+    assert.equal(await response.text(), "");
+    assert.deepEqual(f.events.pop(), denied);
+  }
 });
 
 test("access logging failure denies reads and failed handoff fails shutdown", async () => {
@@ -164,7 +234,7 @@ test("shutdown stops admission before access cancellation callbacks", async () =
     ran = false;
   const accessStarted = new Promise((resolve) => (entered = resolve));
   const f = fixture({
-    access: (_outcome, signal) =>
+    access: (_event, signal) =>
       new Promise((resolve) => {
         signal.addEventListener("abort", () => {
           admission = service.shutdownCoordinator.admit(() => (ran = true));
@@ -195,7 +265,7 @@ test("repeated shutdown does not cancel a handoff scrape", async () => {
       handoffStarted();
       return new Promise((resolve) => (confirm = resolve));
     },
-    access: (_outcome, signal) => {
+    access: (_event, signal) => {
       accessSignal = signal;
       accessStarted();
       return new Promise((resolve) => (finishAccess = resolve));
@@ -239,7 +309,7 @@ test("invalid setup and verifier errors fail closed without exposing metrics", a
     assert.equal(response.status, 403);
     assert.equal(await response.text(), "");
   }
-  assert.deepEqual(g.events, ["denied", "denied", "denied", "denied"]);
+  assert.deepEqual(g.events, [denied, denied, denied, denied]);
   assert.equal(service.metrics.snapshot().length, 0);
   await service.shutdown();
   assert.equal(
@@ -309,9 +379,9 @@ test("stalled access checks time out, stay counted, and are aborted on shutdown"
   const f = fixture({
     authenticate: (value) => {
       verified++;
-      return value === "Bearer secret";
+      return value === "Bearer secret" ? collector : null;
     },
-    access: (_outcome, signal) => new Promise((resolve) => pending.push({ signal, resolve })),
+    access: (_event, signal) => new Promise((resolve) => pending.push({ signal, resolve })),
   });
   const service = createTelemetry(f.options);
   const { port } = await service.listen();

@@ -4,6 +4,10 @@
 
 The API can instantiate `createTelemetry` directly from `telemetry.ts`. It supplies a restricted journal line transport, a credential verifier, accountable scrape access recording, final-window custody and reconnect callbacks. It must call `listen`, route its own stop signals to `shutdown`, and admit operations through the coordinator. The final-window port must seal authenticated coverage evidence for the supplied immutable snapshot and status, bind it to the deployment, profile, producer run and window, and return true only after authenticated exact-window durable receipt or an ADR-compliant encrypted spool commit. A false result, exception or timeout makes telemetry shutdown incomplete. This is a trusted integration contract, not a proof that the port honors it. The access port must record approved reader identity, scope, time and outcome from trusted context without recording credentials or payloads. Returning without durable access evidence would violate that contract.
 
+Deployments must update both callbacks together. For an authorized read of this whole snapshot, synchronous `authenticate(authorization)` returns own data fields `{ readerId, scope }` from approved configuration. Each identifier starts with an ASCII letter or digit and contains up to 64 ASCII letters, digits, dots, underscores or hyphens. Never derive these labels from raw headers or credential text. Return `null` for denial. Boolean results, missing or invalid fields and verifier exceptions deny access.
+
+The listener copies the identifiers before scheduling `access(event, signal)`. The frozen event contains `{ outcome: "allowed", readerId, scope }` or `{ outcome: "denied", readerId: null, scope: null }`. The outcome describes authorization. The access port adds trusted time and must throw or reject if durable recording fails. In that case the listener withholds the snapshot.
+
 Local verification used Node 24.24.0 and npm ci. Commands and results:
 
 - `node --test --test-concurrency=2 tests/engineering/t11-telemetry.test.mjs`: four pass. The first test run before implementation failed because the module did not exist.
