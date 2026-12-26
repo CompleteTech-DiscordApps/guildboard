@@ -1,0 +1,157 @@
+# ADR 0301: Limits, data retention and audit
+
+Status: proposed, 2026-12-26. Stable issue IDs: GB-T9.02 (#301) for limits and GB-T9.03 (#308) for retention and audit. It has had no independent review and is not merged. This ADR builds on the [GB-T9.S1 security and privacy contract](../specifications/GB-T9-S1-security-privacy-contract.md) (the "S1 contract") and does not repeat or change it. It changes no code, migration, workflow or other ADR.
+
+> [!IMPORTANT]
+> The retention periods below are a **proposed privacy policy**. The owner must accept them, after a legal review, before any release that collects the affected data. Until then the S1 contract's rule stands: keep the affected collection and features from release. All limits below are provisional until a load test measures them.
+
+## Question and constraints
+
+The S1 contract leaves five rows in its "Owner decision needed" table. This ADR settles the part of rows 3, 4 and 5 that the lead proposed and states what stays open. Rows 1 and 2 are out of scope and are not decided here.
+
+Constraints taken as given:
+
+- [GB-T0.S1](../specifications/GB-T0-S1-system-contract.md) §4 candidate ceilings: 64 KiB per encoded command, 100 element changes per compound (never split), 256 KiB inbound queued command bytes per socket, 1 MiB outbound durable queue per socket. Its §7 load profile is 5,000 elements per board and 5 operations per second per writer; that is a test target, not a limit.
+- T0 error names are fixed: `PAYLOAD_TOO_LARGE`, `RATE_LIMITED` (with `retryAfterMs` only for throttling), `DEPENDENCY_UNAVAILABLE`. This ADR adds no code.
+- S1: no implicit receipt expiry; no indefinite backup exception; an unavailable required audit path fails the mutation closed; an unanchored audit suffix does not count as accepted history; deletion markers must be readable independently of a restored generation.
+- Hosting stays the mandatory GoDaddy Linux VPS. Where the stores sit is not decided here.
+- Asset limits belong to ADR 0300, which is being written in parallel and is not on this branch. This ADR only refers to it.
+
+## Evidence
+
+Accessed 2026-12-26 unless noted.
+
+| Claim | Source | Limit of the evidence |
+| --- | --- | --- |
+| A WebSocket message can be split over several frames, so a per-frame limit alone does not bound a message. Close code 1009 means "message too big". | [RFC 6455](https://www.rfc-editor.org/rfc/rfc6455.txt) §5.4 and §7.4.1 (fetched and read) | Says nothing about the server library in use. Whether its limit counts frames or reassembled messages is **unproven**. |
+| MySQL has separate `INSERT`, `UPDATE`, `DELETE` and `DROP` privileges; `SELECT ... FOR UPDATE` needs `SELECT` plus at least one of `DELETE`, `LOCK TABLES` or `UPDATE`. So an insert-only account cannot lock audit rows with `FOR UPDATE`. | MySQL 8.4 manual, [Privileges Provided by MySQL](https://dev.mysql.com/doc/refman/8.4/en/privileges-provided.html) and [InnoDB Locking Reads](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html) (fetched and read) | Not tested on a server; none is available here. MariaDB 11.8 (the ADR 0004 fallback) was **not checked**. |
+| The existing synthetic audit model already chains records per scope with SHA-256 over a version tag, sequence, previous hash and event, starting from an all-zero root, and verifies against an independent anchor holding a checkpoint and an accepted head. It reads at most 4,096 records. | [audit-evidence.ts](../../apps/api/src/audit-evidence.ts) (read, not changed) | Local synthetic ports only; no durable store. |
+| The existing resource model meters principal, guild, board, socket and global scopes and returns `PAYLOAD_TOO_LARGE` or `RATE_LIMITED`. | [resource-admission.ts](../../apps/api/src/resource-admission.ts) (read) | Holds no approved profile values. |
+
+Not proven and not claimed: how Discord's proxy treats WebSocket frame sizes, whether the server is told when an app is uninstalled, how Excalidraw counts deleted elements, and any throughput, memory or reconnect figure at 10,000 elements. No load test or database test was run for this ADR. The database and Discord tests run on GitHub or in real environments, not here.
+
+## Alternatives and decision
+
+### Limits (provisional until a load test)
+
+| Limit | Decision |
+| --- | --- |
+| WebSocket frame | **256 KiB**, enforced on each frame and on the reassembled message, for client-to-server data. Larger: close with 1009. This is an outer net before parsing. The T0 ceiling still applies after it: an encoded command over 64 KiB gets `PAYLOAD_TOO_LARGE` and the socket stays open. Outbound snapshot chunking is not decided here (T8). |
+| Operation rate | **30 operations per second per user, burst 60**, as a token bucket: refill 30 per second, capacity 60. One command message is one operation, whatever its number of changes. Presence has its own budget (T0). The bucket is keyed by the server-verified guild and user and shared by all of that user's sockets. |
+| Board size | **10,000 elements per board.** The check runs inside the same atomic commit as the change, so two concurrent adds at 9,999 let exactly one win. A refused add has no effect: no revision, receipt, event or audit record. Deletions are always allowed at the cap. An import or restore counts like any other change. Refusal uses `RATE_LIMITED` without `retryAfterMs`, as the T5 contract does for an explicit capacity limit. |
+| Assets | Not decided here. See ADR 0300. |
+
+Over the rate limit: the command is dropped before parsing past the size check, returns `RATE_LIMITED` with `retryAfterMs`, creates no receipt and no accepted effect, and is not written to the audit chain. Sustained over-limit traffic closes the socket (the threshold belongs to the profile). If shared limit counters are unavailable, new writes fail closed with `DEPENDENCY_UNAVAILABLE`; a per-process fallback is not used.
+
+Why these stand: the 256 KiB frame is four times the command ceiling, so no valid command is refused by it, and it equals the per-socket queue ceiling, so one frame cannot exceed the queue. 30 per second is six times the T0 test rate of 5 per second per writer; burst 60 allows two seconds of full rate. 10,000 is double the T0 test profile; the load test must cover it, not 5,000.
+
+No lead proposal was changed. Note for the load test: 30 maximum-size commands per second is about 1.9 MiB per second per user, so a separate byte budget per user may be needed. That is open.
+
+| Alternative | Assessment |
+| --- | --- |
+| Frame limit 64 KiB, equal to the command ceiling | Tighter, but leaves no room for an envelope. Revisit after measuring real message sizes. |
+| Frame limit 1 MiB or the library default | Rejected: allows more buffering before any check than the per-socket queue. |
+| Rate limit per socket | Rejected: a user opens more sockets. |
+| Rate limit per IP address | Rejected: the address behind the Discord proxy and Nginx may not identify a user. Unproven either way. |
+| Fixed window counter | Rejected: allows a double burst at the window edge; it cannot express the burst of 60. |
+| Fall back to per-process counters when shared counters fail | Rejected: with several workers the real limit multiplies. |
+
+### Retention (proposed privacy policy)
+
+| Data | Rule |
+| --- | --- |
+| Deleted board | Hidden from everyone and fenced from reads and writes at once. Recoverable for **30 days** from the deletion time, then purged by a board `DeletionJobV1`. Restore needs current authority at restore time; which role holds it is T2's decision. |
+| App uninstall | Same **30 days** for the whole guild, then a guild `DeletionJobV1`. A reinstall inside the window may restore access only after current authority is verified by T1 and T2. Until then the data stays fenced. How the server learns of an uninstall is **unproven**. |
+| Backups | Each backup expires **35 days** after its creation. A restore refuses a backup older than 35 days even if pruning has not removed it. |
+| Operational logs | **30 days**, including copies in log sinks and archives. |
+| Audit records | **1 year** from the event time, then expired segment by segment (see Audit). Backups can hold them up to 35 days longer. |
+| Deletion markers | Written **in the same transaction as the deletion request**, not at purge, so a restore of a backup from before the deletion cannot show the board again. Kept until every backup created before the job reached `live_complete` has expired. That is at least 35 days after `live_complete`, and it outlives every backup. Markers are append-only per scope and ordered; the latest entry wins, so a restore inside the window is also a marker. A marker holds only opaque scope references, times and the job ID. |
+| Receipts | No expiry of their own. They follow the board: kept while the board exists, purged with it. |
+| Identifiers | Board and guild IDs are never reused, so a marker can never hide or expose a different board. |
+
+Worst case after a user deletes a board: live data gone after 30 days; the last backup copy expires up to 35 days after that, so **up to 65 days** plus the lag of the daily expiry job (to be measured). The privacy disclosure (#322) must say this and that copies already delivered to users are out of reach.
+
+| Alternative | Assessment |
+| --- | --- |
+| Purge at once, no grace | Best for minimising data, but a mistaken delete is final. Rejected as the default. |
+| 7 or 90 days of grace | Not selected. 90 days keeps deleted content longer than needed; 7 days is short for an unattended server. The owner may change this value. |
+| Keep markers forever | Rejected: a permanent list of deleted scopes is itself retained data. |
+| Marker only at purge | Rejected: leaves the grace window open to resurrection by restore. |
+| Expire markers by a fixed age | Rejected: a late or failed backup pruning would then allow resurrection. The rule is tied to the backup inventory. |
+
+### Audit
+
+- **One hash chain per scope**, using the three S1 scope kinds: one per board, one per guild, one for the system. Each record hashes a version tag, its sequence number, the previous hash and the canonical event, with SHA-256 from an all-zero root, as in the existing model. Appends in a scope are ordered by a unique key on (chain, sequence), not by locking audit rows (the account below cannot). Of two concurrent appends one hits the duplicate key and its whole transaction, including the authoritative change, rolls back with no effect. This behaviour of MySQL is **unproven** until a test on GitHub runs it.
+- **Insert-only database account.** The application runtime account gets `INSERT` and `SELECT` on audit tables and no `UPDATE`, `DELETE` or `DROP`. A separate read-only account serves verification and export. A third account, used only by the scheduled expiry job and unavailable to the application, may remove expired segments; each use is itself audited in the system chain. Whether expiry deletes rows or drops partitions is T5's choice.
+- **Chain head stored outside the database daily.** One manifest per day lists the chain ID, sequence and head hash of every chain that advanced, and carries the hash of the previous manifest, so removing a day is visible. It is written to a store outside the database that the application credentials cannot delete from. Where that store is and how a manifest is authenticated are not decided (hosting; T11). Manifests are kept while any record they cover exists in live data or in a backup.
+- **The daily manifest is not enough alone.** S1 says accepted active-tail truncation must fail and an unanchored suffix is not accepted history. With a daily anchor, up to a day of tail could be cut unseen. So the independently held live accepted head per scope, which the existing model already expects, is required in addition. Its store and its atomic update with the commit are open. Until it is proven, verification reports the tail since the last manifest as unanchored.
+- **Expiry keeps the chain verifiable.** A segment is removed only whole, and the hash that closes it is kept as the new starting point of the chain.
+- **Not in the chain:** denials of ordinary traffic, rate-limit refusals and malformed input. These go to bounded 30-day telemetry, so a flood cannot grow audit data. Which `denied` and `failed` outcomes enter the chain is set per action by the registry (open).
+
+| Alternative | Assessment |
+| --- | --- |
+| Plain table and application discipline | Rejected: a compromised or buggy application could rewrite history. |
+| Hash chain, insert-only account, daily outside head (selected) | Detects rewriting and removal, needs no new product. Does not prove an event is true, and an administrator of the database can recompute the whole chain unless the outside copies exist. |
+| Row locks to order appends | Rejected: needs `UPDATE` or `DELETE`, which breaks insert-only. |
+| Logs sent only to an outside service | Rejected: not atomic with the change, which S1 requires. |
+| Signed records with a key outside the application | Valuable but needs key management. Deferred; may be added later. |
+| Merkle tree or transparency log | Rejected for now: more machinery than the threat needs. |
+| Database-native immutable tables | Not established for MySQL 8.4 or MariaDB 11.8 here. Not relied on. |
+
+## Contracts and security implications
+
+Failure behaviour:
+
+| Failure | Result |
+| --- | --- |
+| Frame or message over 256 KiB | Close 1009; nothing parsed, nothing stored. |
+| Command over 64 KiB, over rate, board at 10,000 elements | `PAYLOAD_TOO_LARGE` or `RATE_LIMITED`; no receipt, revision, event, outbox or audit record. |
+| Limit counters unavailable | New writes `DEPENDENCY_UNAVAILABLE`; reads and presence are not affected by this rule. |
+| Trusted time unavailable | No purge and no marker removal start. A clock error can only delay deletion, never bring it forward. |
+| Purge fails or is interrupted | The job keeps its last durable phase, stays hidden, and retries idempotently (S1). Alert thresholds are T11's. |
+| Backup pruning fails | Backups outlive 35 days; alert; restore refuses them by age. |
+| Marker store or backup inventory unreadable | A restore stays isolated (S1). Marker removal does not run. |
+| Audit store unavailable or record invalid | The mutation fails closed with no effect. |
+| Duplicate-key conflict on audit append | Whole transaction rolls back; no partial effect. |
+| Daily manifest missed or anchor stale | Verification and release evidence stay blocked and an alert fires. Whether protected transitions also stop after a threshold is open. |
+| Chain break found | Integrity alert; the scope is untrusted; no automatic repair or rewrite; evidence preserved privately under SECURITY.md. |
+
+Security effects:
+
+- Buckets, counters and chains are keyed by server-verified guild, board and user, never by client claims. One tenant's flood cannot spend another's budget, and audit access follows the S1 rule that board access gives none.
+- The audit insert-only rule defends against a compromised application, a moderator or SQL injection. It does not defend against someone who controls the database server and every outside store; the outside manifests and the live head are what narrow that.
+- Markers and manifests hold opaque references only, no content and no raw personal data. They are still retained data and appear in the disclosure.
+- A user deletion request that touches audit records conflicts with the 1-year audit period. Whether `actorRef` can be unlinked from a person is open (below).
+- Retention by trusted server time only; the client never supplies a time.
+
+### Status of each "Owner decision needed" row
+
+| Row | Status | Who decides what is left |
+| --- | --- | --- |
+| 1. T1/T2 with Security Engineering: Discord evidence, scopes, session and invalidation bounds | **Left open.** Not in this ADR's scope (Discord sign-in, sessions, scopes). | T1/T2 with Security Engineering |
+| 2. T2/T4/T5/T8: lock and serialization, cross-worker commit proof, codec, error precedence | **Left open.** Lock and ordering proof belong to ADR 0300 and the sync work. This ADR only requires that its own checks (element cap, audit append) run inside the same atomic commit. | T2/T4/T5/T8 |
+| 3. Finite ingress, parser, resource, queue and storage profile | **Partly decided:** frame, operation rate, burst and element cap above; T0 command, compound and queue ceilings carried; assets by ADR 0300. **Open:** parser depth, field and decoded-byte limits; connections per user, board, guild and globally; per-user byte budget; presence rate; storage quotas; pre-sign-in frame size; slow-consumer timeouts; the load test itself. Until approved: disable unbounded actions. | T3/T4/T5/T8/T10 with Security Engineering; load test by T11/T12 |
+| 4. Privacy: purpose, basis, access, retention, deletion and backup window, recovery, holds, disclosure | **Partly decided (proposed):** retention triggers and periods in the retention table, marker rule, backup and log periods. **Open:** purpose and lawful or product basis per class; access per class; identity and membership evidence period; subject (person) deletion requests and `actorRef` unlinking; hold rules; disaster-recovery RPO and RTO; disclosure text (#322); legal review. Until approved: keep affected collection and features from release. | Privacy decision owner designated by the maintainer, with T5/T9/T11 and legal review; the owner accepts |
+| 5. T9/T11 with Security Engineering: audit registries, sizes, checkpoint and verification protocol, access matrix, incident roles, expiry | **Partly decided:** chain per scope, insert-only account, daily outside manifest, live accepted head required, 1-year expiry by segment. **Open:** action and outcome registry; field and entry sizes; manifest store and authentication; live-head store and its atomic proof; verification protocol and cadence; access matrix; incident roles; handling of stale anchors for protected transitions. Until approved: fail transitions that need audit if the path is unavailable. | T9/T11 with Security Engineering; maintainer names incident roles |
+
+## Consumer handoffs and acceptance
+
+No reviewer or consumer has reviewed this ADR. No approval is claimed.
+
+| Consumer | What they take |
+| --- | --- |
+| T8 transport | Frame and message check, rate bucket, error mapping, no side effects on refusal. |
+| T5 persistence | Element cap inside the commit; audit append and unique-key ordering; marker table and retention jobs; backup expiry and age check at restore. |
+| T9 (#310, #313) | Soft-delete state before the `DeletionJobV1` (its `fenced` phase has no 30-day hold, so a record such as a purge-after time is needed); audit chain, accounts and expiry. |
+| T11 | Daily manifest, alerts, backup pruning, log expiry, load test. |
+| T12 | Tests: allow and deny at each boundary, refusal with zero side effects, two concurrent adds at 9,999, two concurrent audit appends, interrupted purge, restore from a backup older than the deletion, tampered and truncated chain including the active tail, restore refused by age. |
+| #322 | Disclosure of retention, the 65-day worst case, and what delivered copies mean. |
+
+Acceptance needs: fresh independent review; owner acceptance of the retention policy after legal review; a load test; a MySQL test of the append ordering and privileges (GitHub); real Discord checks of frame and uninstall behaviour.
+
+## Consequences and follow-up
+
+- The model in `audit-evidence.ts` verifies from the start of a chain and reads at most 4,096 records. A year of a busy scope may exceed that. Verification from the latest manifest needs a follow-up, not made here.
+- Real-world limits may differ after the load test; every number here may then change by a new or amended ADR.
+- Longer audit retention keeps some personal references for a year; the legal review must accept or change it.
+- Unproven and open items are listed above. None is hidden in a default.
