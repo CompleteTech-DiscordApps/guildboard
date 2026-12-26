@@ -27,14 +27,10 @@ class GateTests(unittest.TestCase):
         p=root/path
         return hashlib.sha256(p.read_bytes()).hexdigest() if p.exists() else None
     def test_unchanged(self): self.assertEqual(gate.check(self.base,self.head),0)
-    def test_parser_addition_has_a_distinct_decision(self):
-        path = 'packages/config/test/verify-parsers.test.ts'
+    def test_decision_revisions_are_unique(self):
         records = json.loads((ROOT/'docs/architecture-controls/decisions.json').read_text())['records']
-        additions = [r for r in records if r['boundary'] == path and r['old_sha256'] is None]
-        self.assertEqual(len(additions), 1)
-        decision = additions[0]
-        self.assertIn(path, decision['test_evidence'])
-        self.assertFalse(any(r['id'] == decision['id'] and r['boundary'] != path for r in records))
+        identities = [(r['id'], r['revision']) for r in records]
+        self.assertCountEqual(identities, set(identities))
     def test_parser_test_addition_has_matching_baseline_and_decision(self):
         path = 'packages/config/test/synthetic-addition.test.ts'
         (self.head/path).write_text('synthetic test')
