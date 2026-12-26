@@ -1,0 +1,64 @@
+"""Regression checks for ADR 0301's consumer obligations, not runtime proof."""
+import unittest
+from pathlib import Path
+
+
+ADR = (Path(__file__).resolve().parents[2] / 'docs/adr/0301-limits-retention-and-audit.md').read_text()
+
+
+class Adr0301HandoffTest(unittest.TestCase):
+    def requires(self, *phrases):
+        for phrase in phrases:
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, ADR)
+
+    def test_marker_coverage_survives_source_expiry_and_late_backup(self):
+        self.requires('restorable document checkpoint and in-flight restore',
+                      'verified applied deletion cut', 'finalized after `live_complete`',
+                      'through its exposure fence')
+        self.assertNotIn('at least 35 days after `live_complete`', ADR)
+
+    def test_audit_scope_outlives_purged_content(self):
+        self.requires('Separate retained audit scope references from purgeable board and guild',
+                      'minimally retained identifiers need privacy-policy coverage',
+                      'Purge board and guild while preserving verifiable in-policy audit evidence')
+
+    def test_disclosure_distinguishes_target_and_physical_retention(self):
+        self.requires('ordinary target', 'physical removal can occur later',
+                      'failed pruning or approved holds can extend physical retention',
+                      'restore cutoff versus physical removal')
+        self.assertNotIn('65-day worst case', ADR)
+
+    def test_live_head_failure_stops_protected_transition(self):
+        self.requires('| Daily manifest missed |', '| Live accepted head missing, stale or unavailable',
+                      'Reject audit-required transitions before acceptance with no effect')
+
+    def test_all_retained_segments_and_append_capacity(self):
+        self.requires('every retained segment from independently trusted checkpoints through the live accepted head',
+                      'continued audited appends beyond the current 4,096-record model ceiling',
+                      'verification of all retained segments after expiry')
+
+    def test_receipt_retry_precedes_new_write_quota(self):
+        self.requires('separately bounded ingress path',
+                      'After current read authorization and receipt lookup',
+                      'only after receipt and lineage checks',
+                      'lost-ACK identical retry with shared write counters unavailable')
+
+    def test_element_count_decision_blocks_activation(self):
+        self.requires('Activation is blocked until T3/T5 decide',
+                      'separate bound for retained tombstones',
+                      'deletion, undo, import and restore at the boundary')
+
+    def test_writer_cannot_read_audit_history(self):
+        self.requires('no table-wide audit-history `SELECT`',
+                      'separate scoped, accountable verifier',
+                      'runtime grants denying history reads')
+
+    def test_old_guild_marker_does_not_apply_to_new_install(self):
+        self.requires('Discord guild ID alone does not identify an installation',
+                      'bind each guild deletion fence and restore marker to its recoverable installation lifecycle',
+                      'fresh install in the same guild after expiry')
+
+
+if __name__ == '__main__':
+    unittest.main()
