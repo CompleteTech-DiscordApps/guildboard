@@ -551,7 +551,7 @@ test("write loss during interrupted saves keeps receipt reconciliation read-only
     assert.match(await evaluate(() => document.getElementById("save-status").textContent),
       reconnectFirst ? /Waiting for a simulated receipt/ : /Save outcome unknown/);
     const before = result;
-    for (const id of ["save", "reject", "stale-receipt"]) await click(id);
+    for (const id of ["save", "stale-receipt"]) await click(id);
     assert.deepEqual(await state(), before);
     if (!reconnectFirst) {
       await click("accept");
@@ -583,12 +583,62 @@ test("write loss during interrupted saves keeps receipt reconciliation read-only
   assert.equal(withdrawn.phase, "unavailable");
 });
 
+test("write loss permits rejection and interruption of the pending save", async () => {
+  for (const outcome of ["reject", "interrupt"]) {
+    await open();
+    await edit("note-text", "Read-only pending draft");
+    await click("save");
+    const pendingSave = await state();
+    await click("lose-write");
+    assert.equal((await state()).phase, "view-pending");
+    for (const id of ["reject", "interrupt"]) {
+      assert.equal(await evaluate((id) => document.getElementById(id).getAttribute("aria-disabled"), id), "false");
+    }
+    await click(outcome);
+    let result = await state();
+    assert.deepEqual(result.accepted, pendingSave.accepted);
+    assert.deepEqual(result.locked, [true, true]);
+    assert.equal(await evaluate(() => document.getElementById("save").getAttribute("aria-disabled")), "true");
+    if (outcome === "reject") {
+      assert.equal(result.phase, "view-only");
+      assert.equal(result.operation, undefined);
+      assert.match(result.error, /rejected/i);
+      await click("accept");
+      assert.deepEqual(await state(), result);
+    } else {
+      assert.equal(result.phase, "view-unconfirmed");
+      assert.equal(result.operation, pendingSave.operation);
+      assert.match(await evaluate(() => document.getElementById("save-status").textContent), /outcome unknown/i);
+      assert.equal(await evaluate(() => document.getElementById("reconnect").getAttribute("aria-disabled")), "false");
+      await click("reconnect");
+      assert.equal((await state()).phase, "view-pending");
+      await click("accept");
+      result = await state();
+      assert.equal(result.phase, "view-only");
+      assert.equal(result.operation, undefined);
+      assert.deepEqual(result.accepted, ["Read-only pending draft", "20", "1"]);
+      assert.deepEqual(result.locked, [true, true]);
+      assert.equal(await evaluate(() => document.getElementById("save").getAttribute("aria-disabled")), "true");
+    }
+  }
+});
+
 test("read loss withdraws content and late receipts cannot restore it", async () => {
   for (const pendingReceipt of [false, true]) {
     for (const focusTarget of ["note-text", "details-close"]) {
       await open();
       await edit("note-text", "Protected draft text");
       if (pendingReceipt) await click("save");
+      const expectedReceipt = pendingReceipt ? await evaluate(() => {
+        const expected = mockReceipt(lineageId);
+        window.deliveredReceipts = [];
+        const original = receiveReceipt;
+        receiveReceipt = (receipt) => {
+          window.deliveredReceipts.push(receipt);
+          return original(receipt);
+        };
+        return expected;
+      }) : null;
       const initialTree = await command("Accessibility.getFullAXTree");
       assert.match(JSON.stringify(initialTree), /Planning note/);
       if (focusTarget === "details-close") await click("board-details");
@@ -603,6 +653,10 @@ test("read loss withdraws content and late receipts cannot restore it", async ()
       assert.deepEqual(before.fields, ["", ""]);
       assert.deepEqual(before.accepted, ["", "", ""]);
       for (const id of ["accept", "stale-receipt", "reject", "reconnect", "save", "board-details"]) await click(id);
+      if (pendingReceipt) {
+        assert.deepEqual(await evaluate(() => window.deliveredReceipts), [expectedReceipt]);
+      }
+      assert.equal(await active(), "save-status");
       assert.deepEqual(await state(), before);
       const visible = await evaluate(() => document.body.innerText);
       assert.doesNotMatch(visible, /Planning note|Protected draft text|Sample board/);

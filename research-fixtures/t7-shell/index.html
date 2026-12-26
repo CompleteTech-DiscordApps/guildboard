@@ -294,9 +294,9 @@
       const canRepeat = operation === null && lastReceipt !== null;
       accept.textContent = canRepeat ? "Repeat accepted receipt" : "Return accepted receipt";
       setAvailable(accept, pending || canRepeat);
-      setAvailable(reject, phase === "pending");
-      setAvailable(stale, phase === "pending");
-      setAvailable(interrupt, phase === "pending");
+      setAvailable(reject, pending);
+      setAvailable(stale, pending);
+      setAvailable(interrupt, pending);
       setAvailable(reconnect, phase === "unconfirmed" || phase === "view-unconfirmed");
     }
 
@@ -406,16 +406,19 @@
       }
     });
     reject.addEventListener("click", () => {
-      if (phase !== "pending") return;
+      if (!["pending", "view-pending"].includes(phase)) return;
       operation = null;
-      setPhase("rejected");
-      error.textContent = "The simulated save was rejected. Review the draft and submit it again.";
+      setPhase(writeAccess ? "rejected" : "view-only");
+      error.textContent = writeAccess
+        ? "The simulated save was rejected. Review the draft and submit it again."
+        : "The simulated save was rejected. Editing requires the editor role.";
     });
     stale.addEventListener("click", () => {
-      if (phase === "pending") receiveReceipt(mockReceipt("previous-lineage"));
+      if (["pending", "view-pending"].includes(phase)) receiveReceipt(mockReceipt("previous-lineage"));
     });
     interrupt.addEventListener("click", () => {
       if (phase === "pending") setPhase("unconfirmed");
+      else if (phase === "view-pending") setPhase("view-unconfirmed");
     });
     reconnect.addEventListener("click", () => {
       if (phase === "unconfirmed") setPhase("retry");
