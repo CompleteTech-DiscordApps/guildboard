@@ -29,3 +29,17 @@ test("changed Discord claims have current status, specific handoffs and companio
     assert.ok(companion.toLowerCase().includes(`## ${section.replaceAll("-", " ")}`));
   }
 });
+
+test("T1 guide distinguishes evidence refresh from session renewal", () => {
+  const section = companion.split("## T1 exchange and refresh")[1]?.split("\n## ")[0];
+  assert.ok(section);
+  const text = section.replace(/\s+/g, " ");
+  assert.match(
+    text,
+    /Evidence refresh preserves the session ID, handle, generation and original hard expiry/,
+  );
+  assert.match(
+    text,
+    /Renewal beyond hard expiry requires a fresh authorization transaction and a new session/,
+  );
+});
