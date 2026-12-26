@@ -13,6 +13,24 @@ class ADR0300RegressionTests(unittest.TestCase):
                      'New writes remain blocked until that fence'):
             self.assertIn(text, ADR)
 
+    def test_contention_requires_confirmed_cleanup_before_retry(self):
+        failures = ADR.split('Failure behavior:')[1].split('### D4.')[0]
+        cleanup, table = failures.split('| Failure | Behavior |')
+        for text in ('explicit `ROLLBACK` on the original connection',
+                     'Confirm completion before retry or pool reuse',
+                     'discard the connection and stop automatic retries',
+                     'If `COMMIT` may have been sent'):
+            self.assertIn(text, cleanup)
+        deadlock = next(line for line in table.splitlines()
+                        if line.startswith('| Deadlock (1213) or serialization failure |'))
+        self.assertNotIn('Whole transaction rolled back by the engine', deadlock)
+        for text in ('Automatic full rollback is unproven on both engines',
+                     'Only after confirmed rollback', 'at most three attempts',
+                     'steps 1–9'):
+            self.assertIn(text, deadlock)
+        self.assertIn('1205) | By default only the statement rolls back', table)
+        self.assertIn('lose the rollback reply', ADR)
+
     def test_storage_fault_does_not_prove_rollback(self):
         d3 = ADR.split('### D3.')[1].split('### D4.')[0]
         row = next(line for line in d3.splitlines()
