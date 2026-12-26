@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Guildboard shell fixture</title>
   <style>
     :root {
@@ -19,6 +19,10 @@
       --error: #a21a32;
       --control-min: 44px;
       --focus-width: 3px;
+      --safe-top: var(--discord-safe-area-inset-top, env(safe-area-inset-top, 0px));
+      --safe-right: var(--discord-safe-area-inset-right, env(safe-area-inset-right, 0px));
+      --safe-bottom: var(--discord-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+      --safe-left: var(--discord-safe-area-inset-left, env(safe-area-inset-left, 0px));
     }
 
     @media (prefers-color-scheme: dark) {
@@ -61,9 +65,14 @@
     }
 
     main {
+      --shell-spacing: clamp(0.75rem, 3vw, 2rem);
       max-inline-size: 66rem;
       margin-inline: auto;
-      padding: clamp(0.75rem, 3vw, 2rem);
+      padding:
+        calc(var(--shell-spacing) + var(--safe-top))
+        calc(var(--shell-spacing) + var(--safe-right))
+        calc(var(--shell-spacing) + var(--safe-bottom))
+        calc(var(--shell-spacing) + var(--safe-left));
     }
 
     h1, h2 { margin: 0; line-height: 1.2; }
@@ -139,8 +148,8 @@
     .controls { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-start: 0.75rem; }
     .skip-link {
       position: absolute;
-      inset-block-start: 0.75rem;
-      inset-inline-start: 0.75rem;
+      top: calc(0.75rem + var(--safe-top));
+      left: calc(0.75rem + var(--safe-left));
       z-index: 1;
       clip-path: inset(50%);
     }
