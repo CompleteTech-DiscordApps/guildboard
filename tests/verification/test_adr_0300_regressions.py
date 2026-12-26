@@ -124,6 +124,18 @@ class ADR0300RegressionTests(unittest.TestCase):
             self.assertIn(text, ADR)
         self.assertNotIn('cut of the oldest snapshot that is kept', ADR)
 
+    def test_mysql2_unsigned_bigint_result_modes(self):
+        evidence = next(line for line in ADR.splitlines() if line.startswith('| mysql2 3.27.0 '))
+        for text in ('`execute()` decodes `BIGINT UNSIGNED`',
+                     'With `supportBigNumbers` off, it returns JavaScript numbers',
+                     'With only `supportBigNumbers` on, `readInt64()` returns numbers for safe integers and decimal strings otherwise',
+                     'With both flags on, it always returns decimal strings',
+                     '`lib/parsers/binary_parser.js`', '`lib/packets/packet.js`'):
+            with self.subTest(mode_or_source=text):
+                self.assertIn(text, evidence)
+        decision = ADR.split('### D1.')[1].split('### D2.')[0]
+        self.assertIn('`supportBigNumbers` and `bigNumberStrings` both on', decision)
+
     def test_tcp_requires_verified_tls(self):
         for text in ('explicit `ssl` configuration', '`rejectUnauthorized: true`',
                      '`verifyIdentity: true`', 'refuses to start if a verified TLS connection cannot be established'):
