@@ -54,6 +54,25 @@ class ObservabilityRecoveryDecisionTests(unittest.TestCase):
                             'readiness is blocked'):
             self.assertIn(requirement, ADR)
 
+    def test_webhook_adoption_requires_a_reviewed_url_secret_exception(self):
+        alerts = ADR.split('5. **Alerts', 1)[1].split('6. **Deferred', 1)[0]
+        for requirement in ('GB-T9.S1 B8', 'T10 Secrets', 'explicit exception',
+                            'reviewed by T9 and T10', 'approved and merged',
+                            'before loading the token', 'block sends and retries',
+                            'retain pending transitions', 'independent escalation route'):
+            self.assertIn(requirement, alerts)
+        for requirement in ('webhook stays disabled', 'T9 and T10',
+                            'exception', 'request-path redaction'):
+            self.assertIn(requirement, T11_PROPOSAL)
+
+    def test_webhook_drill_covers_denial_and_path_leaks(self):
+        drills = ADR.split('### Required implementation and drill regressions', 1)[1]
+        for requirement in ('missing, revoked or out-of-scope exception',
+                            'zero token reads and zero outbound requests',
+                            'synthetic path token', 'redirect', 'timeout', '429', '5xx',
+                            'logs, traces, metrics and diagnostics', 'confirmed delivery'):
+            self.assertIn(requirement, drills)
+
     def test_delivery_confirmation_is_separate_from_acknowledgment(self):
         for requirement in ('?wait=true', 'confirms the created message',
                             'ambiguous responses remain pending for retry',
