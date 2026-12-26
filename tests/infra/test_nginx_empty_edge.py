@@ -90,6 +90,28 @@ class EmptyEdge(unittest.TestCase):
         with self.assertRaises(ssl.SSLError):
             self.request('GET / HTTP/1.1\r\nHost: guildboard.example\r\n\r\n', True, 'evil.example')
 
+    def test_authority_guards_close_connection(self):
+        challenge = '/.well-known/acme-challenge/token'
+        for tls in (False, True):
+            for path in (challenge, '/board'):
+                for target, host in (
+                    (f'http://guildboard.example{path}', 'evil.example'),
+                    (f'https://guildboard.example{path}', 'evil.example'),
+                    (path, 'guildboard.example:8080'),
+                    (f'http://guildboard.example:8080{path}', 'guildboard.example:80'),
+                    (f'https://guildboard.example:8080{path}', 'guildboard.example:443'),
+                    (f'http://guildboard.example:443{path}', 'guildboard.example:80'),
+                    (f'http://guildboard.example{path}', 'guildboard.example'),
+                ):
+                    with self.subTest(tls=tls, target=target, host=host):
+                        raw = f'GET {target} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n'
+                        self.assertEqual(b'', self.request(raw, tls))
+            for host in ('guildboard.example', 'guildboard.example:80', 'guildboard.example:443'):
+                with self.subTest(tls=tls, approved_host=host):
+                    raw = f'GET {challenge} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n'
+                    response = self.request(raw, tls)
+                    self.assertIn(b'404 Not Found' if tls else b'200 OK', response)
+
     def test_invalid_replacement_is_rejected_without_changing_running_edge(self):
         invalid = self.path / 'invalid.conf'
         invalid.write_text(self.config.read_text() + '\ninvalid_directive on;\n')

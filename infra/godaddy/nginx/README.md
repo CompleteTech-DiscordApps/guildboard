@@ -4,9 +4,11 @@
 configuration. It models the HTTPS empty application route in ADR 0402 D7-D9
 with the reserved name `guildboard.example`, loopback listeners, a temporary
 certificate and an ACME webroot. It rejects unknown TLS names, unapproved or
-conflicting HTTP authority, and all HTTPS application paths. HTTP serves the
-challenge directory and redirects approved hosts to the canonical name. It
-contains no upstream or WebSocket route and is not the HTTP-only bootstrap.
+conflicting HTTP authority, and all HTTPS application paths. It accepts only
+origin-form request targets and rejects absolute-form targets on both listeners.
+HTTP serves the challenge directory and redirects approved hosts to the canonical
+name. It contains no upstream or WebSocket route and is not the HTTP-only
+bootstrap.
 
 Run from the repository root with Nginx and OpenSSL installed:
 

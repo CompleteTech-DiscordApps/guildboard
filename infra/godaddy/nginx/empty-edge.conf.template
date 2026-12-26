@@ -11,7 +11,12 @@ http {
     scgi_temp_path scgi;
     server_tokens off;
 
-    # Check both the supplied authority and the effective request-target host.
+    # Accept only origin-form targets; absolute-form can hide conflicting ports.
+    map $request $origin_form {
+        default 0;
+        "~^[^ ]+ /" 1;
+    }
+    # Check the supplied authority independently of virtual host selection.
     map $http_host $approved_authority {
         default 0;
         ~*^guildboard\.example(?::(?:80|443))?$ 1;
@@ -29,6 +34,7 @@ http {
     server {
         listen 127.0.0.1:@HTTP_PORT@;
         server_name guildboard.example;
+        if ($origin_form = 0) { return 444; }
         if ($approved_authority = 0) { return 444; }
         if ($approved_target = 0) { return 444; }
         location ^~ /.well-known/acme-challenge/ {
@@ -48,6 +54,7 @@ http {
         server_name guildboard.example;
         ssl_certificate @CERT@;
         ssl_certificate_key @KEY@;
+        if ($origin_form = 0) { return 444; }
         if ($approved_authority = 0) { return 444; }
         if ($approved_target = 0) { return 444; }
         location / { return 404; }
