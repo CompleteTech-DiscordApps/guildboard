@@ -524,7 +524,7 @@
       "revision": 1,
       "boundary": "infra/godaddy/nginx/README.md",
       "old_sha256": "1dcedadea8c5529bcc5dcd327e800494dd0ebf66b6a96bc3b3dc746eb4c52309",
-      "new_sha256": "c1246476a5045e625740437086e4282bc8383293f4caade0371cd6c54e04c478",
+      "new_sha256": "81cbb563d50daccbad301540b90ff3f566759142720e6fd7f58a93bfef253af7",
       "rationale": "Document and exercise the local ADR 0402 empty edge without exposing application routes or claiming deployment readiness.",
       "alternatives": [
         "Defer the local empty-edge experiment until host integration."
@@ -541,7 +541,7 @@
       "revision": 1,
       "boundary": "infra/godaddy/nginx/empty-edge.conf.template",
       "old_sha256": null,
-      "new_sha256": "fe4245cc1f442ab67ffd87c119c4228bf462091312b792880c61cb161ca0daea",
+      "new_sha256": "d212d0f3716ad53028aada3df9c5fc84a7c99c4a3707caf2b839218ebc843f6a",
       "rationale": "Document and exercise the local ADR 0402 empty edge without exposing application routes or claiming deployment readiness.",
       "alternatives": [
         "Defer the local empty-edge experiment until host integration."
