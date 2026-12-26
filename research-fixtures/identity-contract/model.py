@@ -233,12 +233,8 @@ def refresh(
     ):
         return DEPENDENCY_UNAVAILABLE, state
     if not membership.allowed:
-        return OK, _retire_session(state)
-    if state.generation == MAX_UINT64:
-        return DEPENDENCY_UNAVAILABLE, _retire_session(state)
-    generation = state.generation + 1
-    session = _new_session(generation, membership, session.expires_at)
-    return OK, replace(state, session=session, generation=generation)
+        return UNAUTHENTICATED, _retire_session(state)
+    return OK, replace(state, session=replace(session, membership=membership))
 
 
 def revoke(state: State, request: object, now: int | None) -> tuple[str, State]:
