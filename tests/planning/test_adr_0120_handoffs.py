@@ -47,11 +47,15 @@ class Adr0120Handoffs(unittest.TestCase):
 
     def test_adr_index_is_complete_and_ordered(self):
         index = INDEX.read_text(encoding="utf-8")
+        # A merge can leave every row present but split the Markdown table.
+        table = index.split("| Number | Title | Status | Issue |", 1)[1].strip().splitlines()
         entries = re.findall(r"^\| `(\d{4})` \| \[[^]]+\]\(([^)]+)\) \|", index, re.MULTILINE)
         expected_entries = sorted(
             (path.name.split("-", 1)[0], path.name)
             for path in INDEX.parent.glob("[0-9][0-9][0-9][0-9]-*.md")
         )
+        rows = [line for line in index.splitlines() if line.startswith("| `") and "](" in line]
+        self.assertEqual(table[1:1 + len(rows)], rows)
         self.assertEqual(entries, expected_entries)
         self.assertEqual(len(entries), len({number for number, _ in entries}))
         row = next(line for line in index.splitlines() if line.startswith("| `0120` |"))
