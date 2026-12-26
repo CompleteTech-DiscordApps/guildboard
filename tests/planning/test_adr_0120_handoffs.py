@@ -45,6 +45,13 @@ class Adr0120Handoffs(unittest.TestCase):
         self.assertIn("upgrade-authentication candidates", text)
         self.assertNotIn("WebSocket upgrade session authenticator", text)
 
+    def test_adr_index_has_four_cells_per_decision(self):
+        index = INDEX.read_text(encoding="utf-8")
+        table = index.split("## ADR index", 1)[1].split("| --- | --- | --- | --- |", 1)[1]
+        for row in table.strip().splitlines():
+            with self.subTest(row=row):
+                self.assertRegex(row, r"^\|(?:[^|]+\|){4}$")
+
     def test_adr_index_is_complete_and_ordered(self):
         index = INDEX.read_text(encoding="utf-8")
         # A merge can leave every row present but split the Markdown table.
