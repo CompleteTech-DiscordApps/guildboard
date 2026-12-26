@@ -1,0 +1,110 @@
+"""Local empty-edge experiment; requires nginx and openssl on PATH."""
+import os
+import pathlib
+import socket
+import ssl
+import subprocess
+import tempfile
+import time
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+TEMPLATE = ROOT / 'infra/godaddy/nginx/empty-edge.conf.template'
+
+
+def port():
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
+class EmptyEdge(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.path = pathlib.Path(cls.tmp.name)
+        cls.http, cls.https = port(), port()
+        while cls.https == cls.http:
+            cls.https = port()
+        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=guildboard.example', '-keyout', str(cls.path / 'key.pem'), '-out', str(cls.path / 'cert.pem')], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        (cls.path / 'acme/.well-known/acme-challenge').mkdir(parents=True)
+        (cls.path / 'acme/.well-known/acme-challenge/token').write_text('challenge')
+        config = TEMPLATE.read_text()
+        for old, new in {'@HTTP_PORT@': str(cls.http), '@HTTPS_PORT@': str(cls.https), '@CERT@': str(cls.path / 'cert.pem'), '@KEY@': str(cls.path / 'key.pem'), '@ACME_ROOT@': str(cls.path / 'acme')}.items():
+            config = config.replace(old, new)
+        cls.config = cls.path / 'nginx.conf'
+        cls.config.write_text(config)
+        cls.nginx = os.environ.get('GUILDBOARD_NGINX', 'nginx')
+        subprocess.run([cls.nginx, '-t', '-p', str(cls.path), '-c', str(cls.config)], check=True)
+        cls.process = subprocess.Popen([cls.nginx, '-p', str(cls.path), '-c', str(cls.config), '-g', 'daemon off;'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(100):
+            try:
+                with socket.create_connection(('127.0.0.1', cls.http), timeout=.1):
+                    break
+            except OSError:
+                if cls.process.poll() is not None:
+                    raise RuntimeError('nginx failed to start')
+                time.sleep(.02)
+        else:
+            raise RuntimeError('nginx did not start')
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.process.terminate()
+        cls.process.wait(timeout=5)
+        cls.tmp.cleanup()
+
+    def request(self, raw, tls=False, sni='guildboard.example'):
+        with socket.create_connection(('127.0.0.1', self.https if tls else self.http), timeout=2) as sock:
+            if tls:
+                ctx = ssl._create_unverified_context()
+                sock = ctx.wrap_socket(sock, server_hostname=sni)
+            with sock:
+                sock.sendall(raw.encode())
+                result = b''
+                try:
+                    while True:
+                        data = sock.recv(4096)
+                        if not data:
+                            break
+                        result += data
+                except (ConnectionResetError, ssl.SSLError):
+                    pass
+                return result
+
+    def test_http_challenge_and_redirect(self):
+        response = self.request('GET /.well-known/acme-challenge/token HTTP/1.1\r\nHost: guildboard.example\r\nConnection: close\r\n\r\n')
+        self.assertIn(b'200 OK', response)
+        self.assertTrue(response.endswith(b'challenge'))
+        response = self.request('GET /board HTTP/1.1\r\nHost: guildboard.example\r\nConnection: close\r\n\r\n')
+        self.assertIn(b'301 Moved', response)
+        self.assertIn(b'Location: https://guildboard.example/board', response)
+
+    def test_unknown_and_conflicting_authority(self):
+        for tls in (False, True):
+            for request in ('GET / HTTP/1.1\r\nHost: evil.example', 'GET http://evil.example/ HTTP/1.1\r\nHost: guildboard.example', 'GET / HTTP/1.0'):
+                with self.subTest(tls=tls, request=request):
+                    response = self.request(request + '\r\nConnection: close\r\n\r\n', tls)
+                    self.assertNotIn(b'200 OK', response)
+                    self.assertNotIn(b'301 Moved', response)
+        with self.assertRaises(ssl.SSLError):
+            self.request('GET / HTTP/1.1\r\nHost: guildboard.example\r\n\r\n', True, 'evil.example')
+
+    def test_invalid_replacement_is_rejected_without_changing_running_edge(self):
+        invalid = self.path / 'invalid.conf'
+        invalid.write_text(self.config.read_text() + '\ninvalid_directive on;\n')
+        result = subprocess.run([self.nginx, '-t', '-p', str(self.path), '-c', str(invalid)], capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        response = self.request('GET / HTTP/1.1\r\nHost: guildboard.example\r\nConnection: close\r\n\r\n', True)
+        self.assertIn(b'404 Not Found', response)
+
+    def test_empty_https_routes(self):
+        for path in ('/', '/api', '/socket', '/activity-assets/foo', '/healthz/live', '/.well-known/acme-challenge/token'):
+            with self.subTest(path=path):
+                response = self.request(f'GET {path} HTTP/1.1\r\nHost: guildboard.example\r\nConnection: close\r\n\r\n', True)
+                self.assertIn(b'404 Not Found', response)
+                self.assertNotIn(b'challenge', response)
+
+
+if __name__ == '__main__':
+    unittest.main()

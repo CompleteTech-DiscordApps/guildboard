@@ -1,0 +1,55 @@
+# Local HTTPS empty-edge fixture, not an operational deployment configuration.
+error_log /dev/null;
+pid nginx.pid;
+events { worker_connections 128; }
+http {
+    access_log off;
+    client_body_temp_path body;
+    proxy_temp_path proxy;
+    fastcgi_temp_path fastcgi;
+    uwsgi_temp_path uwsgi;
+    scgi_temp_path scgi;
+    server_tokens off;
+
+    # Check both the supplied authority and the effective request-target host.
+    map $http_host $approved_authority {
+        default 0;
+        ~*^guildboard\.example(?::(?:80|443))?$ 1;
+    }
+    map $host $approved_target {
+        default 0;
+        guildboard.example 1;
+    }
+
+    server {
+        listen 127.0.0.1:@HTTP_PORT@ default_server;
+        server_name _;
+        return 444;
+    }
+    server {
+        listen 127.0.0.1:@HTTP_PORT@;
+        server_name guildboard.example;
+        if ($approved_authority = 0) { return 444; }
+        if ($approved_target = 0) { return 444; }
+        location ^~ /.well-known/acme-challenge/ {
+            root @ACME_ROOT@;
+            try_files $uri =404;
+        }
+        location / { return 301 https://guildboard.example$request_uri; }
+    }
+    server {
+        listen 127.0.0.1:@HTTPS_PORT@ ssl default_server;
+        server_name _;
+        ssl_reject_handshake on;
+        return 444;
+    }
+    server {
+        listen 127.0.0.1:@HTTPS_PORT@ ssl;
+        server_name guildboard.example;
+        ssl_certificate @CERT@;
+        ssl_certificate_key @KEY@;
+        if ($approved_authority = 0) { return 444; }
+        if ($approved_target = 0) { return 444; }
+        location / { return 404; }
+    }
+}
