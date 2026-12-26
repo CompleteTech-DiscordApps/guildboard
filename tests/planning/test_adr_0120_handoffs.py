@@ -35,8 +35,13 @@ class Adr0120Handoffs(unittest.TestCase):
 
     def test_adr_index_is_complete_and_ordered(self):
         index = INDEX.read_text(encoding="utf-8")
-        numbers = re.findall(r"^\| `(\d{4})` \|", index, re.MULTILINE)
-        self.assertEqual(numbers, sorted(set(numbers)))
+        entries = re.findall(r"^\| `(\d{4})` \| \[[^]]+\]\(([^)]+)\) \|", index, re.MULTILINE)
+        expected_entries = sorted(
+            (path.name.split("-", 1)[0], path.name)
+            for path in INDEX.parent.glob("[0-9][0-9][0-9][0-9]-*.md")
+        )
+        self.assertEqual(entries, expected_entries)
+        self.assertEqual(len(entries), len({number for number, _ in entries}))
         row = next(line for line in index.splitlines() if line.startswith("| `0120` |"))
         for item in ("0120-api-and-bot.md", "Accepted for this campaign once merged", "/issues/260", "/issues/261"):
             self.assertIn(item, row)
