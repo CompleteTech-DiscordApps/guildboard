@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { intake } from "../dist/index.js";
+import { intake } from "@guildboard/bot";
 
 const pair = generateKeyPairSync("ed25519");
 const now = 1800000000;
