@@ -36,3 +36,24 @@ test("expires temporary write grant at server cutoff", (t) => {
 - Async clock steps yield to the Node.js event loop to drain queued microtasks before choosing a simulated timer and after firing it. Use the clock's timer methods for work whose timing the test needs to control.
 - Each `createTestClock` and `createTestIdSource` instance holds isolated state in memory; refused calls throw without mutating clock time, pending timers, or sequence counters.
 - These helpers are local unit/fixture primitives only. They do not verify real Discord client/OAuth/proxy behavior, a live MySQL/MariaDB server, browser runtime rendering, GoDaddy Linux VPS networking, or physical devices.
+
+## Fake Discord fixtures
+
+`createDiscordFixtures()` returns a fresh synthetic topology with two guilds,
+subject and second boards, a foreign board with colliding board, asset, receipt
+and lineage selectors, and viewer, editor, moderator, revoked, foreign and
+observer actors. `createFakeDiscord({ fixture, nowMs, sessionTtlMs })` seeds a
+separate in-memory authority for each test. Issue a synthetic one-use code with
+`issueCode`, exchange it, and call `lookupMember` for current membership. Tests
+can revoke sessions, remove roles or membership, and set `rate_limit`, `timeout`
+or `unavailable` faults. Errors carry a `code`; `callLog()` contains operation
+names only. Inject a deterministic clock's `nowMs` when testing expiration.
+
+`createFakeEmbeddedSdk()` independently queues grant, cancellation or error
+results and emits ready, viewport, layout, reconnect and disconnect events.
+Client results never register authority codes. These seams simulate inputs, not
+Discord's SDK wire protocol or production authentication and authorization.
+No sockets or credentials are used. Consumers must test their actual authorization,
+transaction, broadcast and bot ingress boundaries separately; these helpers
+cannot establish absence of effects in product code. Real SQL fixtures and
+production port conformance remain with the harness integration work.
