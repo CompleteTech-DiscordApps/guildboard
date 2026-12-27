@@ -1,3 +1,4 @@
+from itertools import chain
 import json
 from pathlib import Path
 import unittest
@@ -31,6 +32,8 @@ class ActivityDecisionTests(unittest.TestCase):
             'packages/contracts/src/index.ts',
             'packages/contracts/src/modes.ts',
             'packages/contracts/test/core.test.mjs',
+        ]
+        activity = [
             'apps/activity/README.md',
             'apps/activity/package.json',
             'apps/activity/tsconfig.json',
@@ -40,16 +43,28 @@ class ActivityDecisionTests(unittest.TestCase):
             'apps/activity/src/style.css',
             'apps/activity/vite.config.mjs',
         ]
-        for number, boundary in enumerate(expected, start=29):
+        for number, boundary in chain(enumerate(expected, start=29), enumerate(activity, start=66)):
             decision = f'DEC-{number:04d}'
             with self.subTest(decision=decision):
                 matches = [r['boundary'] for r in records
                            if r['id'] == decision and r['revision'] == 1]
                 self.assertEqual(matches, [boundary])
 
+    def test_updated_test_files_keep_their_decision_ids(self):
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        for decision, boundary in (
+            ('DEC-0042', 'apps/bot/test/intake.test.mjs'),
+            ('DEC-0050', 'packages/contracts/test/core.test.mjs'),
+        ):
+            with self.subTest(decision=decision):
+                revisions = [r for r in records if r['id'] == decision and r['revision'] in (1, 2)]
+                self.assertEqual([(r['revision'], r['boundary']) for r in revisions],
+                                 [(1, boundary), (2, boundary)])
+                self.assertEqual(revisions[0]['new_sha256'], revisions[1]['old_sha256'])
+
     def test_scaffold_ids_stay_on_the_same_boundary_across_revisions(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
-        for number in range(51, 59):
+        for number in range(66, 74):
             decision = f'DEC-{number:04d}'
             with self.subTest(decision=decision):
                 boundaries = {r['boundary'] for r in records if r['id'] == decision}
