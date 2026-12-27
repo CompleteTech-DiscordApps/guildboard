@@ -39,7 +39,7 @@
     "infra/godaddy/README.md": "5ca15c3f8873bc1cfd317d362fc159c6feefbc5f7ecd29d8af6ed42f99e3e750",
     "infra/godaddy/nginx/README.md": "1dcedadea8c5529bcc5dcd327e800494dd0ebf66b6a96bc3b3dc746eb4c52309",
     "infra/godaddy/release/README.md": "5da51fd03dded1df12efae1084bc73bec0547c5c4257b06bee8a8c4f15e0ecb7",
-    "infra/godaddy/release/release.py": "54cd188005b0393cec8d29402bab7fc2e58a69b0b25f0fd8209baa48d77126c7",
+    "infra/godaddy/release/release.py": "78e00911a0665ee170e8775455ae0dafc974b7e53e760fbd86b962f739d723a2",
     "infra/godaddy/services/README.md": "9e3251638fa6ffd7f009c6c80b592ff2aa8c0dc164a4652c072aee2c3900fe4f",
     "infra/godaddy/services/guildboard-api@.service": "6a6061325ef04996730abca78b02df8c85557beb39542ae3fc8680c728c8c21b",
     "infra/godaddy/services/guildboard-backup@.service": "33b3808ec5ff28e07aba1740cea165d682ded3b278081e6e7a6812909e2529ec",

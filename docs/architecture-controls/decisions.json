@@ -626,7 +626,7 @@
       "revision": 1,
       "boundary": "infra/godaddy/release/release.py",
       "old_sha256": null,
-      "new_sha256": "54cd188005b0393cec8d29402bab7fc2e58a69b0b25f0fd8209baa48d77126c7",
+      "new_sha256": "78e00911a0665ee170e8775455ae0dafc974b7e53e760fbd86b962f739d723a2",
       "rationale": "Add an offline temporary-directory rehearsal of the T10 release contract; live deployment remains gated on verified adapters and review.",
       "alternatives": [
         "Defer the rehearsal until live deployment integration."
