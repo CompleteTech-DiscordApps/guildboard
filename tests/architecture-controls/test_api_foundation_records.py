@@ -12,35 +12,35 @@ ROOT = Path(__file__).resolve().parents[2]
 # Preserve the initial API foundation transitions even when later changes advance the baseline.
 TRANSITIONS = (
     (
-        'DEC-0094',
+        'DEC-0096',
         'apps/api/FASTIFY-LICENSE.txt',
         None,
         '23c91863859171455a536380991b4160fee4e19e2d8dc353ecf7143cc4e53ca2',
         ('docs/adr/0120-api-and-bot.md', 'docs/license-supply-chain-policy.md'),
     ),
     (
-        'DEC-0095',
+        'DEC-0097',
         'apps/api/README.md',
         'cf9cc97a56565e2bf39b01d69b13f85bb6610a248d61400527724df26eef1769',
         '48310e258af114591d899c5da802e31df9b9ef4edc5be5d637ecc0c9fd4e6acd',
         ('docs/adr/0120-api-and-bot.md',),
     ),
     (
-        'DEC-0096',
+        'DEC-0098',
         'apps/api/package.json',
         'eaac38a764a8df617c19d355d35ac3c73cd0c2d529beaea0774e8f01cf6e8029',
         '86c4ede59ab0236625b7c531e1e10fb136b9ba8520030e92379a7f1c515a89eb',
         ('docs/adr/0120-api-and-bot.md',),
     ),
     (
-        'DEC-0097',
+        'DEC-0099',
         'apps/api/src/app.ts',
         None,
         '2ebb5811922b355b607a5ac91de38bb1b7dcb66ac81f9e86f6d1cc0a1957133b',
         ('docs/adr/0120-api-and-bot.md',),
     ),
     (
-        'DEC-0098',
+        'DEC-0100',
         'apps/api/test/app.test.mjs',
         None,
         'bd7a0c9f2767fa29ef07be0f586bb345c91743600811b9d0c83da86c5952a85f',
@@ -59,7 +59,7 @@ class ApiFoundationRecordsTests(unittest.TestCase):
         records = json.loads((controls / 'decisions.json').read_text())['records']
         identities = [(r['id'], r['revision']) for r in records]
         self.assertEqual(len(identities), len(set(identities)))
-        for index in range(51, 94):
+        for index in range(51, 96):
             earlier_id = f'DEC-{index:04d}'
             with self.subTest(earlier_id=earlier_id):
                 boundaries = {r['boundary'] for r in records if r['id'] == earlier_id}

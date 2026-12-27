@@ -2517,7 +2517,87 @@
       ]
     },
     {
+      "id": "DEC-0047",
+      "revision": 2,
+      "boundary": "packages/contracts/src/element.ts",
+      "old_sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+      "new_sha256": "4903d44e51a8163ba62dbbe899765925404833e151dff46c00d4b9ce24992aef",
+      "rationale": "Implement the closed v1 canonical element schema, reciprocal sticky-note scene validator, and duplicate-key-rejecting element JSON parser under ADR 0201 with strict own enumerable data-descriptor, prototype, and indexed-iteration checks.",
+      "alternatives": [
+        "Keep element validation out of @guildboard/contracts and duplicate schema checks across canvas and server consumers."
+      ],
+      "controls": [
+        "docs/adr/0201-canvas-schema-adapter-undo.md",
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/element.test.mjs",
+        "tests/architecture-controls/test_element_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0048",
+      "revision": 2,
+      "boundary": "packages/contracts/src/index.ts",
+      "old_sha256": "b906c92ddcaee5df994ddda57a79aa7db55ec9c4aa9186a5776c919c22301cf1",
+      "new_sha256": "916fe165c193b0a276b87288657ff1448f70fe308bde820adf68f2e308a53c44",
+      "rationale": "Share the exact numeric version token classifier from packages/contracts/src/version.ts between envelope, viewport, and canonical element parsing without changing envelope or ephemeral validation behavior.",
+      "alternatives": [
+        "Duplicate classifyVersion in packages/contracts/src/element.ts."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md",
+        "docs/adr/0201-canvas-schema-adapter-undo.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "packages/contracts/test/ephemeral.test.mjs",
+        "packages/contracts/test/element.test.mjs",
+        "tests/architecture-controls/test_element_records.py"
+      ]
+    },
+    {
       "id": "DEC-0094",
+      "revision": 1,
+      "boundary": "packages/contracts/src/version.ts",
+      "old_sha256": null,
+      "new_sha256": "2d1cc3f6635a5a206f76ca2eeac33bc6dda01bbdff63731cc16485ecb9478628",
+      "rationale": "Extract the exact decimal version token classifier into an internal shared contracts module so both envelope and element JSON parsers reject rounded non-integer versions before JSON.parse.",
+      "alternatives": [
+        "Export classifyVersion from index.ts as part of the public contracts surface or duplicate it in element.ts."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md",
+        "docs/adr/0201-canvas-schema-adapter-undo.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "packages/contracts/test/ephemeral.test.mjs",
+        "packages/contracts/test/element.test.mjs",
+        "tests/architecture-controls/test_element_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0095",
+      "revision": 1,
+      "boundary": "packages/contracts/test/element.test.mjs",
+      "old_sha256": null,
+      "new_sha256": "62db7052489f2c5251021b8d2969698e5524185496c71d57f77fc8b6edaa46bf",
+      "rationale": "Test v1 canonical element validation, scene sticky-note reciprocity, raw JSON parsing, fractional indexes, dense array invariants, accessor/enumerability defenses, and package entry re-exports directly against emitted JavaScript.",
+      "alternatives": [
+        "Append element validator tests to packages/contracts/test/core.test.mjs."
+      ],
+      "controls": [
+        "docs/adr/0201-canvas-schema-adapter-undo.md",
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/element.test.mjs",
+        "tests/architecture-controls/test_element_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0096",
       "revision": 1,
       "boundary": "apps/api/FASTIFY-LICENSE.txt",
       "old_sha256": null,
@@ -2536,7 +2616,7 @@
       ]
     },
     {
-      "id": "DEC-0095",
+      "id": "DEC-0097",
       "revision": 1,
       "boundary": "apps/api/README.md",
       "old_sha256": "cf9cc97a56565e2bf39b01d69b13f85bb6610a248d61400527724df26eef1769",
@@ -2554,7 +2634,7 @@
       ]
     },
     {
-      "id": "DEC-0096",
+      "id": "DEC-0098",
       "revision": 1,
       "boundary": "apps/api/package.json",
       "old_sha256": "eaac38a764a8df617c19d355d35ac3c73cd0c2d529beaea0774e8f01cf6e8029",
@@ -2573,7 +2653,7 @@
       ]
     },
     {
-      "id": "DEC-0097",
+      "id": "DEC-0099",
       "revision": 1,
       "boundary": "apps/api/src/app.ts",
       "old_sha256": null,
@@ -2591,7 +2671,7 @@
       ]
     },
     {
-      "id": "DEC-0098",
+      "id": "DEC-0100",
       "revision": 1,
       "boundary": "apps/api/test/app.test.mjs",
       "old_sha256": null,
