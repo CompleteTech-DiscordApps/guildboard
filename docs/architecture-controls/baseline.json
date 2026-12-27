@@ -105,9 +105,10 @@
     "packages/contracts/package.json": "52805826fd9d56e926ae0bcb2330ef7b47924984a24c33b8fe88f4d4430c571a",
     "packages/contracts/src/element.ts": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
     "packages/contracts/src/index.ts": "b906c92ddcaee5df994ddda57a79aa7db55ec9c4aa9186a5776c919c22301cf1",
-    "packages/contracts/src/modes.ts": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+    "packages/contracts/src/modes.ts": "de1aa891831b5444ae7dd5f7eae91bc4cfd78b60a0b41e4ab54230a69ba8b31b",
     "packages/contracts/test/core.test.mjs": "fbd1007bf2cdfdc199a8cbec7236af947aaec58e441043ec7764bf3a8693db5d",
     "packages/contracts/test/ephemeral.test.mjs": "d97460a125ac6ab7218eb02666d9dc39e1a628188dc1396fcdac5979a3434113",
+    "packages/contracts/test/modes.test.mjs": "c2bdb9cf64d17f3f3e6f3a5cce7b02eb0f735aaadd040cae1b0e0db2a9e8dd22",
     "packages/contracts/tsconfig.json": "af814ce87fe9582d3bec5140eab3576e3e58bd9530f8e1b537e229c530c3438d"
   }
 }
