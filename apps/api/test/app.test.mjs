@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import Fastify from "fastify";
-import { createApp } from "../dist/app.js";
+import { createApp } from "@guildboard/api/app";
 
 const schema = {
   body: {

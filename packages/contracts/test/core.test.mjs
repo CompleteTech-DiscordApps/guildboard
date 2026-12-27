@@ -9,7 +9,7 @@ import {
   validateAcceptedEventV1,
   validateRejectionV1,
   validateSnapshotHeaderV1,
-} from "../dist/index.js";
+} from "@guildboard/contracts";
 const assert = (v) => {
   if (!v) throw new Error("assertion failed");
 };
