@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a local Nginx empty-edge syntax and route experiment for ADR 0402.
 - Add offline systemd service profiles and validation for the planned VPS deployment.
 
 - Add dependency-free deterministic test clock, timer queue and repeatable ID

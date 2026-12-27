@@ -641,6 +641,40 @@
     {
       "id": "DEC-0037",
       "revision": 1,
+      "boundary": "infra/godaddy/nginx/README.md",
+      "old_sha256": "1dcedadea8c5529bcc5dcd327e800494dd0ebf66b6a96bc3b3dc746eb4c52309",
+      "new_sha256": "81cbb563d50daccbad301540b90ff3f566759142720e6fd7f58a93bfef253af7",
+      "rationale": "Document and exercise the local ADR 0402 empty edge without exposing application routes or claiming deployment readiness.",
+      "alternatives": [
+        "Defer the local empty-edge experiment until host integration."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/infra/test_nginx_empty_edge.py"
+      ]
+    },
+    {
+      "id": "DEC-0038",
+      "revision": 1,
+      "boundary": "infra/godaddy/nginx/empty-edge.conf.template",
+      "old_sha256": null,
+      "new_sha256": "d212d0f3716ad53028aada3df9c5fc84a7c99c4a3707caf2b839218ebc843f6a",
+      "rationale": "Document and exercise the local ADR 0402 empty edge without exposing application routes or claiming deployment readiness.",
+      "alternatives": [
+        "Defer the local empty-edge experiment until host integration."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/infra/test_nginx_empty_edge.py"
+      ]
+    },
+    {
+      "id": "DEC-0039",
+      "revision": 1,
       "boundary": "apps/api/src/limits-profile.ts",
       "old_sha256": null,
       "new_sha256": "4efdcd8385460ada0b77c6189d1a24bc5f3d2a31ddded705b1e4527fb0edc646",
@@ -657,7 +691,7 @@
       ]
     },
     {
-      "id": "DEC-0038",
+      "id": "DEC-0040",
       "revision": 1,
       "boundary": "apps/api/src/operation-rate-limit.ts",
       "old_sha256": null,
