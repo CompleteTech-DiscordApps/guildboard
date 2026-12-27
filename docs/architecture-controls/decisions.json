@@ -1939,6 +1939,119 @@
       "test_evidence": [
         "database/test/engine/migration_engine.ts"
       ]
+    },
+    {
+      "id": "DEC-0051",
+      "revision": 4,
+      "boundary": "database/README.md",
+      "old_sha256": "c2212ae94eb75ac3745f76da6f88fe388248895dbf584e8872b7bed236d4cd46",
+      "new_sha256": "9c355669625ba13a00ce45c6697850b37b110855b02ed15944681f62d7c7c439",
+      "rationale": "Document the isolation level set on dedicated storage sessions and failure behavior.",
+      "alternatives": [
+        "Leave the session change implicit."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts"
+      ]
+    },
+    {
+      "id": "DEC-0055",
+      "revision": 7,
+      "boundary": "database/src/admission.ts",
+      "old_sha256": null,
+      "new_sha256": "f4e7558faa71849bac8a12fa77094ade225f3f6effed1694ccecb71175da6ad1",
+      "rationale": "Exclude uncommitted activation from startup and promotion decisions for both schema versions.",
+      "alternatives": [
+        "Rely on the inherited isolation level, which can allow dirty reads."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/engine/migration_engine.ts"
+      ]
+    },
+    {
+      "id": "DEC-0062",
+      "revision": 7,
+      "boundary": "database/src/runner.ts",
+      "old_sha256": null,
+      "new_sha256": "b4383edfbfee3d666d28bbcb9ab82e2258d4df594c73c38a848a341edce3abb2",
+      "rationale": "Set repeatable read after checking idle autocommit so migration and admission checks see committed rows.",
+      "alternatives": [
+        "Check only transaction status, which does not rule out dirty reads."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts"
+      ]
+    },
+    {
+      "id": "DEC-0064",
+      "revision": 7,
+      "boundary": "database/test/admission.test.ts",
+      "old_sha256": null,
+      "new_sha256": "7f125dfda73caff89597b5f34c53298cc7675652f7c70e946091f8fc0514af8d",
+      "rationale": "Require admission to isolate before reads when isolation setup fails.",
+      "alternatives": [
+        "Exercise only active transaction rejection."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts"
+      ]
+    },
+    {
+      "id": "DEC-0066",
+      "revision": 5,
+      "boundary": "database/test/engine/migration_engine.ts",
+      "old_sha256": null,
+      "new_sha256": "c621bdd1e15aba14705cbd0a33e4c8d51dc46218f6c030a0868ed92296fe3d47",
+      "rationale": "Hold activation open on a second connection and confirm isolation before rollback and verified state afterward.",
+      "alternatives": [
+        "Use only simulated journal rows without concurrent updates."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/engine/migration_engine.ts"
+      ]
+    },
+    {
+      "id": "DEC-0067",
+      "revision": 7,
+      "boundary": "database/test/migrations.test.ts",
+      "old_sha256": null,
+      "new_sha256": "fe1877816ceed3ddcdbee3c387effb1687bb1e26a31f8b3c873c098617397d11",
+      "rationale": "Check that migration apply and verify stop when the isolation setting fails.",
+      "alternatives": [
+        "Cover only admission failures."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/migrations.test.ts"
+      ]
     }
   ]
 }
