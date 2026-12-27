@@ -75,23 +75,34 @@ def rules(markup):
     if len(reader.styles) != 1:
         raise ValueError('expected exactly one inline stylesheet')
     groups = {'light': [], 'dark': [], 'forced colors': []}
-    for selector, body in blocks(reader.styles[0]):
-        if selector == '@media (prefers-color-scheme: dark)':
-            groups['dark'].extend(blocks(body))
-        elif selector == '@media (forced-colors: active)':
-            groups['forced colors'].extend(blocks(body))
-        elif selector.startswith('@media'):
-            # Layout queries can apply on top of any of the three palettes.
-            groups.setdefault(selector, []).extend(blocks(body))
-        elif selector.startswith('@'):
-            raise ValueError(f'unsupported conditional or at-rule {selector}')
+    roots = []
+    for prelude, content in blocks(reader.styles[0]):
+        if prelude.startswith('@media'):
+            theme = {'@media (prefers-color-scheme: dark)': 'dark',
+                     '@media (forced-colors: active)': 'forced colors'}.get(prelude, prelude)
+            entries = blocks(content)
+        elif prelude.startswith('@'):
+            raise ValueError(f'unsupported conditional or at-rule {prelude}')
         else:
-            groups['light'].append((selector, body))
-    for group in groups.values():
-        for selector, body in group:
+            theme = 'light'  # Unconditional rules apply to every palette.
+            entries = [(prelude, content)]
+        for selector, body in entries:
             if selector.startswith('@') or '{' in body or '}' in body:
                 raise ValueError(f'unsupported nested rule {selector}')
-    return groups
+            groups.setdefault(theme, []).append((selector, body))
+            if selector == ':root':
+                roots.append((theme, declarations(body)))
+    return groups, roots
+
+
+def root_palette(roots, scheme, forced=False):
+    # All supported roots have equal specificity. Replay matching rules in
+    # stylesheet order, including the scheme when forced colors are active.
+    palette = {}
+    for theme, values in roots:
+        if theme in ('light', scheme) or (forced and theme == 'forced colors'):
+            palette.update(values)
+    return palette
 
 
 def property_for(group, selector, prop):
@@ -119,7 +130,7 @@ def contrast(first, second):
 
 def contrast_errors(markup):
     try:
-        groups = rules(markup)
+        groups, roots = rules(markup)
     except ValueError as exc:
         return [f'unsupported CSS: {exc}']
     errors = []
@@ -135,6 +146,12 @@ def contrast_errors(markup):
     for theme, group in groups.items():
         for selectors, body in group:
             for prop, value in declaration_list(body):
+                # Any selector could fade a measured element or its ancestor.
+                # Only literal full opacity keeps the opaque contrast model valid.
+                full_opacity = r'(?:1(?:\.0+)?|100(?:\.0+)?%)'
+                if ((prop == 'opacity' and not re.fullmatch(full_opacity, value))
+                        or (prop in ('filter', '-webkit-filter') and value != 'none')):
+                    errors.append(f'{theme} unsupported {selectors} {prop}: {value}')
                 tracked = prop in ('all', 'color', 'background', 'background-color',
                                    'border', 'border-color') or prop.startswith(('border-', 'background-'))
                 # Radius does not change the existence or color of a border.
@@ -229,7 +246,6 @@ def contrast_errors(markup):
                               f'{prop} override {value!r}')
 
     names = ('--surface', '--backdrop', '--text', '--muted', '--border', '--error')
-    base = {name: property_for(groups['light'], ':root', name) for name in names}
     pairs = [
         ('context text', '--muted', '--surface', 4.5),
         ('hint text', '--muted', '--surface', 4.5),
@@ -257,15 +273,10 @@ def contrast_errors(markup):
                               f'{selectors} override of {name}')
 
     for theme in ('light', 'dark'):
-        palette = base.copy()
-        if theme == 'dark':
-            for name in names:
-                override = property_for(groups['dark'], ':root', name)
-                if override is not None:
-                    palette[name] = override
+        palette = root_palette(roots, theme)
         for label, foreground, background, threshold in pairs:
             try:
-                ratio = contrast(palette[foreground], palette[background])
+                ratio = contrast(palette.get(foreground), palette.get(background))
                 if ratio < threshold:
                     errors.append(f'{theme} {label}: {foreground} on {background} '
                                   f'contrast {ratio:.6f} is below {threshold}:1')
@@ -274,11 +285,13 @@ def contrast_errors(markup):
 
     forced = {'--surface': 'Canvas', '--backdrop': 'Canvas', '--text': 'CanvasText',
               '--muted': 'CanvasText', '--border': 'ButtonText', '--error': 'CanvasText'}
-    for name, expected in forced.items():
-        value = property_for(groups['forced colors'], ':root', name)
-        if value != expected:
-            errors.append(f'forced colors {affected_pairs(name)}: {name} must be {expected}, '
-                          f'got {value!r}')
+    for scheme in ('light', 'dark'):
+        palette = root_palette(roots, scheme, forced=True)
+        for name, expected in forced.items():
+            value = palette.get(name)
+            if value != expected:
+                errors.append(f'forced colors ({scheme}) {affected_pairs(name)}: '
+                              f'{name} must be {expected}, got {value!r}')
     return errors
 
 
@@ -307,6 +320,41 @@ class ShellContrastTests(unittest.TestCase):
         errors = self.assert_mutation('--muted: #c1cde0;', '--muted: #222222;',
                                       'dark', 'context text', '--muted', '--surface')
         self.assertFalse(any(error.startswith('light ') for error in errors), errors)
+
+    def test_late_base_token_wins_in_dark_and_forced_colors(self):
+        errors = self.assert_mutation('</style>', ':root { --border: #192438; }</style>',
+                                      'dark read-only field border', 'contrast 1.000000')
+        for scheme in ('light', 'dark'):
+            self.assertTrue(any(f'forced colors ({scheme})' in error and '--border' in error
+                                for error in errors), errors)
+
+    def test_dark_tokens_can_override_earlier_forced_colors(self):
+        dark = self.markup.index('@media (prefers-color-scheme: dark)')
+        forced = self.markup.index('@media (forced-colors: active)')
+        end = self.markup.index('* { box-sizing:', forced)
+        errors = self.assert_mutation(self.markup[dark:end],
+                                      self.markup[forced:end] + self.markup[dark:forced],
+                                      'forced colors (dark)', 'context text', '--muted', '#c1cde0')
+        self.assertFalse(any('forced colors (light)' in error for error in errors), errors)
+
+    def test_faded_unavailable_and_read_only_controls_are_rejected(self):
+        self.assert_mutation('cursor: default;', 'cursor: default; opacity: 0.1;',
+                             'button[aria-disabled="true"]', 'input[readonly]', 'opacity', '0.1')
+
+    def test_opacity_on_controls_and_ancestors_in_each_theme(self):
+        for selector, value in (('body', '50%'), ('.panel', 'var(--fade)'),
+                                ('#note-form', '0'), ('.hint', 'inherit'), ('input', '.2')):
+            self.assert_override_in_each_theme(selector, 'opacity', value, 'unsupported')
+        self.assert_mutation('</style>', '@media (min-width: 48rem) { main { OPACITY: .2 } }</style>',
+                             'min-width', 'main', 'opacity')
+
+    def test_opacity_filters_are_rejected(self):
+        self.assert_override_in_each_theme('main', 'filter', 'opacity(10%)', 'unsupported')
+        self.assert_override_in_each_theme('input', '-webkit-filter', 'var(--effect)', 'unsupported')
+
+    def test_explicit_full_opacity_is_supported(self):
+        rule = 'main { opacity: 100%; } input { opacity: 1.0; }'
+        self.assertEqual([], contrast_errors(self.markup.replace('</style>', rule + '</style>')))
 
     def test_missing_unavailable_save_override(self):
         self.assert_mutation('#save[aria-disabled="true"], ', '',
