@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Validate service-specific Discord configuration with names-only diagnostics.
+
 - Add offline systemd service profiles and validation for the planned VPS deployment.
 
 - Add dependency-free deterministic test clock, timer queue and repeatable ID
