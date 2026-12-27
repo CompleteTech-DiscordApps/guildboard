@@ -5,6 +5,7 @@ import {
   parsePresenceUpdateV1,
   parseReconnectResumeV1,
   validateReceiptV1,
+  validatePresenceUpdateV1,
   validateAcceptedEventV1,
   validateRejectionV1,
   validateSnapshotHeaderV1,
@@ -120,3 +121,34 @@ const header = {
 assert(validateSnapshotHeaderV1(header));
 assert(!validateSnapshotHeaderV1({ ...header, contentDigest: "A".repeat(64) }));
 assert(!validateSnapshotHeaderV1({ ...header, extra: 1 }));
+
+for (const [fixture, parse] of [
+  [command, (text) => parseCommandV1(text, registry)],
+  [presence, parsePresenceUpdateV1],
+  [resume, parseReconnectResumeV1],
+]) {
+  const withVersion = (token) =>
+    parse(JSON.stringify(fixture).replace('"version":1', '"version":' + token));
+  for (const token of ["1.0000000000000001", "1.9999999999999999", "1e-400", "1.5", '"1"'])
+    assert(withVersion(token).code === "INVALID_MESSAGE");
+  for (const token of ["1", "1.00", "10e-1", "0.010E+2"]) assert(withVersion(token).ok);
+  for (const token of ["2", "20e-1", "-1", "0e-400", "1e400"])
+    assert(withVersion(token).code === "UNSUPPORTED_VERSION");
+}
+assert(
+  parseReconnectResumeV1(
+    JSON.stringify(resume).replace('"version":1', '"\\u0076ersion": 1.0000000000000001'),
+  ).code === "INVALID_MESSAGE",
+);
+assert(
+  parseReconnectResumeV1(JSON.stringify({ ...resume, version: 2, extra: 1 })).code ===
+    "INVALID_MESSAGE",
+);
+
+assert(validatePresenceUpdateV1({ ...presence, selectedElementIds: [] }));
+assert(!validatePresenceUpdateV1({ ...presence, selectedElementIds: new Array(1) }));
+const inherited = Object.setPrototypeOf(new Array(1), [id]);
+assert(!validatePresenceUpdateV1({ ...presence, selectedElementIds: inherited }));
+
+const nested = JSON.stringify({ ...command, payload: { version: 1.5 } });
+assert(parseCommandV1(nested, { example: (v) => v.version === 1.5 }).ok);

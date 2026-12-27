@@ -162,6 +162,17 @@ export function validateReconnectResumeV1(v: unknown): v is ReconnectResumeV1 {
       (isUuid(v.lastLineageId) && isCounterV1(v.lastRevision)))
   );
 }
+function validSelection(ids: unknown): ids is string[] {
+  if (!Array.isArray(ids) || ids.length > DEFAULT_MAX_SELECTION) return false;
+  const seen = new Set<string>();
+  for (let i = 0; i < ids.length; i++) {
+    if (!Object.hasOwn(ids, i)) return false;
+    const id: unknown = ids[i];
+    if (!isUuid(id) || seen.has(id)) return false;
+    seen.add(id);
+  }
+  return true;
+}
 export function validatePresenceUpdateV1(v: unknown): v is PresenceUpdateV1 {
   return (
     closed(v, ["version", "type", "boardId", "cursor", "selectedElementIds"]) &&
@@ -169,15 +180,13 @@ export function validatePresenceUpdateV1(v: unknown): v is PresenceUpdateV1 {
     v.type === "presence.update" &&
     isUuid(v.boardId) &&
     point(v.cursor) &&
-    Array.isArray(v.selectedElementIds) &&
-    v.selectedElementIds.length <= DEFAULT_MAX_SELECTION &&
-    v.selectedElementIds.every(isUuid) &&
-    new Set(v.selectedElementIds).size === v.selectedElementIds.length
+    validSelection(v.selectedElementIds)
   );
 }
 
 // Scan JSON before object mapping, comparing decoded member names at every depth.
-function noDuplicateKeys(text: string): boolean {
+function scanVersion(text: string): string | undefined {
+  let token: string | undefined;
   let i = 0;
   let depth = 0;
   const ws = () => {
@@ -192,7 +201,7 @@ function noDuplicateKeys(text: string): boolean {
     }
     throw Error("string");
   };
-  const val = (): void => {
+  const val = (isVersion = false): void => {
     ws();
     if (++depth > 128) throw Error("depth");
     const c = text[i];
@@ -209,7 +218,7 @@ function noDuplicateKeys(text: string): boolean {
           keys.add(k);
           ws();
           if (text[i++] !== ":") throw Error("colon");
-          val();
+          val(depth === 1 && k === "version");
           ws();
           if (text[i] !== ",") break;
           i++;
@@ -234,31 +243,40 @@ function noDuplicateKeys(text: string): boolean {
           text.slice(i),
         );
       if (!match) throw Error("value");
+      if (isVersion) token = match[0];
       i += match[0].length;
     }
     depth--;
   };
-  try {
-    val();
-    ws();
-    return i === text.length;
-  } catch {
-    return false;
-  }
+  val();
+  ws();
+  return i === text.length ? token : undefined;
+}
+
+// Compare the decimal point with the last nonzero digit before JSON.parse rounds.
+// Even an overflowing exponent only shifts the point beyond the bounded token.
+function classifyVersion(token: string): "v1" | "unsupported" | "invalid" {
+  const parts = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(token);
+  if (!parts) return "invalid";
+  const [, sign, whole, fraction = "", exponent = "0"] = parts;
+  const digits = (whole + fraction).replace(/^0+/, "");
+  if (!digits) return "unsupported"; // Zero at any exponent.
+  let end = digits.length;
+  while (digits[end - 1] === "0") end--;
+  const point = digits.length - fraction.length + Number(exponent);
+  if (point < end) return "invalid";
+  return !sign && point === 1 && digits[0] === "1" ? "v1" : "unsupported";
 }
 function parse<T>(text: string, limit: number, validator: (v: unknown) => v is T): Result<T> {
   if (new TextEncoder().encode(text).length > limit)
     return { ok: false, code: "PAYLOAD_TOO_LARGE" };
-  if (!noDuplicateKeys(text)) return { ok: false, code: "INVALID_MESSAGE" };
   try {
+    const token = scanVersion(text);
+    const kind = token === undefined ? "invalid" : classifyVersion(token);
+    if (kind === "invalid") return { ok: false, code: "INVALID_MESSAGE" };
     const v: unknown = JSON.parse(text);
-    if (validator(v)) return { ok: true, value: v };
-    if (
-      object(v) &&
-      Number.isInteger(v.version) &&
-      v.version !== 1 &&
-      validator({ ...v, version: 1 })
-    )
+    if (kind === "v1" && validator(v)) return { ok: true, value: v };
+    if (kind === "unsupported" && object(v) && validator({ ...v, version: 1 }))
       return { ok: false, code: "UNSUPPORTED_VERSION" };
   } catch {
     /* invalid JSON or validator failure */
