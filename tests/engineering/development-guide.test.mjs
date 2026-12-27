@@ -93,3 +93,32 @@ test("development guide references existing root package scripts", () => {
   const { scripts: actual } = JSON.parse(readFileSync("package.json", "utf8"));
   assert.deepEqual(missingScripts(guide, actual), []);
 });
+
+test("matches tilde fences by character and minimum length and skips non-shell content", () => {
+  const guide = [
+    "~~~sh",
+    "npm run absent",
+    "~~~~",
+    "~~~~json",
+    "```",
+    "~~~",
+    "`npm run ignored`",
+    "~~~~",
+    "~~~Bash example",
+    "npm run missing",
+    "~~~",
+  ].join("\r\n");
+  assert.deepEqual(missingScripts(guide, scripts), ["absent", "missing"]);
+});
+
+test("folds line breaks within inline commands only", () => {
+  const guide = [
+    "Use `npm run\nmissing` and ``npm\r\nrun-script absent``.",
+    "Try `npm run\nlint`.",
+    "```sh",
+    "npm run",
+    "unrelated",
+    "```",
+  ].join("\n");
+  assert.deepEqual(missingScripts(guide, scripts), ["absent", "missing"]);
+});

@@ -15,19 +15,48 @@ function consumeOptions(words, start) {
   return { index: i, stopped: false };
 }
 
-// Inspect shell examples and inline code, not prose about npm.
-export function missingScripts(markdown, scripts) {
-  const code = [
-    ...markdown.matchAll(/^[ \t]*(`{3,})([^\n]*)\n([\s\S]*?)^[ \t]*\1`*[ \t]*\r?$|`([^`\n]+)`/gm),
-  ]
-    .map((match) => {
-      if (match[1] !== undefined) {
-        const tag = match[2].trim().split(/\s+/)[0].toLowerCase();
-        return shellFences.has(tag) ? match[3] : "";
+// Match fences before inline spans so backticks inside other languages stay literal.
+function guideCode(markdown) {
+  const code = [];
+  const paragraph = [];
+  let fence;
+  let shell;
+
+  function flushParagraph() {
+    // Markdown turns line endings inside a code span into spaces.
+    const spans = paragraph.join(" ").matchAll(/(?<!`)(`+)(?!`)(.*?)(?<!`)\1(?!`)/g);
+    for (const span of spans) code.push(span[2]);
+    paragraph.length = 0;
+  }
+
+  for (const line of markdown.split(/\r\n?|\n/)) {
+    if (fence) {
+      const close = line.trim();
+      if (close.startsWith(fence) && /^(`+|~+)$/.test(close)) {
+        fence = undefined;
+      } else if (shell) {
+        code.push(line);
       }
-      return match[4];
-    })
-    .join("\n");
+      continue;
+    }
+
+    const open = line.match(/^[ \t]*(`{3,}|~{3,})(.*)$/);
+    if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
+      flushParagraph();
+      fence = open[1];
+      shell = shellFences.has(open[2].trim().split(/\s+/)[0].toLowerCase());
+    } else if (!line.trim()) {
+      flushParagraph();
+    } else {
+      paragraph.push(line);
+    }
+  }
+  flushParagraph();
+  return code.join("\n");
+}
+
+export function missingScripts(markdown, scripts) {
+  const code = guideCode(markdown);
   const missing = new Set();
   for (const match of code.matchAll(/(?:^|[\s;&|`(])npm[ \t]+([^\n;&|`)]*)/g)) {
     const raw = match[1].trim();
