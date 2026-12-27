@@ -80,6 +80,11 @@
       "issue": 605,
       "kind": "resolved_incident",
       "reason": "Bounded audit logical-input rejection correction completed in merged PR #606 at ef8745c89f7ac089c5f6c9f218ae8f218f49242c. Acceptance: https://github.com/CompleteTech-DiscordApps/guildboard/issues/605#issuecomment-6997539410. Patched local synthetic-codec checks, exact-merge hosted CI and fresh functional/defensive reviews only; full #313/#314 durable custody, retention, independent acceptance and runtime adapter requirements remain open."
+    },
+    {
+      "issue": 637,
+      "kind": "resolved_incident",
+      "reason": "Merged PR #642 (4a2d00ac8becb90af6c7ae2b48bf87c8d5f77b4b) fixed Escape dismissal of viewer context menus and restored canvas focus in the pinned Excalidraw fixture. The synthetic browser trials in docs/research/canvas-feasibility.md do not establish Discord client, assistive technology, physical input or full #98 acceptance."
     }
   ]
 }
