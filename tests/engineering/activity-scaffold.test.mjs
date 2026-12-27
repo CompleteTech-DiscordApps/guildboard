@@ -2,9 +2,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { App, ErrorBoundary } from "../../apps/activity/src/app.ts";
 
@@ -15,7 +14,7 @@ test("Activity shell renders a clear unavailable state without board data", () =
   assert.doesNotMatch(html, /<canvas|<button/i);
 });
 
-test("Activity announces recovery without displaying the render error", (t) => {
+test("Activity announces recovery without displaying the render error", async (t) => {
   // Server rendering bypasses error boundaries. Supply the DOM operations
   // React needs to mount this text-only fallback with the client renderer.
   const document = { createElement: element, addEventListener() {} };
@@ -39,8 +38,9 @@ test("Activity announces recovery without displaying the render error", (t) => {
     };
   }
   globalThis.window = { document, HTMLIFrameElement: class {} };
-  t.after(async () => {
-    await new Promise(setImmediate);
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  t.after(() => {
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
     delete globalThis.window;
   });
   const container = element("div");
@@ -51,7 +51,9 @@ test("Activity announces recovery without displaying the render error", (t) => {
   const caught = [];
   const root = createRoot(container, { onCaughtError: (error) => caught.push(error) });
   try {
-    flushSync(() => root.render(createElement(ErrorBoundary, null, createElement(BrokenChild))));
+    await act(async () => {
+      root.render(createElement(ErrorBoundary, null, createElement(BrokenChild)));
+    });
     assert.deepEqual(caught, [failure]);
     const [main] = container.children;
     const alert = main.children.find((child) => child.attributes.role === "alert");
@@ -59,7 +61,7 @@ test("Activity announces recovery without displaying the render error", (t) => {
     for (const child of main.children)
       assert.doesNotMatch(child.textContent, /private render detail/);
   } finally {
-    root.unmount();
+    await act(async () => root.unmount());
   }
 });
 
