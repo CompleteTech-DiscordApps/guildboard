@@ -127,16 +127,56 @@ test("refusals preserve all state", () => {
   assert.deepEqual(s, before);
 });
 
+test("the board accepts 50 live requests and frees a slot at the oldest expiry", () => {
+  let s = state();
+  const start = ctx().now;
+  for (let i = 1; i <= 50; i++) {
+    const reader = { ...ctx(), actor: `u${i}`, now: start + (i - 1) * 1000 };
+    const queued = transition(s, reader, { ...submit, requestId: `r${i}` });
+    assert.equal(queued.outcome, "ALLOW");
+    s = queued.state;
+    assert.equal(s.requests.length, i);
+  }
+
+  const expiry = start + 15 * 60000;
+  const reader = { ...ctx(), actor: "u51", now: expiry - 1 };
+  const request = { ...submit, requestId: "r51" };
+  const before = structuredClone(s);
+  assert.deepEqual(transition(s, reader, request), { outcome: "RATE_LIMITED", state: before });
+  assert.deepEqual(s, before);
+
+  const retry = transition(s, { ...reader, now: expiry }, request);
+  assert.equal(retry.outcome, "ALLOW");
+  assert.deepEqual(retry.state.requests, [
+    ...before.requests.slice(1),
+    { id: request.requestId, user: reader.actor, epoch: s.epoch, at: expiry },
+  ]);
+});
+
 test("replacement requests, queue rate, direct grant, lockdown and generation overflow", () => {
   let s = transition(state(), ctx(), submit).state;
-  assert.equal(transition(s, ctx(), submit).outcome, "CONFLICT");
+  const pending = structuredClone(s);
+  assert.deepEqual(transition(s, ctx(), { ...submit, requestId: "new" }), {
+    outcome: "CONFLICT",
+    state: pending,
+  });
+  assert.deepEqual(s, pending);
   assert.equal(transition(s, mod(), { ...approve, requestId: "wrong" }).outcome, "CONFLICT");
   s = transition(s, ctx(), { kind: "withdraw", requestId: "r" }).state;
-  assert.equal(
-    transition(s, { ...ctx(), now: 2000 }, { kind: "submit", requestId: "new" }).outcome,
-    "RATE_LIMITED",
-  );
-  s = transition(s, { ...ctx(), now: 11000 }, { kind: "submit", requestId: "new" }).state;
+  const withdrawn = structuredClone(s);
+  assert.deepEqual(transition(s, { ...ctx(), now: 11000 }, submit), {
+    outcome: "CONFLICT",
+    state: withdrawn,
+  });
+  assert.deepEqual(s, withdrawn);
+  assert.deepEqual(transition(s, { ...ctx(), now: 10999 }, { ...submit, requestId: "new" }), {
+    outcome: "RATE_LIMITED",
+    state: withdrawn,
+  });
+  assert.deepEqual(s, withdrawn);
+  const replacement = transition(s, { ...ctx(), now: 11000 }, { ...submit, requestId: "new" });
+  assert.equal(replacement.outcome, "ALLOW");
+  s = replacement.state;
   const issued = transition(
     s,
     { ...mod(), now: 11000 },
@@ -235,6 +275,29 @@ test("serialized competing approvals and fresh evidence fail closed", () => {
 
 const issue: Command = { kind: "issue", target: "u", grantId: "x" };
 
+test("a direct grant blocks submission until its expiry", () => {
+  const issued = transition(state(), mod(), issue);
+  assert.equal(issued.outcome, "ALLOW");
+  const reader = { ...ctx(), expectedGeneration: issued.state.boardGeneration };
+  const expiry = reader.now + 600000;
+  const before = structuredClone(issued.state);
+  assert.deepEqual(transition(issued.state, { ...reader, now: expiry - 1 }, submit), {
+    outcome: "FORBIDDEN",
+    state: before,
+  });
+  assert.deepEqual(issued.state, before);
+  assert.equal(transition(issued.state, { ...reader, now: expiry }, submit).outcome, "ALLOW");
+});
+
+test("lockdown blocks approval without changing the pending request", () => {
+  const pending = transition(state(), ctx(), submit);
+  assert.equal(pending.outcome, "ALLOW");
+  const locked = { ...pending.state, lockdown: true };
+  const before = structuredClone(locked);
+  assert.deepEqual(transition(locked, mod(), approve), { outcome: "FORBIDDEN", state: before });
+  assert.deepEqual(locked, before);
+});
+
 test("revocation and cleanup preserve an unswept grant replaced at its deadline", () => {
   const first = transition(state(), mod(), { ...issue, minutes: 1 });
   assert.equal(first.outcome, "ALLOW");
@@ -276,6 +339,7 @@ for (const [command, actor] of [
     const cases: [BoardState, Context, string][] = [
       [{ ...state(), mode: "open" }, actor(), "FORBIDDEN"],
       [{ ...state(), mode: "locked" }, actor(), "FORBIDDEN"],
+      [{ ...state(), lockdown: true }, actor(), "FORBIDDEN"],
       [state(), { ...actor(), board: "other" }, "NOT_FOUND"],
       [state(), { ...actor(), lineage: "other" }, "NOT_FOUND"],
       [state(), { ...actor(), actionRestricted: true }, "FORBIDDEN"],
