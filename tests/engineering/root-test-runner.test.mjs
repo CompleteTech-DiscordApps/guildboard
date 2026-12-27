@@ -64,3 +64,9 @@ for (const name of ["routes/[boardId]/board.test.mjs", "nested/network-test-v1.0
     }
   });
 }
+
+test("documented setup installs the standalone database dependencies before root tests", () => {
+  const lines = fs.readFileSync("docs/development.md", "utf8").split("\n");
+  const install = lines.indexOf("npm ci --ignore-scripts --prefix database");
+  assert.ok(install >= 0 && install < lines.indexOf("npm test"));
+});

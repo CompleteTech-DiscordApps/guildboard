@@ -88,6 +88,14 @@ test("checks punctuation in unquoted script names", () => {
   );
 });
 
+test("guide checks cover both root test commands alongside database setup", () => {
+  const guide = readFileSync("docs/development.md", "utf8");
+  const referenced = missingScripts(guide, {});
+  assert.ok(referenced.includes("test:engineering"));
+  assert.ok(referenced.includes("test"));
+  assert.ok(guide.includes("`database/test/`"));
+});
+
 test("development guide references existing root package scripts", () => {
   const guide = readFileSync("docs/development.md", "utf8");
   const { scripts: actual } = JSON.parse(readFileSync("package.json", "utf8"));

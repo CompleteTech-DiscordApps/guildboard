@@ -17,7 +17,11 @@ spec.loader.exec_module(scan)
 
 class SecurityScans(unittest.TestCase):
     def make_projects(self):
-        projects = {'audit-root': scan.ROOT, 'audit-canvas': scan.ROOT / 'research-fixtures/canvas'}
+        projects = {
+            'audit-root': scan.ROOT,
+            'audit-canvas': scan.ROOT / 'research-fixtures/canvas',
+            'audit-database': scan.ROOT / 'database',
+        }
         for kind, project in projects.items():
             project.mkdir(parents=True, exist_ok=True)
             (project / 'package.json').write_text(json.dumps({'name': kind}))
@@ -54,7 +58,7 @@ class SecurityScans(unittest.TestCase):
                     runner.reset_mock()
                     self.assertEqual(scan.main(), 1)
                     self.assertEqual([call.args[0] for call in runner.call_args_list],
-                                     ['secret', 'static', 'audit-root'])
+                                     ['secret', 'static', 'audit-root', 'audit-database'])
                     project.unlink()
                     target.rename(project)
 
@@ -102,10 +106,10 @@ class SecurityScans(unittest.TestCase):
                 scan.unexcepted('secret', [digest], [bad], date(2026, 12, 26))
 
     def test_all_scans_run_even_when_one_fails(self):
-        with patch.object(scan, 'run_scan', side_effect=[False, True, True, True]) as runner:
+        with patch.object(scan, 'run_scan', side_effect=[False, True, True, True, True]) as runner:
             self.assertEqual(scan.main(), 1)
             self.assertEqual([call.args[0] for call in runner.call_args_list],
-                             ['secret', 'static', 'audit-root', 'audit-canvas'])
+                             ['secret', 'static', 'audit-root', 'audit-canvas', 'audit-database'])
 
     def test_published_scanner_pin(self):
         workflow = (path.parents[2] / '.github/workflows/security-scans.yml').read_text()
@@ -125,10 +129,10 @@ class SecurityScans(unittest.TestCase):
                 return True
             with patch.object(scan, 'run_scan', side_effect=inspect) as runner:
                 self.assertEqual(scan.main(), 0)
-                self.assertEqual(runner.call_count, 4)
+                self.assertEqual(runner.call_count, 5)
                 (Path(directory) / '.gitleaksignore').write_text('ignored')
                 self.assertEqual(scan.main(), 1)
-                self.assertEqual(runner.call_count, 7)
+                self.assertEqual(runner.call_count, 9)
 
     def test_audits_enforce_full_scope_and_reject_project_config(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(scan, 'ROOT', Path(directory)), \
@@ -148,12 +152,12 @@ class SecurityScans(unittest.TestCase):
                 self.assertIn('NPM_CONFIG_GLOBALCONFIG', env)
             (Path(directory) / '.npmrc').write_text('omit=dev')
             self.assertEqual(scan.main(), 1)
-            self.assertEqual(runner.call_count, 6)
+            self.assertEqual(runner.call_count, 7)
             (Path(directory) / '.npmrc').unlink()
             canvas = Path(directory) / 'research-fixtures/canvas'
             (canvas / '.npmrc').write_text('registry=https://example.invalid/')
             self.assertEqual(scan.main(), 1)
-            self.assertEqual(runner.call_count, 9)
+            self.assertEqual(runner.call_count, 11)
 
     def test_shrinkwrap_blocks_only_the_affected_audit(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(scan, 'ROOT', Path(directory)), \
