@@ -607,6 +607,40 @@
     {
       "id": "DEC-0035",
       "revision": 1,
+      "boundary": "infra/godaddy/release/README.md",
+      "old_sha256": null,
+      "new_sha256": "5da51fd03dded1df12efae1084bc73bec0547c5c4257b06bee8a8c4f15e0ecb7",
+      "rationale": "Add an offline temporary-directory rehearsal of the T10 release contract; live deployment remains gated on verified adapters and review.",
+      "alternatives": [
+        "Defer the rehearsal until live deployment integration."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t10_release.py"
+      ]
+    },
+    {
+      "id": "DEC-0036",
+      "revision": 1,
+      "boundary": "infra/godaddy/release/release.py",
+      "old_sha256": null,
+      "new_sha256": "78e00911a0665ee170e8775455ae0dafc974b7e53e760fbd86b962f739d723a2",
+      "rationale": "Add an offline temporary-directory rehearsal of the T10 release contract; live deployment remains gated on verified adapters and review.",
+      "alternatives": [
+        "Defer the rehearsal until live deployment integration."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t10_release.py"
+      ]
+    },
+    {
+      "id": "DEC-0037",
+      "revision": 1,
       "boundary": "database/README.md",
       "old_sha256": "c2212ae94eb75ac3745f76da6f88fe388248895dbf584e8872b7bed236d4cd46",
       "new_sha256": "9a5fa88e623977bc79019a4723dc80c20a977625f9c721ebed2d586f6614a2c2",
@@ -628,7 +662,7 @@
       ]
     },
     {
-      "id": "DEC-0036",
+      "id": "DEC-0038",
       "revision": 1,
       "boundary": "database/migrations/0002_storage_and_migration_journal.sql",
       "old_sha256": null,
@@ -651,7 +685,7 @@
       ]
     },
     {
-      "id": "DEC-0037",
+      "id": "DEC-0039",
       "revision": 1,
       "boundary": "database/package-lock.json",
       "old_sha256": null,
@@ -674,7 +708,7 @@
       ]
     },
     {
-      "id": "DEC-0038",
+      "id": "DEC-0040",
       "revision": 1,
       "boundary": "database/package.json",
       "old_sha256": null,
@@ -697,7 +731,7 @@
       ]
     },
     {
-      "id": "DEC-0039",
+      "id": "DEC-0041",
       "revision": 1,
       "boundary": "database/src/admission.ts",
       "old_sha256": null,
@@ -720,7 +754,7 @@
       ]
     },
     {
-      "id": "DEC-0040",
+      "id": "DEC-0042",
       "revision": 1,
       "boundary": "database/src/cli.ts",
       "old_sha256": null,
@@ -743,7 +777,7 @@
       ]
     },
     {
-      "id": "DEC-0041",
+      "id": "DEC-0043",
       "revision": 1,
       "boundary": "database/src/client.ts",
       "old_sha256": null,
@@ -766,7 +800,7 @@
       ]
     },
     {
-      "id": "DEC-0042",
+      "id": "DEC-0044",
       "revision": 1,
       "boundary": "database/src/counters.ts",
       "old_sha256": null,
@@ -789,7 +823,7 @@
       ]
     },
     {
-      "id": "DEC-0043",
+      "id": "DEC-0045",
       "revision": 1,
       "boundary": "database/src/errors.ts",
       "old_sha256": null,
@@ -812,7 +846,7 @@
       ]
     },
     {
-      "id": "DEC-0044",
+      "id": "DEC-0046",
       "revision": 1,
       "boundary": "database/src/index.ts",
       "old_sha256": null,
@@ -835,7 +869,7 @@
       ]
     },
     {
-      "id": "DEC-0045",
+      "id": "DEC-0047",
       "revision": 1,
       "boundary": "database/src/migrations.ts",
       "old_sha256": null,
@@ -858,7 +892,7 @@
       ]
     },
     {
-      "id": "DEC-0046",
+      "id": "DEC-0048",
       "revision": 1,
       "boundary": "database/src/runner.ts",
       "old_sha256": null,
@@ -881,7 +915,7 @@
       ]
     },
     {
-      "id": "DEC-0047",
+      "id": "DEC-0049",
       "revision": 1,
       "boundary": "database/src/transport.ts",
       "old_sha256": null,
@@ -904,7 +938,7 @@
       ]
     },
     {
-      "id": "DEC-0048",
+      "id": "DEC-0050",
       "revision": 1,
       "boundary": "database/test/admission.test.ts",
       "old_sha256": null,
@@ -927,7 +961,7 @@
       ]
     },
     {
-      "id": "DEC-0049",
+      "id": "DEC-0051",
       "revision": 1,
       "boundary": "database/test/counters-and-client.test.ts",
       "old_sha256": null,
@@ -950,7 +984,7 @@
       ]
     },
     {
-      "id": "DEC-0050",
+      "id": "DEC-0052",
       "revision": 1,
       "boundary": "database/test/engine/migration_engine.ts",
       "old_sha256": null,
@@ -973,7 +1007,7 @@
       ]
     },
     {
-      "id": "DEC-0051",
+      "id": "DEC-0053",
       "revision": 1,
       "boundary": "database/test/migrations.test.ts",
       "old_sha256": null,
@@ -996,7 +1030,7 @@
       ]
     },
     {
-      "id": "DEC-0052",
+      "id": "DEC-0054",
       "revision": 1,
       "boundary": "database/test/transport.test.ts",
       "old_sha256": null,
@@ -1019,7 +1053,7 @@
       ]
     },
     {
-      "id": "DEC-0053",
+      "id": "DEC-0055",
       "revision": 1,
       "boundary": "database/tsconfig.json",
       "old_sha256": null,
@@ -1042,7 +1076,7 @@
       ]
     },
     {
-      "id": "DEC-0035",
+      "id": "DEC-0037",
       "revision": 2,
       "boundary": "database/README.md",
       "old_sha256": "c2212ae94eb75ac3745f76da6f88fe388248895dbf584e8872b7bed236d4cd46",
@@ -1064,7 +1098,7 @@
       ]
     },
     {
-      "id": "DEC-0036",
+      "id": "DEC-0038",
       "revision": 2,
       "boundary": "database/migrations/0002_storage_and_migration_journal.sql",
       "old_sha256": null,
@@ -1086,7 +1120,7 @@
       ]
     },
     {
-      "id": "DEC-0039",
+      "id": "DEC-0041",
       "revision": 2,
       "boundary": "database/src/admission.ts",
       "old_sha256": null,
@@ -1108,7 +1142,7 @@
       ]
     },
     {
-      "id": "DEC-0040",
+      "id": "DEC-0042",
       "revision": 2,
       "boundary": "database/src/cli.ts",
       "old_sha256": null,
@@ -1130,7 +1164,7 @@
       ]
     },
     {
-      "id": "DEC-0045",
+      "id": "DEC-0047",
       "revision": 2,
       "boundary": "database/src/migrations.ts",
       "old_sha256": null,
@@ -1152,7 +1186,7 @@
       ]
     },
     {
-      "id": "DEC-0046",
+      "id": "DEC-0048",
       "revision": 2,
       "boundary": "database/src/runner.ts",
       "old_sha256": null,
@@ -1174,7 +1208,7 @@
       ]
     },
     {
-      "id": "DEC-0048",
+      "id": "DEC-0050",
       "revision": 2,
       "boundary": "database/test/admission.test.ts",
       "old_sha256": null,
@@ -1196,7 +1230,7 @@
       ]
     },
     {
-      "id": "DEC-0050",
+      "id": "DEC-0052",
       "revision": 2,
       "boundary": "database/test/engine/migration_engine.ts",
       "old_sha256": null,
@@ -1218,7 +1252,7 @@
       ]
     },
     {
-      "id": "DEC-0051",
+      "id": "DEC-0053",
       "revision": 2,
       "boundary": "database/test/migrations.test.ts",
       "old_sha256": null,
