@@ -14,6 +14,7 @@ const update = (x = 1) =>
 function setup(
   beforeSend?: (frame: string) => void,
   budgets: { userBytes?: number; boardBytes?: number } = {},
+  afterSend?: () => void,
 ) {
   let now = 0;
   const denied = new Set<string>();
@@ -35,6 +36,7 @@ function setup(
       if (denied.has(peer.id)) return false;
       if (frame) beforeSend?.(frame);
       send(frame);
+      if (frame) afterSend?.();
       return true;
     },
   );
@@ -387,6 +389,30 @@ test("backpressure inside the release fence defers the current durable frame", (
   room.backpressure("b", false);
   room.flush("b");
   assert.deepEqual(sent, ["b:event"]);
+});
+
+test("drain inside the fence retries the deferred durable head exactly once", () => {
+  let pause = true;
+  const { room, sent, closed } = setup(
+    () => {
+      if (pause) room.backpressure("b", true);
+    },
+    {},
+    () => {
+      if (!pause) return;
+      pause = false;
+      room.backpressure("b", false);
+      room.flush("b");
+    },
+  );
+  room.enqueueDurable("b", "first");
+  room.enqueueDurable("b", "second");
+  room.flush("b");
+  assert.deepEqual(sent, ["b:first", "b:second"]);
+  assert.deepEqual(closed, []);
+  assert.equal(room.enqueueDurable("b", "x".repeat(1024 * 1024)), true);
+  assert.equal(room.enqueueDurable("b", "x"), false);
+  assert.deepEqual(closed, ["b"]);
 });
 
 test("presence expiring inside the recipient fence is never handed off", () => {

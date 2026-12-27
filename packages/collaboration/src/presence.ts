@@ -270,13 +270,19 @@ export class PresenceRoom {
         if (!ready()) return;
         const frame = state.durable[0]!;
         let sent = false;
+        let deferred = false;
         const allowed = this.allowed(state.peer, frame, (value) => {
-          if (sent || !ready()) return;
+          if (sent || deferred || this.peers.get(id) !== state) return;
+          // The transport may drain and request another flush before the fence returns.
+          if (state.blocked) {
+            deferred = true;
+            return;
+          }
           state.peer.send(value);
           sent = true;
         });
         if (this.peers.get(id) !== state) return;
-        if (!allowed || (!sent && !state.blocked)) {
+        if (!allowed || (!sent && !deferred)) {
           this.close(id);
           return;
         }
