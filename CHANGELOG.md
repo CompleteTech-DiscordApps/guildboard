@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a non-listening Fastify API foundation with fail-closed integration hooks and bounded JSON validation.
+
 - Add offline systemd service profiles and validation for the planned VPS deployment.
 
 - Add dependency-free deterministic test clock, timer queue and repeatable ID
