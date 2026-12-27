@@ -520,6 +520,40 @@ class RolesDecisionGuards(unittest.TestCase):
         self.assertIn('`FORBIDDEN`', case[-1])
         self.assertIn('no state change or queue disclosure', case[-1])
 
+    def test_initial_setup_preserves_member_generation(self):
+        api = (ROOT / 'docs/adr/0120-api-and-bot.md').read_text(encoding='utf-8')
+        binding = next(line for line in api.splitlines() if 'durably freeze' in line
+                       and 'observedPolicyGeneration' in line)
+        self.assertNotIn('0 for an unconfigured guild', binding)
+        self.assertIn('G + M for guild actions including initial `/setup`', binding)
+        generation = section('### D7. Policy generation and immediate revocation')
+        self.assertIn('freeze G + M at admission', generation)
+        self.assertIn('compare it with the current G + M at step 12', generation)
+        setup = section('### D3. The first administrator and `/setup`')
+        self.assertIn('sets G to 1 without resetting M', setup)
+        self.assertIn('frozen stage check precedes step 12 and returns `CONFLICT`', setup)
+        case = row(section('### Abuse cases and expected outcomes'), '70')
+        self.assertIn('channel access', case[1])
+        self.assertIn('G = 0 and M = 2', case[1])
+        self.assertIn('Freeze 2', case[-1])
+        self.assertIn('setup succeeds', case[-1])
+        self.assertIn('`POLICY_STALE`', case[-1])
+        self.assertIn('no mappings', case[-1])
+
+    def test_direct_grant_cannot_replace_an_active_grant(self):
+        modes = (ROOT / 'docs/adr/0202-modes-and-presentation.md').read_text(encoding='utf-8')
+        transition = row(modes, '`moderated` (`NoRequestOrGrant` / `RequestPending`)')
+        self.assertIn('Direct grant', transition[1])
+        grants = section('### D5. Temporary grants and request-to-draw')
+        self.assertIn('only from `NoRequestOrGrant` or `RequestPending`', grants)
+        self.assertIn('reject a new `grant.issue` with `CONFLICT` at step 13', grants)
+        self.assertNotIn('replaces it in the same commit', grants)
+        case = row(section('### Abuse cases and expected outcomes'), '71')
+        self.assertIn('five minutes left', case[1])
+        self.assertIn('`CONFLICT`', case[-1])
+        self.assertIn('deadline and B stay unchanged', case[-1])
+        self.assertIn('after revocation or at expiry', case[-1])
+
     def test_grant_revoke_requires_moderate_on_distinct_target(self):
         order = section('### D2. Order of checks and public outcomes')
         self.assertEqual(row(order, '`grant.revoke`')[1:], [
