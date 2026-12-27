@@ -85,11 +85,13 @@ const string = (v: unknown, max: number): v is string =>
   typeof v === "string" &&
   v.length <= max &&
   !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(v);
-const dense = (v: unknown, max: number): v is unknown[] =>
-  Array.isArray(v) &&
-  v.length <= max &&
-  Object.keys(v).length === v.length &&
-  v.every((_, i) => Object.hasOwn(v, i));
+const dense = (v: unknown, max: number): v is unknown[] => {
+  if (!Array.isArray(v) || v.length > max || Object.keys(v).length !== v.length) return false;
+  for (let i = 0; i < v.length; i++) {
+    if (!Object.hasOwn(v, i)) return false;
+  }
+  return true;
+};
 const coord = (v: unknown): boolean =>
   number(v, -ELEMENT_LIMITS_V1.coordinate, ELEMENT_LIMITS_V1.coordinate);
 

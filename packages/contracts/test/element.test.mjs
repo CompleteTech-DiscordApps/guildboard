@@ -80,3 +80,26 @@ test('fractional index integer prefix and fractional suffix are valid', () => {
   assert.equal(validateElementSceneV1([{...base, index}]), false, index);
  }
 });
+
+test('arrays reject holes even when named properties restore the key count', () => {
+ for (const type of ['line', 'arrow', 'freedraw']) {
+  const candidate = element(type);
+  delete candidate.points[1][1];
+  candidate.points[1].label = 'y';
+  assert.equal(validateElementV1(candidate), false, type);
+  assert.equal(validateElementSceneV1([candidate]), false, type);
+  assert.equal(parseElementV1(JSON.stringify(candidate)).ok, false, type);
+ }
+ const points = [[0, 0], [1, 1]];
+ delete points[1];
+ points.label = 'point';
+ assert.equal(validateElementV1({...element('line'), points}), false);
+ const groupIds = [id];
+ delete groupIds[0];
+ groupIds.label = 'group';
+ assert.equal(validateElementV1({...element('rectangle'), groupIds}), false);
+ const scene = [element('rectangle')];
+ delete scene[0];
+ scene.label = 'element';
+ assert.equal(validateElementSceneV1(scene), false);
+});
