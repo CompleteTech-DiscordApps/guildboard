@@ -641,6 +641,40 @@
     {
       "id": "DEC-0037",
       "revision": 1,
+      "boundary": "infra/godaddy/nginx/README.md",
+      "old_sha256": "1dcedadea8c5529bcc5dcd327e800494dd0ebf66b6a96bc3b3dc746eb4c52309",
+      "new_sha256": "81cbb563d50daccbad301540b90ff3f566759142720e6fd7f58a93bfef253af7",
+      "rationale": "Document and exercise the local ADR 0402 empty edge without exposing application routes or claiming deployment readiness.",
+      "alternatives": [
+        "Defer the local empty-edge experiment until host integration."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/infra/test_nginx_empty_edge.py"
+      ]
+    },
+    {
+      "id": "DEC-0038",
+      "revision": 1,
+      "boundary": "infra/godaddy/nginx/empty-edge.conf.template",
+      "old_sha256": null,
+      "new_sha256": "d212d0f3716ad53028aada3df9c5fc84a7c99c4a3707caf2b839218ebc843f6a",
+      "rationale": "Document and exercise the local ADR 0402 empty edge without exposing application routes or claiming deployment readiness.",
+      "alternatives": [
+        "Defer the local empty-edge experiment until host integration."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/infra/test_nginx_empty_edge.py"
+      ]
+    },
+    {
+      "id": "DEC-0039",
+      "revision": 1,
       "boundary": "packages/contracts/README.md",
       "old_sha256": "ef7d521bc7d7789c60824b1caecf0a63a20b28db0237493f15ab3e4a4b8af1c8",
       "new_sha256": "92993d4801ec3a090a73a255c2d435135e846c2385093e5c93753b09bba09dc4",
@@ -657,7 +691,7 @@
       ]
     },
     {
-      "id": "DEC-0038",
+      "id": "DEC-0040",
       "revision": 1,
       "boundary": "packages/contracts/package.json",
       "old_sha256": "d71f6d03b66ca82470aa423562fa05c9d9ccff0287a206e7632f8ec87b3eb2da",
@@ -675,7 +709,7 @@
       ]
     },
     {
-      "id": "DEC-0039",
+      "id": "DEC-0041",
       "revision": 1,
       "boundary": "packages/contracts/src/element.ts",
       "old_sha256": null,
@@ -693,7 +727,7 @@
       ]
     },
     {
-      "id": "DEC-0040",
+      "id": "DEC-0042",
       "revision": 1,
       "boundary": "packages/contracts/src/index.ts",
       "old_sha256": "4dfcc050c092af72f214f083b59f40c4e540c802d7a1598a86e82511a6d8c192",
@@ -711,7 +745,7 @@
       ]
     },
     {
-      "id": "DEC-0041",
+      "id": "DEC-0043",
       "revision": 1,
       "boundary": "packages/contracts/src/modes.ts",
       "old_sha256": null,
@@ -729,7 +763,7 @@
       ]
     },
     {
-      "id": "DEC-0042",
+      "id": "DEC-0044",
       "revision": 1,
       "boundary": "packages/contracts/test/core.test.mjs",
       "old_sha256": null,

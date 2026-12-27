@@ -101,12 +101,12 @@ test("unsupported channel types, including threads, fail closed for both callers
   assert.match(adr, /thread under a hidden parent and a private thread the user cannot view/);
 });
 
-test("identity decision stands alone and defers missing policy and transport decisions", () => {
+test("identity defers policy and delegates transport to ADR 0120 and T10", () => {
   assert.doesNotMatch(adr, /\]\(011[02]-[^)]+\)/);
   assert.match(adr, /member generation used by policy fences/);
   assert.match(adr, /Strict evidence.*required for control actions/);
   assert.match(adr, /board visibility rules remain pending/);
-  assert.match(adr, /route paths, proxy handling and detailed origin rules remain pending/);
+  assert.match(adr, /ADR 0120 for routes and Origin checks and T10 for trusted proxy handling/);
   assert.match(adr, /`Authorization` with the bearer scheme/);
 });
 
@@ -229,12 +229,36 @@ test("freshness deadline does not promise a Discord revocation window", () => {
   );
 });
 
-test("browser sockets stay blocked until a compatible authenticated upgrade is agreed", () => {
-  assert.match(adr, /require authenticated, scoped read access before upgrade/);
-  assert.match(adr, /missing session gets HTTP 401 and no upgrade/);
+test("browser sockets require review and scoped authentication before access", () => {
   assert.match(adr, /do not enable the browser board socket until T8 and security agree/);
   assert.match(adr, /origin, credential handling, limits, status codes and fixtures/);
-  assert.doesNotMatch(adr, /token is sent in the \*\*first message\*\*/);
+  assert.doesNotMatch(adr, /missing session gets HTTP 401 and no upgrade/);
+  assert.match(adr, /Tokens never go in URLs/);
+  assert.match(adr, /1008.*1009/);
+});
+
+test("the merged identity and API decisions share one browser socket bootstrap", () => {
+  const api = readFileSync("docs/adr/0120-api-and-bot.md", "utf8");
+  assert.match(adr, /0120-api-and-bot\.md/);
+  assert.match(api, /0100-identity-membership-sessions\.md/);
+  for (const decision of [adr, api]) {
+    assert.match(decision, /Origin.*upgrade/);
+    assert.match(decision, /10 seconds.*`AuthV1` first message.*4 KiB.*fragments/);
+    assert.match(decision, /no room, command dispatch or protected data/);
+    assert.match(
+      decision,
+      /On every reconnect, repeat the same authentication and scoped read checks/,
+    );
+  }
+  assert.match(identity, /ADR 0120/);
+  assert.match(transport, /For runtime WebSocket authentication, follow ADR 0120/);
+});
+
+test("both adapters require compatible Discord evidence with the bot installed", () => {
+  const api = readFileSync("docs/adr/0120-api-and-bot.md", "utf8");
+  assert.match(api, /Both adapters must fail closed.*common permission state/);
+  assert.match(api, /resolver shared with `apps\/bot` using the `bot` install scope/);
+  assert.doesNotMatch(api, /whether that resolver requires|if needed by ADR 0100/);
 });
 
 test("identity and transport preserve the socket binding during evidence refresh", () => {
