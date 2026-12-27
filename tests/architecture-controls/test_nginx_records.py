@@ -12,17 +12,19 @@ PRIOR_RECORDS = (
     ('DEC-0032', 1, 'infra/godaddy/services/guildboard-backup@.service'),
     ('DEC-0033', 1, 'infra/godaddy/services/guildboard-migrate@.service'),
     ('DEC-0034', 1, 'infra/godaddy/services/README.md'),
+    ('DEC-0035', 1, 'infra/godaddy/release/README.md'),
+    ('DEC-0036', 1, 'infra/godaddy/release/release.py'),
 )
 HISTORICAL_RECORDS = (
     (
-        'DEC-0035',
+        'DEC-0037',
         1,
         'infra/godaddy/nginx/README.md',
         '1dcedadea8c5529bcc5dcd327e800494dd0ebf66b6a96bc3b3dc746eb4c52309',
         '81cbb563d50daccbad301540b90ff3f566759142720e6fd7f58a93bfef253af7',
     ),
     (
-        'DEC-0036',
+        'DEC-0038',
         1,
         'infra/godaddy/nginx/empty-edge.conf.template',
         None,
@@ -112,7 +114,10 @@ class NginxDecisionTests(unittest.TestCase):
                     self.assert_historical_decisions(tree)
 
                     prior_ids = {record[0] for record in PRIOR_RECORDS}
-                    for tampered_id in (PRIOR_RECORDS[0][0], PRIOR_RECORDS[1][0], PRIOR_RECORDS[-1][0], HISTORICAL_RECORDS[1][0]):
+                    for tampered_id in (
+                        *(record[0] for record in PRIOR_RECORDS),
+                        *(record[0] for record in HISTORICAL_RECORDS),
+                    ):
                         tampered = json.loads(json.dumps(evolved))
                         for rec in tampered['records']:
                             if rec['id'] == tampered_id and rec['revision'] == 1:
