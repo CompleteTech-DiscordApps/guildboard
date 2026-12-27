@@ -467,3 +467,116 @@ test("stale seen evidence suppresses leave after local presence lifetime even wi
   second.room.flush("b");
   assert.equal(second.sent.length, 1);
 });
+
+test("disconnect during first handoff sends exactly one leave to the witness", () => {
+  const { room, b, sent } = setup();
+  const send = b.send;
+  b.send = (frame) => {
+    send(frame);
+    room.disconnect("a");
+  };
+  room.publish("a", update());
+  room.flush("b");
+  room.flush("b");
+  room.flush("c");
+  assert.equal(sent.length, 2);
+  assert.match(sent[0]!, /^b:.*presence.state/);
+  assert.match(sent[1]!, /^b:.*presence.leave/);
+});
+
+test("a replacement published during first handoff supersedes the departing owner", () => {
+  const { room, b, sent } = setup();
+  const send = b.send;
+  b.send = (frame) => {
+    send(frame);
+    b.send = send;
+    room.disconnect("a");
+    room.publish("c", update(42));
+  };
+  room.publish("a", update());
+  room.flush("b");
+  assert.equal(sent.length, 2);
+  assert.match(sent[1]!, /"x":42/);
+  room.disconnect("c");
+  room.flush("b");
+  assert.equal(sent.length, 3);
+  assert.match(sent[2]!, /presence.leave/);
+});
+
+test("backpressure during first handoff drops the leave and its evidence", () => {
+  const { room, b, sent } = setup();
+  const send = b.send;
+  b.send = (frame) => {
+    send(frame);
+    room.backpressure("b", true);
+    room.disconnect("a");
+  };
+  room.publish("a", update());
+  room.flush("b");
+  room.backpressure("b", false);
+  room.publish("c", update(2));
+  room.disconnect("c");
+  room.flush("b");
+  assert.equal(sent.length, 1);
+});
+
+test("overflow with invalid time closes the owner and clears state before socket ID reuse", () => {
+  const { room, a, sent, time } = setup();
+  const closes: [number, string][] = [];
+  a.close = (code, reason) => closes.push([code, reason]);
+  room.publish("a", update());
+  room.flush("b");
+  time(NaN);
+  assert.equal(room.enqueueDurable("a", "x".repeat(1024 * 1024 + 1)), false);
+  assert.deepEqual(closes, [[1008, "resync"]]);
+  time(1);
+  assert.equal(room.join({ ...a, userId: "3" }), true);
+  room.flush("c");
+  room.flush("b");
+  assert.equal(sent.length, 1);
+  assert.equal(room.publish("c", update(2)), true);
+  room.disconnect("c");
+  room.flush("b");
+  assert.equal(sent.length, 1);
+});
+
+test("a clock failure during disconnect invalidates an in-flight witness", () => {
+  const { room, b, sent, time } = setup();
+  const send = b.send;
+  b.send = (frame) => {
+    send(frame);
+    time(-1);
+    try {
+      room.disconnect("a");
+    } finally {
+      time(1);
+    }
+  };
+  room.publish("a", update());
+  room.flush("b");
+  room.flush("c");
+  room.publish("c", update(2));
+  room.disconnect("c");
+  room.flush("b");
+  assert.equal(sent.length, 1);
+});
+
+test("invalid time before leave delivery drops the leave and clears its evidence", () => {
+  const { room, b, sent, time } = setup();
+  room.publish("a", update());
+  room.flush("b");
+  room.disconnect("a");
+  const send = b.send;
+  b.send = (frame) => {
+    send(frame);
+    if (frame === "event") time(NaN);
+  };
+  room.enqueueDurable("b", "event");
+  room.flush("b");
+  time(1);
+  room.publish("c", update(2));
+  room.disconnect("c");
+  room.flush("b");
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1], "b:event");
+});

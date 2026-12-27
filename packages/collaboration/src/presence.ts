@@ -38,6 +38,7 @@ type PeerState = {
   bytes: number;
   blocked: boolean;
   flushing: boolean;
+  sendingActor: string | null;
   times: number[];
 };
 type Charge = { at: number; user: string; bytes: number };
@@ -92,10 +93,10 @@ export class PresenceRoom {
       if (now - at > presenceTtl) state.seen.delete(actor);
     }
   }
-  private hasSeen(state: PeerState, actor: string, now: number): boolean {
+  private hasSeen(state: PeerState, actor: string, now: number | null): boolean {
     const at = state.seen.get(actor);
     if (at === undefined) return false;
-    if (now - at > presenceTtl) {
+    if (now === null || now - at > presenceTtl) {
       state.seen.delete(actor);
       return false;
     }
@@ -128,6 +129,7 @@ export class PresenceRoom {
       bytes: 0,
       blocked: false,
       flushing: false,
+      sendingActor: null,
       times: [],
     });
     return true;
@@ -189,18 +191,30 @@ export class PresenceRoom {
     }
     for (const state of this.peers.values()) this.pruneSeen(state, now);
   }
-  private remove(actor: string, slot: Slot, now = this.now()): void {
-    if (this.slots.get(actor) !== slot) return;
-    this.slots.delete(actor);
+  private leaveTime(): number | null {
+    try {
+      return this.now();
+    } catch {
+      // Uncertain leaves are lossy. Cleanup and transport close must still run.
+      return null;
+    }
+  }
+  private queueLeave(state: PeerState, actor: string): void {
     const frame = JSON.stringify({
       version: 1,
       type: "presence.leave",
       boardId: this.limits.boardId,
       actorUserId: actor,
     });
+    this.put(state, actor, { frame, slot: null });
+  }
+  private remove(actor: string, slot: Slot, now = this.leaveTime()): void {
+    if (this.slots.get(actor) !== slot) return;
+    this.slots.delete(actor);
     for (const state of this.peers.values()) {
       state.pending.delete(actor);
-      if (this.hasSeen(state, actor, now)) this.put(state, actor, { frame, slot: null });
+      if (now === null && state.sendingActor === actor) state.sendingActor = null;
+      if (this.hasSeen(state, actor, now)) this.queueLeave(state, actor);
     }
   }
   disconnect(id: string): void {
@@ -272,7 +286,7 @@ export class PresenceRoom {
           const owner = this.peers.get(slot.owner);
           if (!owner || this.slots.get(actor) !== slot || !this.allowed(owner.peer)) continue;
           if (!ready() || state.durable.length) return;
-        } else if (this.slots.has(actor) || !this.hasSeen(state, actor, this.now())) {
+        } else if (this.slots.has(actor) || !this.hasSeen(state, actor, this.leaveTime())) {
           continue;
         }
         let sent = false;
@@ -286,13 +300,17 @@ export class PresenceRoom {
               this.remove(actor, slot, now);
               return;
             }
+            state.sendingActor = actor;
           } else if (this.slots.has(actor) || !this.hasSeen(state, actor, now)) return;
           state.peer.send(value);
           sent = true;
           sentAt = now;
         });
         if (this.peers.get(id) !== state) return;
-        if (!allowed || !sent) {
+        // Disconnect can invalidate a handoff while send or the fence is running.
+        const invalidated = slot && state.sendingActor !== actor;
+        state.sendingActor = null;
+        if (!allowed || !sent || invalidated) {
           if (!slot) state.seen.delete(actor);
           continue;
         }
@@ -304,6 +322,7 @@ export class PresenceRoom {
             if (oldest !== undefined) state.seen.delete(oldest);
           }
           state.seen.set(actor, sentAt);
+          if (!this.slots.has(actor)) this.queueLeave(state, actor);
         } else state.seen.delete(actor);
       }
     } finally {
