@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add fail-closed signed Discord interaction intake and verified PING handling.
+
 - Add offline systemd service profiles and validation for the planned VPS deployment.
 
 - Add dependency-free deterministic test clock, timer queue and repeatable ID
