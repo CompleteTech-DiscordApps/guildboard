@@ -3,6 +3,7 @@ import os
 import pathlib
 import socket
 import ssl
+import stat
 import subprocess
 import tempfile
 import time
@@ -27,8 +28,17 @@ class EmptyEdge(unittest.TestCase):
         while cls.https == cls.http:
             cls.https = port()
         subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=guildboard.example', '-keyout', str(cls.path / 'key.pem'), '-out', str(cls.path / 'cert.pem')], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        (cls.path / 'acme/.well-known/acme-challenge').mkdir(parents=True)
-        (cls.path / 'acme/.well-known/acme-challenge/token').write_text('challenge')
+        # The master loads the key before workers drop privileges.
+        (cls.path / 'key.pem').chmod(0o600)
+        challenge = cls.path
+        for part in ('acme', '.well-known', 'acme-challenge'):
+            challenge /= part
+            challenge.mkdir()
+            challenge.chmod(0o755)
+        token = challenge / 'token'
+        token.write_text('challenge')
+        token.chmod(0o644)
+        cls.path.chmod(0o711)
         config = TEMPLATE.read_text()
         for old, new in {'@HTTP_PORT@': str(cls.http), '@HTTPS_PORT@': str(cls.https), '@CERT@': str(cls.path / 'cert.pem'), '@KEY@': str(cls.path / 'key.pem'), '@ACME_ROOT@': str(cls.path / 'acme')}.items():
             config = config.replace(old, new)
@@ -71,6 +81,17 @@ class EmptyEdge(unittest.TestCase):
                 except (ConnectionResetError, ssl.SSLError):
                     pass
                 return result
+
+    def test_worker_permissions(self):
+        # Check access for a different worker account even when running as non-root.
+        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o711)
+        self.assertEqual(stat.S_IMODE((self.path / 'key.pem').stat().st_mode), 0o600)
+        directory = self.path
+        for part in ('acme', '.well-known', 'acme-challenge'):
+            directory /= part
+            with self.subTest(directory=part):
+                self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o755)
+        self.assertEqual(stat.S_IMODE((directory / 'token').stat().st_mode), 0o644)
 
     def test_http_challenge_and_redirect(self):
         response = self.request('GET /.well-known/acme-challenge/token HTTP/1.1\r\nHost: guildboard.example\r\nConnection: close\r\n\r\n')
