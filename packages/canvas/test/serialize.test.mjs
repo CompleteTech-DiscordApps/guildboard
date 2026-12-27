@@ -4,7 +4,7 @@ const assert = {
   notEqual(actual, expected) { if (Object.is(actual, expected)) throw new Error('Values unexpectedly identical'); },
   deepEqual(actual, expected) { if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error('Values differ'); },
 };
-import { serializeEditorScene, deserializeCanvasScene, CANVAS_SERIALIZE_LIMITS } from '../dist/serialize.js';
+import { serializeEditorScene, deserializeCanvasScene, CANVAS_SERIALIZE_LIMITS } from '@guildboard/canvas';
 
 const id = '123e4567-e89b-42d3-a456-426614174000';
 const other = '123e4567-e89b-42d3-a456-426614174001';

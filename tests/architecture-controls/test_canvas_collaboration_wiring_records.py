@@ -247,6 +247,24 @@ class CanvasCollaborationWiringDecisionTests(unittest.TestCase):
                 )
                 self.assertEqual(baseline.get(path), digest, label)
 
+    def test_scene_serialization_decisions(self):
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        history = {(r['id'], r['revision']): r for r in records}
+        baseline = json.loads((CONTROLS / 'baseline.json').read_text())['boundaries']
+        suite = 'packages/canvas/test/serialize.test.mjs'
+        for key, path, previous in (
+            (('DEC-0055', 2), 'packages/canvas/src/serialize.ts', history['DEC-0055', 1]['new_sha256']),
+            (('DEC-0114', 1), suite, None),
+        ):
+            with self.subTest(path=path):
+                record = history[key]
+                self.assertEqual(record['boundary'], path)
+                self.assertEqual(record['old_sha256'], previous)
+                self.assertEqual(record['new_sha256'], baseline[path])
+                self.assertEqual(baseline[path], hashlib.sha256((ROOT / path).read_bytes()).hexdigest())
+                self.assertIn(suite, record['test_evidence'])
+                self.assertIn('tests/engineering/build.test.mjs', record['test_evidence'])
+
     def test_wiring_boundaries_and_historical_records(self):
         self.assert_wiring_records(ROOT, check_live_baseline=True)
 
