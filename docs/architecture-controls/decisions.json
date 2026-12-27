@@ -637,6 +637,114 @@
       "test_evidence": [
         "tests/verification/test_t10_release.py"
       ]
+    },
+    {
+      "id": "DEC-0037",
+      "revision": 1,
+      "boundary": "packages/contracts/README.md",
+      "old_sha256": "ef7d521bc7d7789c60824b1caecf0a63a20b28db0237493f15ab3e4a4b8af1c8",
+      "new_sha256": "92993d4801ec3a090a73a255c2d435135e846c2385093e5c93753b09bba09dc4",
+      "rationale": "Document which checks the v1 parsers perform and which remain with transport and payload consumers.",
+      "alternatives": [
+        "Keep usage limits only in ADR 0200."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0038",
+      "revision": 1,
+      "boundary": "packages/contracts/package.json",
+      "old_sha256": "d71f6d03b66ca82470aa423562fa05c9d9ccff0287a206e7632f8ec87b3eb2da",
+      "new_sha256": "52805826fd9d56e926ae0bcb2330ef7b47924984a24c33b8fe88f4d4430c571a",
+      "rationale": "Build the browser-safe contracts before running the package tests against emitted JavaScript.",
+      "alternatives": [
+        "Rely on callers to build the package before testing."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0039",
+      "revision": 1,
+      "boundary": "packages/contracts/src/element.ts",
+      "old_sha256": null,
+      "new_sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+      "rationale": "Keep the element module empty while canvas payload validation remains with the caller.",
+      "alternatives": [
+        "Defer the module until element schemas are implemented."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0040",
+      "revision": 1,
+      "boundary": "packages/contracts/src/index.ts",
+      "old_sha256": "4dfcc050c092af72f214f083b59f40c4e540c802d7a1598a86e82511a6d8c192",
+      "new_sha256": "e2878cb2b12b2a1544bd3d6a60f5a4b9fdbfe3a8991e8e15db03d7523f98d891",
+      "rationale": "Share v1 identifiers and envelope checks across consumers and reject payload kinds without registered validators.",
+      "alternatives": [
+        "Duplicate envelope checks in each transport adapter."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0041",
+      "revision": 1,
+      "boundary": "packages/contracts/src/modes.ts",
+      "old_sha256": null,
+      "new_sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+      "rationale": "Reserve an empty module for mode contracts without introducing policy logic into shared validators.",
+      "alternatives": [
+        "Defer the module until mode contracts are implemented."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0042",
+      "revision": 1,
+      "boundary": "packages/contracts/test/core.test.mjs",
+      "old_sha256": null,
+      "new_sha256": "fbd1007bf2cdfdc199a8cbec7236af947aaec58e441043ec7764bf3a8693db5d",
+      "rationale": "Exercise v1 validation directly, including byte limits, duplicate keys and malformed inputs.",
+      "alternatives": [
+        "Test only through consuming application workflows."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
     }
   ]
 }
