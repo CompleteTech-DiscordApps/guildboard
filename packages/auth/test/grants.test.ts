@@ -53,6 +53,14 @@ test("request, approval, strict expiry and stale revoke fence", () => {
   assert.equal(a.outcome, "ALLOW");
   assert.equal(a.state.boardGeneration, 1n);
   assert.equal(activeGrant(a.state, "u", 600999), true);
+  assert.equal(activeGrant(a.state, "v", 600999), false);
+  const reader = { ...ctx(), actor: "v", now: 600999, expectedGeneration: 1n };
+  const queued = transition(a.state, reader, { ...submit, requestId: "other" });
+  assert.equal(queued.outcome, "ALLOW");
+  assert.deepEqual(queued.state.requests, [
+    { id: "other", user: "v", epoch: a.state.epoch, at: reader.now },
+  ]);
+  assert.deepEqual(queued.state.grants, a.state.grants);
   assert.equal(activeGrant(a.state, "u", 601000), false);
   const before = structuredClone(a.state);
   for (const moderate of [false, true]) {
@@ -275,6 +283,26 @@ test("serialized competing approvals and fresh evidence fail closed", () => {
 });
 
 const issue: Command = { kind: "issue", target: "u", grantId: "x" };
+
+for (const command of [issue, deny]) {
+  test(`${command.kind} requires a different moderator when the target can moderate`, () => {
+    const s = command.kind === "issue" ? state() : transition(state(), ctx(), submit).state;
+    const before = structuredClone(s);
+    const moderator = { ...mod(), target: { ...mod().target, moderate: true } };
+    const self = { ...moderator, actor: command.target };
+    assert.deepEqual(transition(s, self, command), { outcome: "FORBIDDEN", state: before });
+    assert.deepEqual(s, before);
+
+    const allowed = transition(s, moderator, command);
+    assert.equal(allowed.outcome, "ALLOW");
+    if (command.kind === "issue") {
+      assert.equal(activeGrant(allowed.state, command.target, moderator.now), true);
+    } else {
+      assert.deepEqual(allowed.state.requests, []);
+    }
+    assert.deepEqual(s, before);
+  });
+}
 
 for (const command of [issue, approve, deny, revoke]) {
   test(`${command.kind} requires a moderator and a resolved target before checking generation`, () => {
