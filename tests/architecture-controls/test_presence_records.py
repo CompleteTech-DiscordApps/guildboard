@@ -21,13 +21,26 @@ class PresenceRecordsTests(unittest.TestCase):
             boundary = record['boundary']
             self.assertEqual(boundaries.setdefault(decision, boundary), boundary, decision)
 
+    def test_grants_and_presence_keep_separate_first_revisions(self):
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        expected = {
+            'packages/auth/src/grants.ts': 'DEC-0114',
+            'packages/auth/test/grants.test.ts': 'DEC-0115',
+            'packages/collaboration/test/presence.test.ts': 'DEC-0116',
+        }
+        self.assertCountEqual(
+            [(r['boundary'], r['id']) for r in records
+             if r['revision'] == 1 and r['boundary'] in expected],
+            expected.items(),
+        )
+
     def test_presence_transitions_from_wiring(self):
         baseline = json.loads((CONTROLS / 'baseline.json').read_text())['boundaries']
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
         for path, decision, revision in (
             ('packages/collaboration/src/presence.ts', 'DEC-0060', 2),
             ('packages/collaboration/test/wiring.test.ts', 'DEC-0064', 2),
-            ('packages/collaboration/test/presence.test.ts', 'DEC-0114', 1),
+            ('packages/collaboration/test/presence.test.ts', 'DEC-0116', 1),
         ):
             with self.subTest(path=path):
                 digest = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()

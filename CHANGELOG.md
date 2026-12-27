@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Record the remaining channel-default authorization and integration handoff.
 - Add a disconnected Activity shell and static production build.
 - Add a non-listening Fastify API foundation with fail-closed integration hooks and bounded JSON validation.
 - Add a pure ADR 0110 authorization decision and local tests.
@@ -22,3 +23,8 @@
   backoff in research public-input fetch scripts while failing immediately on
   unapproved URLs, redirects, size mismatches and changed digests.
 - No application release or deployment is available.
+
+### Authorization policy
+
+- Add pure request-to-draw and temporary-grant transitions, server-time expiry,
+  cleanup hooks and policy-generation helpers for transaction integrations.
