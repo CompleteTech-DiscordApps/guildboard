@@ -1181,13 +1181,67 @@
     {
       "id": "DEC-0066",
       "revision": 1,
+      "boundary": "packages/contracts/README.md",
+      "old_sha256": "92993d4801ec3a090a73a255c2d435135e846c2385093e5c93753b09bba09dc4",
+      "new_sha256": "11417dcc3b47c2fcd4312db2b41f09629db0ce84f78b7ff3eff9ffbc9b8018f7",
+      "rationale": "Document which viewport and presence checks the shared validators perform so consumers still enforce session, stream ordering and delivery rules.",
+      "alternatives": [
+        "Leave the caller obligations only in ADR 0200."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/ephemeral.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0067",
+      "revision": 1,
+      "boundary": "packages/contracts/src/index.ts",
+      "old_sha256": "e2878cb2b12b2a1544bd3d6a60f5a4b9fdbfe3a8991e8e15db03d7523f98d891",
+      "new_sha256": "b906c92ddcaee5df994ddda57a79aa7db55ec9c4aa9186a5776c919c22301cf1",
+      "rationale": "Share closed viewport and server presence frame checks across consumers. Check raw viewport decimals before JSON rounding can hide an invalid sequence or out-of-range sample.",
+      "alternatives": [
+        "Validate parsed numbers alone, which loses precision near the protocol limits."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/ephemeral.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0068",
+      "revision": 1,
+      "boundary": "packages/contracts/test/ephemeral.test.mjs",
+      "old_sha256": null,
+      "new_sha256": "d97460a125ac6ab7218eb02666d9dc39e1a628188dc1396fcdac5979a3434113",
+      "rationale": "Exercise valid and invalid ephemeral frames, including duplicate keys and decimal bounds, independently of socket handling.",
+      "alternatives": [
+        "Cover these cases only through transport tests, coupling pure contract checks to server setup."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/ephemeral.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0069",
+      "revision": 1,
       "boundary": "packages/contracts/src/modes.ts",
       "old_sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
-      "new_sha256": "ecb7924fc2bec6137a1f4deaf6e8a2e238bf1da69c293ad4cf9670cfcd686a91",
-      "rationale": "Add closed structural validators for scoped collaboration mode, draw request, grant, presentation, mode operation, viewport update and error contracts under ADR 0202 without performing authorization or policy enforcement.",
+      "new_sha256": "de1aa891831b5444ae7dd5f7eae91bc4cfd78b60a0b41e4ab54230a69ba8b31b",
+      "rationale": "Add closed structural validators for scoped collaboration mode, draw request, grant, presentation, mode operation and error contracts under ADR 0202 without performing authorization or duplicating the shared viewport validators in index.ts.",
       "alternatives": [
         "Keep the modes module empty until consuming workstreams agree final wire payloads.",
-        "Duplicate mode and viewport structural checks in each server and client consumer."
+        "Duplicate mode structural checks in each server and client consumer or duplicate index.ts viewport validators in modes.ts."
       ],
       "controls": [
         "docs/adr/0202-modes-and-presentation.md",
@@ -1199,12 +1253,12 @@
       ]
     },
     {
-      "id": "DEC-0067",
+      "id": "DEC-0070",
       "revision": 1,
       "boundary": "packages/contracts/test/modes.test.mjs",
       "old_sha256": null,
-      "new_sha256": "6f366dc3b68b5e9030655ca7a7de250d8ae9b61189963c42ce92b02c0d62e24f",
-      "rationale": "Exercise the mode, grant, presentation, operation, viewport and error structural validators directly against accepted and malformed inputs.",
+      "new_sha256": "c2bdb9cf64d17f3f3e6f3a5cce7b02eb0f735aaadd040cae1b0e0db2a9e8dd22",
+      "rationale": "Exercise the mode, grant, presentation, operation and error structural validators directly against accepted and malformed inputs, and verify modes.ts does not duplicate or shadow shared viewport validators in index.ts.",
       "alternatives": [
         "Test mode contract validation only indirectly through consuming services."
       ],

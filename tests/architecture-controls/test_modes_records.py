@@ -12,16 +12,16 @@ ROOT = Path(__file__).resolve().parents[2]
 INITIAL_MODES_SHA = '8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881'
 MODE_TRANSITIONS = (
     (
-        'DEC-0066',
+        'DEC-0069',
         'packages/contracts/src/modes.ts',
         INITIAL_MODES_SHA,
-        'ecb7924fc2bec6137a1f4deaf6e8a2e238bf1da69c293ad4cf9670cfcd686a91',
+        'de1aa891831b5444ae7dd5f7eae91bc4cfd78b60a0b41e4ab54230a69ba8b31b',
     ),
     (
-        'DEC-0067',
+        'DEC-0070',
         'packages/contracts/test/modes.test.mjs',
         None,
-        '6f366dc3b68b5e9030655ca7a7de250d8ae9b61189963c42ce92b02c0d62e24f',
+        'c2bdb9cf64d17f3f3e6f3a5cce7b02eb0f735aaadd040cae1b0e0db2a9e8dd22',
     ),
 )
 
@@ -44,6 +44,9 @@ class ModesDecisionTests(unittest.TestCase):
             ('DEC-0049', 'packages/contracts/src/modes.ts'),
             ('DEC-0051', 'packages/canvas/package.json'),
             ('DEC-0052', 'packages/canvas/src/adapter.ts'),
+            ('DEC-0066', 'packages/contracts/README.md'),
+            ('DEC-0067', 'packages/contracts/src/index.ts'),
+            ('DEC-0068', 'packages/contracts/test/ephemeral.test.mjs'),
             *((decision_id, path) for decision_id, path, _, _ in MODE_TRANSITIONS),
         ]
         for decision_id, path in reserved:

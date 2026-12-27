@@ -42,20 +42,6 @@ export type ModeOperationV1 =
   | { kind: "grant.issue" | "grant.revoke"; modeEpoch: CounterV1; targetUserId: string }
   | { kind: "presentation.set"; presentationEpoch: CounterV1; targetUserId: string }
   | { kind: "presentation.stop"; presentationEpoch: CounterV1 };
-export interface ViewportV1 {
-  x: number;
-  y: number;
-  zoom: number;
-}
-export interface ViewportUpdateV1 {
-  version: 1;
-  type: "viewport.update";
-  boardId: string;
-  lineageId: string;
-  presentationEpoch: CounterV1;
-  sequence: number;
-  viewport: ViewportV1;
-}
 export type ModeErrorV1 = ErrorCodeV1;
 
 type Obj = Record<string, unknown>;
@@ -155,43 +141,6 @@ export function validateModeOperationV1(v: unknown): v is ModeOperationV1 {
     default:
       return false;
   }
-}
-export function validateViewportV1(v: unknown): v is ViewportV1 {
-  return (
-    closed(v, ["x", "y", "zoom"]) &&
-    typeof v.x === "number" &&
-    Number.isFinite(v.x) &&
-    Math.abs(v.x) <= 1000000 &&
-    typeof v.y === "number" &&
-    Number.isFinite(v.y) &&
-    Math.abs(v.y) <= 1000000 &&
-    typeof v.zoom === "number" &&
-    Number.isFinite(v.zoom) &&
-    v.zoom >= 0.1 &&
-    v.zoom <= 10
-  );
-}
-export function validateViewportUpdateV1(v: unknown): v is ViewportUpdateV1 {
-  return (
-    closed(v, [
-      "version",
-      "type",
-      "boardId",
-      "lineageId",
-      "presentationEpoch",
-      "sequence",
-      "viewport",
-    ]) &&
-    v.version === 1 &&
-    v.type === "viewport.update" &&
-    isUuid(v.boardId) &&
-    isUuid(v.lineageId) &&
-    isCounterV1(v.presentationEpoch) &&
-    typeof v.sequence === "number" &&
-    Number.isSafeInteger(v.sequence) &&
-    v.sequence >= 0 &&
-    validateViewportV1(v.viewport)
-  );
 }
 export function validateModeErrorV1(v: unknown): v is ModeErrorV1 {
   return typeof v === "string" && Object.hasOwn(ERROR_HTTP_STATUS_V1, v);

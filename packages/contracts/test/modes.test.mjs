@@ -1,5 +1,7 @@
 const test = (_name, run) => run();
 const assert = { equal(actual, expected, message) { if (actual !== expected) throw new Error(message ?? `Expected ${actual} to equal ${expected}`); } };
+import * as contracts from '../dist/index.js';
+import * as modes from '../dist/modes.js';
 import { validateModeStateV1, validateDrawRequestV1, validateGrantV1, validatePresentationStateV1, validateModeOperationV1, validateViewportUpdateV1, validateModeErrorV1 } from '../dist/index.js';
 
 const id = '12345678-1234-1234-1234-123456789abc';
@@ -62,6 +64,17 @@ test('viewport validation rejects invalid ranges, sequence and forged fields wit
     { ...viewport, viewport: { x: 0, y: 0, zoom: 1, other: 1 } },
   ]) assert.equal(validateViewportUpdateV1(invalid), false);
   assert.equal(JSON.stringify(viewport), before);
+});
+
+test('modes module does not duplicate or shadow shared index exports', () => {
+  assert.equal(Object.hasOwn(modes, 'validateViewportV1'), false);
+  assert.equal(Object.hasOwn(modes, 'validateViewportUpdateV1'), false);
+  assert.equal(Object.hasOwn(contracts, 'validateViewportV1'), false);
+  const modeExports = Object.keys(modes);
+  assert.equal(modeExports.length > 0, true);
+  for (const key of modeExports) {
+    assert.equal(contracts[key], modes[key], `index.js shadows modes.js export ${key}`);
+  }
 });
 
 test('mode errors use the common protocol taxonomy', () => {

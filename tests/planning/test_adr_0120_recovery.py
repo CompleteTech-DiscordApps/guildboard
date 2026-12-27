@@ -229,9 +229,13 @@ class Adr0120Recovery(unittest.TestCase):
         self.assert_in_order(
             part, '`POST /v1/guild/mappings` (set and remove)',
             '`POST /v1/guild/recovery/cancel`', '`POST /v1/guild/recovery/withdraw`',
+            '`POST /v1/guild/lockdown/engage`', '`lockdown.engage`',
+            '`POST /v1/guild/lockdown/lift`', '`lockdown.lift`',
             '`(guildId, actorUserId, kind, operationId)`', 'verified session',
             'action kind, payload and guild preconditions', 'Exclude `requestId`',
             '`preHandler`', 'current action-specific guild outcome visibility',
+            'For both guild lockdown actions', "original actor's current `configure`",
+            'independent of lockdown state',
             'Under the guild configuration and policy SQL fence',
             'before inventory access or digest comparison', 'verified receipt and coverage rules',
             'exact match returns the original outcome', 'On a proven miss',
@@ -239,7 +243,7 @@ class Adr0120Recovery(unittest.TestCase):
             'At each serialized release', 'recheck the same guild outcome visibility',
             'receipt-independent denial',
         )
-        self.assertIn('Repeat for mapping set, mapping remove, recovery cancel and recovery withdraw', self.text)
+        self.assertIn('Repeat for mapping set, mapping remove, recovery cancel, recovery withdraw, guild `lockdown.engage` and guild `lockdown.lift`', self.text)
         self.assertIn('lose the HTTP response after commit', self.text)
         self.assertIn('revoke guild outcome access before lookup and after lookup but before release', self.text)
 
