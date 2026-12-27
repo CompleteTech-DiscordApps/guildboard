@@ -282,3 +282,48 @@ test("tracks a list item whose first content is a fence on the next line", () =>
   const guide = "1.\n   ~~~text\n   output\n\nUse `npm run outside`.";
   assert.deepEqual(missingScripts(guide, {}), ["outside"]);
 });
+
+test("skips escaped backticks in prose before inline commands", () => {
+  for (const count of [1, 3]) {
+    const guide = "Use a literal " + "\\".repeat(count) + "` before `npm run missing`.";
+    assert.deepEqual(missingScripts(guide, {}), ["missing"]);
+  }
+  assert.deepEqual(missingScripts("Use \\`npm run ignored\\` and \\\\`npm run found`.", {}), [
+    "found",
+  ]);
+});
+
+test("keeps backticks after paired backslashes and closes spans even after a backslash", () => {
+  const guide = "Use \\\\`npm run first \\` and \\``npm run second`.";
+  assert.deepEqual(missingScripts(guide, {}), ["first", "second"]);
+});
+
+test("counts tab stops in list fences and resumes inline scanning", () => {
+  for (const [marker, indent, body] of [
+    ["- ", "  ", "\t"],
+    ["10) ", "    ", " \t"],
+    ["> - ", ">   ", ">\t"],
+    ["- - ", "    ", "\t"],
+  ]) {
+    const guide = [
+      marker + "Example",
+      indent.trimEnd(),
+      indent + "~~~sh",
+      body + "npm run missing",
+      indent + "~~~",
+      "",
+      "Try `npm run gone`.",
+    ].join("\n");
+    assert.deepEqual(missingScripts(guide, {}), ["gone", "missing"], marker);
+  }
+});
+
+test("counts tab padding after a list marker when leaving a non-shell fence", () => {
+  const guide = "-\tExample\n\n    ~~~text\n    output\n\n  Try `npm run gone`.";
+  assert.deepEqual(missingScripts(guide, {}), ["gone"]);
+});
+
+test("retains partial tab indentation when joining shell lines in a list", () => {
+  const guide = "- Example\n\n   ~~~sh\n   npm run split\\\n  \tword\n   ~~~";
+  assert.deepEqual(missingScripts(guide, {}), ["split"]);
+});

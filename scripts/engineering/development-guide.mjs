@@ -15,6 +15,18 @@ function consumeOptions(words, start) {
   return { index: i, stopped: false };
 }
 
+// Expand only the container prefix, before slicing it into list, quote and
+// fence indentation. Even a partially consumed tab keeps its remaining spaces.
+function expandIndent(line) {
+  if (!line.includes("\t")) return line;
+  const prefix = line.match(/^(?:[ \t>]|(?:[-+*]|\d{1,9}[.)])(?=[ \t]))*/)[0];
+  let expanded = "";
+  for (const char of prefix) {
+    expanded += char === "\t" ? " ".repeat(4 - (expanded.length % 4)) : char;
+  }
+  return expanded + line.slice(prefix.length);
+}
+
 // A list marker becomes indentation on subsequent lines. Quotes repeat their marker.
 function stripContainers(line, containers) {
   let depth = 0;
@@ -61,13 +73,17 @@ function guideCode(markdown) {
 
   function flushParagraph() {
     // Markdown turns line endings inside a code span into spaces.
-    const spans = paragraph.join(" ").matchAll(/(?<!`)(`+)(?!`)(.*?)(?<!`)\1(?!`)/g);
-    for (const span of spans) code.push(span[2]);
+    // Consume escapes in pairs outside spans only. An unmatched run of
+    // backticks is literal and cannot be retried as a shorter opener.
+    const tokens = /\\[\\`]|(`+)(?!`)(.*?)(?<!`)\1(?!`)|`+/g;
+    for (const [, , span] of paragraph.join(" ").matchAll(tokens)) {
+      if (span !== undefined) code.push(span);
+    }
     paragraph.length = 0;
   }
 
   for (const raw of markdown.split(/\r\n?|\n/)) {
-    const { line: content, depth } = stripContainers(raw, containers);
+    const { line: content, depth } = stripContainers(expandIndent(raw), containers);
     if (fence) {
       if (depth === containers.length) {
         const close = content.trim();
