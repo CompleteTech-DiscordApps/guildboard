@@ -32,6 +32,7 @@ type Slot = { owner: string; frame: string; deadline: number };
 type Pending = { frame: string; slot: Slot | null };
 type PeerState = {
   peer: PresencePeer;
+  pendingGeneration: number;
   pending: Map<string, Pending>;
   seen: Map<string, number>;
   durable: string[];
@@ -107,6 +108,8 @@ export class PresenceRoom {
     for (const [actor, item] of state.pending) {
       if (!item.slot) state.seen.delete(actor);
     }
+    // A flush may already have removed a frame for authorization.
+    state.pendingGeneration++;
     state.pending.clear();
   }
   join(peer: PresencePeer): boolean {
@@ -124,6 +127,7 @@ export class PresenceRoom {
       return false;
     this.peers.set(peer.id, {
       peer,
+      pendingGeneration: 0,
       pending: new Map(),
       seen: new Map(),
       durable: [],
@@ -292,6 +296,7 @@ export class PresenceRoom {
       }
       for (const [actor, item] of state.pending) {
         if (!ready() || state.durable.length) return;
+        const generation = state.pendingGeneration;
         state.pending.delete(actor);
         const slot = item.slot;
         if (slot) {
@@ -306,6 +311,7 @@ export class PresenceRoom {
         const allowed = this.allowed(state.peer, item.frame, (value) => {
           if (sent || !ready() || state.durable.length) return;
           const now = this.now();
+          if (generation !== state.pendingGeneration) return;
           if (slot) {
             if (this.slots.get(actor) !== slot) return;
             if (slot.deadline <= now) {

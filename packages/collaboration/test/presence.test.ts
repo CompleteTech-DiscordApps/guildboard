@@ -415,6 +415,36 @@ test("drain inside the fence retries the deferred durable head exactly once", ()
   assert.deepEqual(closed, ["b"]);
 });
 
+for (const type of ["presence.state", "presence.leave"]) {
+  test(`pause and drain inside the recipient fence drops the unsent ${type}`, () => {
+    let paused = false;
+    const { room, sent, closed } = setup((frame) => {
+      if (paused || !frame.includes(type)) return;
+      paused = true;
+      room.backpressure("b", true);
+      room.backpressure("b", false);
+      room.flush("b");
+    });
+    assert.equal(room.publish("a", update()), true);
+    if (type === "presence.leave") {
+      room.flush("b");
+      assert.match(sent.pop()!, /presence.state/);
+      room.disconnect("a");
+    }
+    room.flush("b");
+    assert.equal(paused, true);
+    assert.deepEqual(sent, []);
+
+    assert.equal(room.publish("c", update(2)), true);
+    assert.equal(room.enqueueDurable("b", "edit"), true);
+    room.flush("b");
+    assert.equal(sent.length, 2);
+    assert.equal(sent[0], "b:edit");
+    assert.match(sent[1]!, /^b:.*presence.state.*"x":2/);
+    assert.deepEqual(closed, []);
+  });
+}
+
 test("presence expiring inside the recipient fence is never handed off", () => {
   const { room, sent, time } = setup(() => time(10000));
   room.publish("a", update());
