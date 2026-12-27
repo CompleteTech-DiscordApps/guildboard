@@ -2791,8 +2791,8 @@
       "revision": 2,
       "boundary": "packages/collaboration/src/presence.ts",
       "old_sha256": "879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6",
-      "new_sha256": "3539ebfb95e2a971643520e4f051989725091784980ece20a0c95bcc64a807c2",
-      "rationale": "Keep presence in memory and recheck access before delivery. Separate coalesced updates from the bounded durable queue so slow readers can resync without delaying other peers.",
+      "new_sha256": "8e2369a4bdfea1433efba44e0b086c25b568f24aa8e888893a1795125b7a2fc9",
+      "rationale": "Count authorized arrivals per socket before checking shared budgets so rejected updates cannot bypass the rolling limit. Count authorized arrivals per socket before checking shared budgets so rejected updates cannot bypass the rolling limit. Keep presence in memory and recheck access before delivery. Separate coalesced updates from the bounded durable queue so slow readers can resync without delaying other peers.",
       "alternatives": [
         "A shared FIFO lets stale cursor updates delay durable events."
       ],
@@ -2827,8 +2827,8 @@
       "revision": 1,
       "boundary": "packages/collaboration/test/presence.test.ts",
       "old_sha256": null,
-      "new_sha256": "38911384946c3f9df6d47e558da98a0115ef609d01e3e5961730d6a0c1a15348",
-      "rationale": "Use an injected clock, authorization fence and transport to test denied joins, revoked publishers, expiry, ownership and slow consumers deterministically.",
+      "new_sha256": "aef7da9c720d6bfb2543c2bfbde78a2ff993ffca514f6a895028fc4619cb04cd",
+      "rationale": "Use an injected clock, authorization fence and transport to test denied joins, revoked publishers, expiry, ownership, slow consumers and socket limits after shared budget drops deterministically.",
       "alternatives": [
         "Live socket tests alone make it difficult to revoke access between publication and release reproducibly."
       ],
