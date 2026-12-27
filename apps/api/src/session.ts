@@ -9,13 +9,14 @@ export type SessionBinding = Readonly<{
 }>;
 export type SessionRecord = SessionBinding &
   Readonly<{
+    sessionId: string;
     hash: string;
     issuedAt: number;
     expiresAt: number;
     revokedAt: number | null;
   }>;
 
-// Implementations must make insert and revoke atomic across their workers.
+// Implementations must enforce both limits and make insert and revoke atomic across workers.
 export interface SessionStore {
   insert(record: SessionRecord): boolean;
   get(hash: string): SessionRecord | null;
@@ -24,11 +25,28 @@ export interface SessionStore {
 
 export class MemorySessionStore implements SessionStore {
   private readonly records = new Map<string, SessionRecord>();
-  constructor(private readonly limit: number) {
+  constructor(
+    private readonly limit: number,
+    private readonly perUserLimit: number = 1,
+  ) {
     if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("Invalid limit");
+    if (!Number.isSafeInteger(perUserLimit) || perUserLimit < 1)
+      throw new Error("Invalid per-user limit");
   }
   insert(record: SessionRecord): boolean {
     if (this.records.size >= this.limit || this.records.has(record.hash)) return false;
+    let live = 0;
+    for (const existing of this.records.values()) {
+      if (existing.sessionId === record.sessionId) return false;
+      // Count future-issued records too if the clock moves backward, to fail closed.
+      if (
+        existing.userId === record.userId &&
+        existing.revokedAt === null &&
+        existing.expiresAt > record.issuedAt
+      )
+        live++;
+    }
+    if (live >= this.perUserLimit) return false;
     this.records.set(record.hash, Object.freeze({ ...record }));
     return true;
   }
@@ -86,6 +104,7 @@ export class SessionService {
         channelId: binding.channelId,
         generation: binding.generation,
         evidenceVersion: binding.evidenceVersion,
+        sessionId: randomBytes(32).toString("base64url"),
         hash: hashToken(token),
         issuedAt: now,
         expiresAt: now + 3600000,
@@ -105,6 +124,7 @@ export class SessionService {
       if (!record || record.revokedAt !== null || now < record.issuedAt || now >= record.expiresAt)
         return denied();
       const session = {
+        sessionId: record.sessionId,
         userId: record.userId,
         guildId: record.guildId,
         channelId: record.channelId,

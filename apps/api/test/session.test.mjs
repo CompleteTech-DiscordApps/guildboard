@@ -72,3 +72,51 @@ test("clock, store and codec failures fail closed without disclosing inputs", ()
     { ok: false, error: "UNAUTHENTICATED" },
   );
 });
+
+test("both carriers bind to the same unique session ID for each issuance", () => {
+  const store = new MemorySessionStore(2, 2);
+  const sessions = new SessionService(store, () => 10);
+  const first = sessions.issue(binding);
+  const second = sessions.issue(binding);
+  const http = authenticateHeader(sessions, `Bearer ${first}`);
+  const socket = authenticateFirstMessage(sessions, first, 100, 1, (frame) => frame);
+  const replacement = authenticateHeader(sessions, `Bearer ${second}`);
+  assert.equal(http.ok, true);
+  assert.equal(socket.ok, true);
+  assert.equal(replacement.ok, true);
+  assert.match(http.session.sessionId, /^[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual(http.session, socket.session);
+  assert.equal(http.session.generation, replacement.session.generation);
+  assert.equal(http.session.issuedAt, replacement.session.issuedAt);
+  assert.notEqual(http.session.sessionId, replacement.session.sessionId);
+  assert.notEqual(http.session.sessionId, first);
+});
+
+test("per-user live limit is independent of scope and releases on revocation or expiry", () => {
+  let now = 10;
+  const store = new MemorySessionStore(8, 1);
+  const sessions = new SessionService(store, () => now);
+  const first = sessions.issue(binding);
+  assert.throws(() => sessions.issue({ ...binding, guildId: "4" }));
+  const other = sessions.issue({ ...binding, userId: "5" });
+  assert.equal(sessions.authenticate(first).ok, true);
+  assert.equal(sessions.authenticate(other).ok, true);
+  assert.equal(sessions.revoke(first), true);
+  const next = sessions.issue(binding);
+  assert.throws(() => sessions.issue(binding));
+  now += 3600000;
+  assert.equal(sessions.authenticate(next).ok, false);
+  assert.equal(sessions.authenticate(sessions.issue(binding)).ok, true);
+  assert.equal(sessions.authenticate(sessions.issue({ ...binding, userId: "5" })).ok, true);
+});
+
+test("limits are validated and total capacity still includes inactive records", () => {
+  for (const limit of [0, -1, 1.5, NaN, Infinity]) {
+    assert.throws(() => new MemorySessionStore(2, limit));
+  }
+  let now = 10;
+  const sessions = new SessionService(new MemorySessionStore(1, 2), () => now);
+  sessions.issue(binding);
+  now += 3600000;
+  assert.throws(() => sessions.issue({ ...binding, userId: "5" }));
+});
