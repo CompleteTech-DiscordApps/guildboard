@@ -1,0 +1,216 @@
+"""Static checks of the T7 fixture CSS, not rendered or human accessibility evidence.
+
+The parser deliberately handles this fixture's simple rule blocks, not arbitrary CSS.
+Contrast follows the sRGB calculation used by shell.test.mjs and the 4.5/3
+thresholds in docs/workstreams/T7.md. Forced colors are checked as mappings,
+not as numeric colors: their actual appearance depends on the user's system.
+"""
+from html.parser import HTMLParser
+from pathlib import Path
+import re
+import unittest
+
+
+FIXTURE = Path(__file__).resolve().parents[2] / 'research-fixtures/t7-shell/index.html'
+
+
+class StyleReader(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.in_style = False
+        self.styles = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'style':
+            self.in_style = True
+            self.styles.append('')
+
+    def handle_endtag(self, tag):
+        if tag == 'style':
+            self.in_style = False
+
+    def handle_data(self, data):
+        if self.in_style:
+            self.styles[-1] += data
+
+
+def blocks(css):
+    """Yield top-level prelude/body pairs, retaining nested media blocks."""
+    css = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
+    pos = 0
+    while pos < len(css):
+        start = css.find('{', pos)
+        if start < 0:
+            if css[pos:].strip():
+                raise ValueError('unexpected text after CSS block')
+            break
+        prelude = ' '.join(css[pos:start].split())
+        depth, end = 1, start + 1
+        while end < len(css) and depth:
+            depth += (css[end] == '{') - (css[end] == '}')
+            end += 1
+        if depth:
+            raise ValueError(f'unclosed block: {prelude}')
+        yield prelude, css[start + 1:end - 1]
+        pos = end
+
+
+def declarations(body):
+    result = {}
+    for declaration in body.split(';'):
+        if declaration.strip():
+            name, value = declaration.split(':', 1)
+            result[name.strip()] = value.strip()
+    return result
+
+
+def rules(markup):
+    reader = StyleReader()
+    reader.feed(markup)
+    if len(reader.styles) != 1:
+        raise ValueError('expected exactly one inline stylesheet')
+    groups = {'light': [], 'dark': [], 'forced colors': []}
+    for selector, body in blocks(reader.styles[0]):
+        if selector == '@media (prefers-color-scheme: dark)':
+            groups['dark'].extend(blocks(body))
+        elif selector == '@media (forced-colors: active)':
+            groups['forced colors'].extend(blocks(body))
+        elif not selector.startswith('@'):
+            groups['light'].append((selector, body))
+    return groups
+
+
+def property_for(group, selector, prop):
+    """Find the last explicit declaration for this fixture's exact selector."""
+    value = None
+    for selectors, body in group:
+        if selector in [item.strip() for item in selectors.split(',')]:
+            value = declarations(body).get(prop, value)
+    return value
+
+
+def luminance(color):
+    if not re.fullmatch(r'#[0-9a-fA-F]{6}', color):
+        raise ValueError(f'expected six-digit hex color, got {color!r}')
+    channels = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+              for c in channels]
+    return sum(c * weight for c, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+
+def contrast(first, second):
+    a, b = sorted((luminance(first), luminance(second)))
+    return (b + 0.05) / (a + 0.05)
+
+
+def contrast_errors(markup):
+    groups = rules(markup)
+    errors = []
+    # These exact declarations guard the relationships whose colors are measured.
+    bindings = [
+        ('.panel', 'background', '--surface', 'panel background'),
+        ('.context', 'color', '--muted', 'context text'),
+        ('.hint', 'color', '--muted', 'hint text'),
+        ('dt', 'color', '--muted', 'definition term text'),
+        ('button', 'border', '--border', 'control border'),
+        ('input', 'border', '--border', 'control border'),
+        ('input[readonly]', 'background', '--backdrop', 'read-only field background'),
+        ('input[readonly]', 'color', '--text', 'read-only field text'),
+        ('button[aria-disabled="true"]', 'background', '--backdrop', 'unavailable button background'),
+        ('button[aria-disabled="true"]', 'color', '--text', 'unavailable button text'),
+        ('#save[aria-disabled="true"]', 'background', '--backdrop', 'unavailable save background'),
+        ('#save[aria-disabled="true"]', 'color', '--text', 'unavailable save text'),
+        ('[aria-invalid="true"]', 'border-color', '--error', 'invalid field border'),
+    ]
+    for selector, prop, token, label in bindings:
+        value = property_for(groups['light'], selector, prop)
+        expected = f'var({token})'
+        # The border shorthand also contains its width and style.
+        valid = value == expected if prop != 'border' else value == f'1px solid {expected}'
+        if not valid:
+            for theme in ('light', 'dark', 'forced colors'):
+                errors.append(f'{theme} {label}: {selector} {prop} must use {token}, got {value!r}')
+
+    names = ('--surface', '--backdrop', '--text', '--muted', '--border', '--error')
+    base = {name: property_for(groups['light'], ':root', name) for name in names}
+    pairs = [
+        ('context text', '--muted', '--surface', 4.5),
+        ('hint text', '--muted', '--surface', 4.5),
+        ('definition term text', '--muted', '--surface', 4.5),
+        ('read-only field text', '--text', '--backdrop', 4.5),
+        ('unavailable button text', '--text', '--backdrop', 4.5),
+        ('read-only field border', '--border', '--surface', 3),
+        ('unavailable button border', '--border', '--surface', 3),
+        ('invalid field border against field', '--error', '--surface', 3),
+        ('invalid read-only field border against field', '--error', '--backdrop', 3),
+        ('invalid field border against panel', '--error', '--surface', 3),
+    ]
+    for theme in ('light', 'dark'):
+        palette = base.copy()
+        if theme == 'dark':
+            for name in names:
+                override = property_for(groups['dark'], ':root', name)
+                if override is not None:
+                    palette[name] = override
+        for label, foreground, background, threshold in pairs:
+            try:
+                ratio = contrast(palette[foreground], palette[background])
+                if ratio < threshold:
+                    errors.append(f'{theme} {label}: {foreground} on {background} '
+                                  f'contrast {ratio:.6f} is below {threshold}:1')
+            except (TypeError, ValueError) as exc:
+                errors.append(f'{theme} {label}: {foreground} on {background}: {exc}')
+
+    forced = {'--surface': 'Canvas', '--backdrop': 'Canvas', '--text': 'CanvasText',
+              '--muted': 'CanvasText', '--border': 'ButtonText', '--error': 'CanvasText'}
+    for name, expected in forced.items():
+        value = property_for(groups['forced colors'], ':root', name)
+        if value != expected:
+            affected = ', '.join(label for label, fg, bg, _ in pairs if name in (fg, bg))
+            errors.append(f'forced colors {affected}: {name} must be {expected}, got {value!r}')
+    return errors
+
+
+class ShellContrastTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.markup = FIXTURE.read_text(encoding='utf-8')
+
+    def test_fixture(self):
+        self.assertEqual([], contrast_errors(self.markup))
+
+    def assert_mutation(self, old, new, *parts):
+        self.assertEqual(self.markup.count(old), 1)
+        errors = contrast_errors(self.markup.replace(old, new, 1))
+        self.assertTrue(any(all(part in error for part in parts) for error in errors), errors)
+        return errors
+
+    def test_light_muted_regression_does_not_implicate_dark(self):
+        errors = self.assert_mutation('--muted: #4a566c;', '--muted: #eeeeee;',
+                                      'light', 'context text', '--muted', '--surface')
+        self.assertFalse(any(error.startswith('dark ') for error in errors), errors)
+        for label in ('hint text', 'definition term text'):
+            self.assertTrue(any('light' in error and label in error for error in errors), errors)
+
+    def test_dark_muted_regression_does_not_implicate_light(self):
+        errors = self.assert_mutation('--muted: #c1cde0;', '--muted: #222222;',
+                                      'dark', 'context text', '--muted', '--surface')
+        self.assertFalse(any(error.startswith('light ') for error in errors), errors)
+
+    def test_missing_unavailable_save_override(self):
+        self.assert_mutation('#save[aria-disabled="true"], ', '',
+                             'light', 'unavailable save background')
+
+    def test_fixed_color_in_forced_colors(self):
+        self.assert_mutation('--muted: CanvasText;', '--muted: #000000;',
+                             'forced colors', 'context text', '--muted')
+
+    def test_contrast_is_not_rounded_before_comparison(self):
+        ratio = contrast('#777777', '#ffffff')
+        self.assertLess(ratio, 4.5)
+        self.assertEqual(round(ratio, 1), 4.5)
+        self.assertAlmostEqual(contrast('#000000', '#ffffff'), 21.0)
+
+
+if __name__ == '__main__':
+    unittest.main()
