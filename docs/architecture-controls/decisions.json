@@ -3133,6 +3133,66 @@
       ]
     },
     {
+      "id": "DEC-0116",
+      "revision": 1,
+      "boundary": "packages/collaboration/src/sequencer.ts",
+      "old_sha256": "879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6",
+      "new_sha256": "3f8043b2eb972677f2d4ef81abc5523fd70770914919c0c171eaaec1b2a64ac1",
+      "rationale": "Replace the sequencer placeholder with a transaction-backed sequencing model for scoped retries, element preconditions, tombstones and atomic compounds, with policy and release delegated to injected interfaces.",
+      "alternatives": [
+        "Leave sequencing as a placeholder until durable integration is available."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md",
+        "docs/specifications/GB-T0-S1-system-contract.md"
+      ],
+      "test_evidence": [
+        "packages/collaboration/test/sequencer.test.ts",
+        "packages/collaboration/test/wiring.test.ts",
+        "tests/architecture-controls/test_sequencer_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0117",
+      "revision": 1,
+      "boundary": "packages/collaboration/test/sequencer.test.ts",
+      "old_sha256": null,
+      "new_sha256": "ee35d924af7aaa50ca89a880a1e85e0304198f2f216366437a103c5b9f0c202a",
+      "rationale": "Add model tests for sequencing, scoped receipts, conflicts, tombstones, atomic compounds and release fencing.",
+      "alternatives": [
+        "Rely on downstream integration tests without focused model tests."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md",
+        "docs/specifications/GB-T0-S1-system-contract.md"
+      ],
+      "test_evidence": [
+        "packages/collaboration/test/sequencer.test.ts",
+        "packages/collaboration/test/wiring.test.ts",
+        "tests/architecture-controls/test_sequencer_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0118",
+      "revision": 1,
+      "boundary": "packages/collaboration/test/wiring.test.ts",
+      "old_sha256": "242d4c90818e96ce292b4ea70dbf1678418f804025759939a3d6b05839f22a0c",
+      "new_sha256": "d6e14da2adc6d54b648e2624599ffda1b6389055f26578256c642ffda7313995",
+      "rationale": "Update the placeholder wiring test to verify the sequencer export through both entry points while keeping the other modules as placeholders.",
+      "alternatives": [
+        "Keep rejecting the sequencer export until all collaboration modules are implemented."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md",
+        "docs/specifications/GB-T0-S1-system-contract.md"
+      ],
+      "test_evidence": [
+        "packages/collaboration/test/sequencer.test.ts",
+        "packages/collaboration/test/wiring.test.ts",
+        "tests/architecture-controls/test_sequencer_records.py"
+      ]
+    },
+    {
       "id": "DEC-0060",
       "revision": 2,
       "boundary": "packages/collaboration/src/presence.ts",
@@ -3151,12 +3211,12 @@
       ]
     },
     {
-      "id": "DEC-0064",
+      "id": "DEC-0118",
       "revision": 2,
       "boundary": "packages/collaboration/test/wiring.test.ts",
-      "old_sha256": "242d4c90818e96ce292b4ea70dbf1678418f804025759939a3d6b05839f22a0c",
-      "new_sha256": "48797664e18940e717a12b2cdb839d529001096fd33819783a94f7c3ce108087",
-      "rationale": "Verify that the collaboration entry point exports the same PresenceRoom as the implementation and that the remaining placeholders stay empty.",
+      "old_sha256": "d6e14da2adc6d54b648e2624599ffda1b6389055f26578256c642ffda7313995",
+      "new_sha256": "92d3a7095e00a758602e8fd598194ea0a96ca4485937630dd2b59af9596a775e",
+      "rationale": "Check that the package re-exports both PresenceRoom and sequence while recovery, modes and presenter remain empty.",
       "alternatives": [
         "Skipping the entry point assertion would miss a broken re-export."
       ],
@@ -3169,7 +3229,7 @@
       ]
     },
     {
-      "id": "DEC-0116",
+      "id": "DEC-0119",
       "revision": 1,
       "boundary": "packages/collaboration/test/presence.test.ts",
       "old_sha256": null,

@@ -7,14 +7,16 @@ import * as presence from "../src/presence.js";
 import * as modes from "../src/modes.js";
 import * as presenter from "../src/presenter.js";
 
-test("the collaboration index re-exports PresenceRoom", () => {
+test("the package re-exports both PresenceRoom and sequence", () => {
+  assert.deepEqual(Object.keys(index), ["PresenceRoom", "sequence"]);
   assert.deepEqual(Object.keys(presence), ["PresenceRoom"]);
-  assert.deepEqual(Object.keys(index), ["PresenceRoom"]);
   assert.equal(index.PresenceRoom, presence.PresenceRoom);
+  assert.deepEqual(Object.keys(sequencer), ["sequence"]);
+  assert.equal(index.sequence, sequencer.sequence);
 });
 
 test("collaboration module placeholders expose no runtime behavior", () => {
-  for (const placeholder of [sequencer, recovery, modes, presenter]) {
+  for (const placeholder of [recovery, modes, presenter]) {
     assert.deepEqual(Object.keys(placeholder), []);
   }
 });
