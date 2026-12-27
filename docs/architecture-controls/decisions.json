@@ -743,6 +743,42 @@
     {
       "id": "DEC-0043",
       "revision": 1,
+      "boundary": "apps/api/src/limits-profile.ts",
+      "old_sha256": null,
+      "new_sha256": "4efdcd8385460ada0b77c6189d1a24bc5f3d2a31ddded705b1e4527fb0edc646",
+      "rationale": "Represent provisional ADR 0301 limits and fail closed until trusted integration and missing limits are available.",
+      "alternatives": [
+        "Defer all reusable decisions until runtime integration is available."
+      ],
+      "controls": [
+        "docs/adr/0301-limits-retention-and-audit.md",
+        "docs/specifications/GB-T9-S1-security-privacy-contract.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/t9-limits-profile.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0044",
+      "revision": 1,
+      "boundary": "apps/api/src/operation-rate-limit.ts",
+      "old_sha256": null,
+      "new_sha256": "a1b2766114b54aa2372cf7d48a0695c2637206dba01768f30262464b999031ed",
+      "rationale": "Represent provisional ADR 0301 limits and fail closed until trusted integration and missing limits are available.",
+      "alternatives": [
+        "Defer all reusable decisions until runtime integration is available."
+      ],
+      "controls": [
+        "docs/adr/0301-limits-retention-and-audit.md",
+        "docs/specifications/GB-T9-S1-security-privacy-contract.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/t9-limits-profile.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0045",
+      "revision": 1,
       "boundary": "packages/contracts/README.md",
       "old_sha256": "ef7d521bc7d7789c60824b1caecf0a63a20b28db0237493f15ab3e4a4b8af1c8",
       "new_sha256": "92993d4801ec3a090a73a255c2d435135e846c2385093e5c93753b09bba09dc4",
@@ -759,7 +795,7 @@
       ]
     },
     {
-      "id": "DEC-0044",
+      "id": "DEC-0046",
       "revision": 1,
       "boundary": "packages/contracts/package.json",
       "old_sha256": "d71f6d03b66ca82470aa423562fa05c9d9ccff0287a206e7632f8ec87b3eb2da",
@@ -777,7 +813,7 @@
       ]
     },
     {
-      "id": "DEC-0045",
+      "id": "DEC-0047",
       "revision": 1,
       "boundary": "packages/contracts/src/element.ts",
       "old_sha256": null,
@@ -795,7 +831,7 @@
       ]
     },
     {
-      "id": "DEC-0046",
+      "id": "DEC-0048",
       "revision": 1,
       "boundary": "packages/contracts/src/index.ts",
       "old_sha256": "4dfcc050c092af72f214f083b59f40c4e540c802d7a1598a86e82511a6d8c192",
@@ -813,7 +849,7 @@
       ]
     },
     {
-      "id": "DEC-0047",
+      "id": "DEC-0049",
       "revision": 1,
       "boundary": "packages/contracts/src/modes.ts",
       "old_sha256": null,
@@ -831,7 +867,7 @@
       ]
     },
     {
-      "id": "DEC-0048",
+      "id": "DEC-0050",
       "revision": 1,
       "boundary": "packages/contracts/test/core.test.mjs",
       "old_sha256": null,
