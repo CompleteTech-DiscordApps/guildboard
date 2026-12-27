@@ -78,8 +78,14 @@ def rules(markup):
         elif selector.startswith('@media'):
             # Layout queries can apply on top of any of the three palettes.
             groups.setdefault(selector, []).extend(blocks(body))
-        elif not selector.startswith('@'):
+        elif selector.startswith('@'):
+            raise ValueError(f'unsupported conditional or at-rule {selector}')
+        else:
             groups['light'].append((selector, body))
+    for group in groups.values():
+        for selector, body in group:
+            if selector.startswith('@') or '{' in body or '}' in body:
+                raise ValueError(f'unsupported nested rule {selector}')
     return groups
 
 
@@ -107,8 +113,32 @@ def contrast(first, second):
 
 
 def contrast_errors(markup):
-    groups = rules(markup)
+    try:
+        groups = rules(markup)
+    except ValueError as exc:
+        return [f'unsupported CSS: {exc}']
     errors = []
+    # Only these selectors are understood for measured declarations. Other
+    # selectors may overlap them (including ancestors and pseudo-classes), so
+    # reject them instead of guessing which fixture elements they match.
+    known = {
+        ':root', 'body', '.panel', 'dialog', '.context', '.hint', 'dt',
+        'button', 'input', '.skip-link', 'input[readonly]',
+        'button[aria-disabled="true"]', '#save', '#save[aria-disabled="true"]',
+        '[aria-invalid="true"]', '#save-error', '#details-error', 'dialog::backdrop',
+    }
+    for theme, group in groups.items():
+        for selectors, body in group:
+            for prop, value in declarations(body).items():
+                tracked = prop in ('all', 'color', 'background', 'background-color',
+                                   'border', 'border-color') or prop.startswith('border-')
+                # Radius does not change the existence or color of a border.
+                if prop.startswith('border-') and prop.endswith('radius'):
+                    tracked = False
+                geometry = prop.startswith('border-') and prop != 'border-color' and tracked
+                unknown = any(item.strip() not in known for item in selectors.split(','))
+                if tracked and (unknown or geometry or prop == 'all' or '!important' in value.lower()):
+                    errors.append(f'{theme} unsupported {selectors} {prop}: {value}')
     # These exact declarations guard the relationships whose colors are measured.
     bindings = [
         ('.panel', 'background', '--surface', 'panel background'),
@@ -357,6 +387,31 @@ class ShellContrastTests(unittest.TestCase):
         ):
             with self.subTest(rule=rule):
                 self.assert_mutation('</style>', f'{media} {{ {rule} }}</style>', media, label)
+
+    def test_unrecognized_selectors_and_conditional_rules_fail_closed(self):
+        for rule in (
+            '.panel .hint { color: var(--surface); }',
+            'p.hint { color: var(--surface); }',
+            '* { background-color: var(--muted); }',
+            '@supports (display: grid) { .hint { color: var(--surface); } }',
+            '@media (min-width: 1px) { @supports (display: grid) { .hint { color: var(--surface); } } }',
+        ):
+            with self.subTest(rule=rule):
+                self.assert_mutation('</style>', rule + '</style>', 'unsupported')
+
+    def test_border_geometry_overrides_fail_closed(self):
+        for selector in ('input', 'input[readonly]', '[aria-invalid="true"]',
+                         'button[aria-disabled="true"]', '#save'):
+            for prop in ('border-style', 'border-width', 'border-top',
+                         'border-left-style', 'border-right-width',
+                         'border-inline-start-width', 'border-block-end-style'):
+                for media in ('', '@media (prefers-color-scheme: dark)',
+                              '@media (forced-colors: active)', '@media (min-width: 48rem)'):
+                    rule = f'{selector} {{ {prop}: 0; }}'
+                    if media:
+                        rule = f'{media} {{ {rule} }}'
+                    with self.subTest(selector=selector, prop=prop, media=media):
+                        self.assert_mutation('</style>', rule + '</style>', 'unsupported', prop)
 
     def test_contrast_is_not_rounded_before_comparison(self):
         ratio = contrast('#777777', '#ffffff')
