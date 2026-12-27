@@ -883,6 +883,45 @@
         "packages/contracts/test/core.test.mjs",
         "tests/architecture-controls/test_contracts_records.py"
       ]
+    },
+    {
+      "id": "DEC-0051",
+      "revision": 1,
+      "boundary": "packages/contracts/src/modes.ts",
+      "old_sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+      "new_sha256": "ecb7924fc2bec6137a1f4deaf6e8a2e238bf1da69c293ad4cf9670cfcd686a91",
+      "rationale": "Add closed structural validators for scoped collaboration mode, draw request, grant, presentation, mode operation, viewport update and error contracts under ADR 0202 without performing authorization or policy enforcement.",
+      "alternatives": [
+        "Keep the modes module empty until consuming workstreams agree final wire payloads.",
+        "Duplicate mode and viewport structural checks in each server and client consumer."
+      ],
+      "controls": [
+        "docs/adr/0202-modes-and-presentation.md",
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/modes.test.mjs",
+        "tests/architecture-controls/test_modes_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0052",
+      "revision": 1,
+      "boundary": "packages/contracts/test/modes.test.mjs",
+      "old_sha256": null,
+      "new_sha256": "6f366dc3b68b5e9030655ca7a7de250d8ae9b61189963c42ce92b02c0d62e24f",
+      "rationale": "Exercise the mode, grant, presentation, operation, viewport and error structural validators directly against accepted and malformed inputs.",
+      "alternatives": [
+        "Test mode contract validation only indirectly through consuming services."
+      ],
+      "controls": [
+        "docs/adr/0202-modes-and-presentation.md",
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/modes.test.mjs",
+        "tests/architecture-controls/test_modes_records.py"
+      ]
     }
   ]
 }

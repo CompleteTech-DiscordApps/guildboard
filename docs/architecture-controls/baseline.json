@@ -74,8 +74,9 @@
     "packages/contracts/package.json": "52805826fd9d56e926ae0bcb2330ef7b47924984a24c33b8fe88f4d4430c571a",
     "packages/contracts/src/element.ts": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
     "packages/contracts/src/index.ts": "e2878cb2b12b2a1544bd3d6a60f5a4b9fdbfe3a8991e8e15db03d7523f98d891",
-    "packages/contracts/src/modes.ts": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+    "packages/contracts/src/modes.ts": "ecb7924fc2bec6137a1f4deaf6e8a2e238bf1da69c293ad4cf9670cfcd686a91",
     "packages/contracts/test/core.test.mjs": "fbd1007bf2cdfdc199a8cbec7236af947aaec58e441043ec7764bf3a8693db5d",
+    "packages/contracts/test/modes.test.mjs": "6f366dc3b68b5e9030655ca7a7de250d8ae9b61189963c42ce92b02c0d62e24f",
     "packages/contracts/tsconfig.json": "af814ce87fe9582d3bec5140eab3576e3e58bd9530f8e1b537e229c530c3438d"
   }
 }
