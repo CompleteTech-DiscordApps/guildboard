@@ -541,6 +541,33 @@ test("interrupted 0002 step retry, concurrent owner lock, and catalog drift fenc
         await session.executeStatic("ROLLBACK");
       }
       assert.equal(persistedJournal(), "verified\t4");
+      const reader = await openDatabaseConnection({
+        mode: "socket",
+        socketPath: fixture.socket,
+        database: db,
+        user: fixture.user,
+      });
+      try {
+        await reader.executeStatic("SET SESSION TRANSACTION ISOLATION LEVEL READ UNCOMMITTED");
+        await session.executeStatic("START TRANSACTION");
+        try {
+          await session.executeStatic(
+            "UPDATE schema_migrations SET phase='activated' WHERE migration_id=2",
+          );
+          const dirty = await reader.execute(
+            "SELECT phase FROM schema_migrations WHERE migration_id=2",
+          );
+          assert.equal(dirty.rows[0]?.phase, "activated");
+          const pending = await verifyStorageAdmission(reader, request(db, 2));
+          assert.equal(pending.status, "isolated");
+          assert.equal(pending.reason, "MIGRATION_INCOMPLETE");
+        } finally {
+          await session.executeStatic("ROLLBACK");
+        }
+      } finally {
+        await reader.close();
+      }
+      assert.equal(persistedJournal(), "verified\t4");
       assert.equal((await apply()).status, "applied");
       assert.equal(persistedJournal(), "activated\t5");
 

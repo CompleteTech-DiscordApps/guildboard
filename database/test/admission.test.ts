@@ -127,6 +127,8 @@ function makeExecutor(fixture: AdmissionFixture): SqlExecutor {
     },
     async executeStatic(sql: string): Promise<ExecuteResult> {
       if (sql === "DO 0") return { rows: [], affectedRows: 0, serverStatus: 2 };
+      if (sql === "SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        return { rows: [], affectedRows: 0 };
       if (sql === "SHOW GLOBAL STATUS LIKE 'Innodb_redo_log_enabled'") {
         if (fixture.mysqlRedoStatus === "throw") {
           throw new Error("access denied");
@@ -487,6 +489,24 @@ function snapshotFixture() {
 }
 
 for (const version of [1, 2] as const) {
+  test(`schema v${version} isolates before reads if session isolation cannot be set`, async () => {
+    const { executor, request } = snapshotFixture();
+    request.expectedSchemaVersion = version;
+    const statements: string[] = [];
+    executor.execute = executor.executeStatic = async (sql) => {
+      statements.push(sql);
+      if (sql === "DO 0") return { rows: [], affectedRows: 0, serverStatus: 2 };
+      throw new Error("setting rejected");
+    };
+    const result = await verifyStorageAdmission(executor, request);
+    assert.equal(result.status, "isolated");
+    assert.equal(result.reason, "UNSAFE_SESSION");
+    assert.deepEqual(statements, [
+      "DO 0",
+      "SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+    ]);
+  });
+
   test(`schema v${version} requires idle autocommit before any admission reads`, async () => {
     for (const status of [0, 3, 0x2002, -1, 2.5, 0x10002, undefined, "error"] as const) {
       const { executor, request } = snapshotFixture();

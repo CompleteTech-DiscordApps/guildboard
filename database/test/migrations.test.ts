@@ -778,6 +778,23 @@ test("runner fails closed without progress on concurrent owners, lost epoch fenc
   );
 });
 
+test("migration preflight fences dirty reads before taking ownership", async () => {
+  const sim = new SimulatedDatabase();
+  const executeStatic = sim.executeStatic.bind(sim);
+  sim.executeStatic = async (sql) => {
+    if (sql === "SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+      throw new Error("setting rejected");
+    return executeStatic(sql);
+  };
+  for (const mode of ["apply", "verify"] as const) {
+    await assert.rejects(
+      runMigrations(sim, { database: sim.database, generation: GEN, mode, targetVersion: 2 }),
+      { code: "PREFLIGHT_FAILED" },
+    );
+    assert.deepEqual(sim.writeLog, []);
+  }
+});
+
 test("verified retry requires idle autocommit status before any writes", async () => {
   const sim = new SimulatedDatabase();
   const apply = () =>

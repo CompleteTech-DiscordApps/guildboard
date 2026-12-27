@@ -108,7 +108,7 @@ function advisoryLockName(database: string): string {
   return `gb.migrate:${digest}`;
 }
 
-export async function isIdleAutocommit(executor: SqlExecutor): Promise<boolean> {
+async function isIdleAutocommit(executor: SqlExecutor): Promise<boolean> {
   // START TRANSACTION leaves @@autocommit enabled. A no-op returns the current
   // protocol status on both engines without committing or rolling back caller work.
   const { serverStatus } = await executor.executeStatic("DO 0");
@@ -120,6 +120,22 @@ export async function isIdleAutocommit(executor: SqlExecutor): Promise<boolean> 
     serverStatus >= 0 &&
     serverStatus <= 0xffff &&
     (serverStatus & transactionFlags) === SERVER_STATUS_AUTOCOMMIT
+  );
+}
+
+export async function prepareStorageSession(executor: SqlExecutor): Promise<void> {
+  try {
+    if (await isIdleAutocommit(executor)) {
+      // Each autocommit read gets a fresh snapshot that excludes uncommitted phases.
+      await executor.executeStatic("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+      return;
+    }
+  } catch {
+    // Treat unavailable status or isolation as unsafe without exposing driver errors.
+  }
+  throw new MigrationFencedError(
+    "PREFLIGHT_FAILED",
+    "storage checks require idle autocommit and repeatable read isolation",
   );
 }
 
@@ -149,12 +165,7 @@ async function preflightSession(
       "unsupported engine version, database mismatch, or non-autocommit session",
     );
   }
-  if (!(await isIdleAutocommit(executor))) {
-    throw new MigrationFencedError(
-      "PREFLIGHT_FAILED",
-      "migration requires an idle autocommit session",
-    );
-  }
+  await prepareStorageSession(executor);
   await executor.executeStatic("SET NAMES ascii COLLATE ascii_bin");
   await executor.executeStatic(
     `SET SESSION sql_mode='${STRICT_SQL_MODE}', foreign_key_checks=1, unique_checks=1, sql_quote_show_create=1, time_zone='+00:00'`,

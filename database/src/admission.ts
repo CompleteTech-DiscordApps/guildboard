@@ -1,4 +1,4 @@
-import { isIdleAutocommit, verify0001Bootstrap, verifyExactCatalog } from "./runner.js";
+import { prepareStorageSession, verify0001Bootstrap, verifyExactCatalog } from "./runner.js";
 import { parseUint64 } from "./counters.js";
 import type { SqlExecutor, SqlRow } from "./client.js";
 import {
@@ -135,13 +135,13 @@ export async function verifyStorageAdmission(
   }
   const expectedGeneration = generation.toUpperCase();
 
-  // A caller's repeatable-read snapshot can hide a committed successor migration.
   try {
-    if (!(await isIdleAutocommit(executor))) {
-      return isolate("UNSAFE_SESSION", "admission requires an idle autocommit session");
-    }
+    await prepareStorageSession(executor);
   } catch {
-    return isolate("UNSAFE_SESSION", "could not verify transaction status");
+    return isolate(
+      "UNSAFE_SESSION",
+      "admission requires idle autocommit and repeatable read isolation",
+    );
   }
 
   let preflightRow: SqlRow | undefined;
