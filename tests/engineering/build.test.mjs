@@ -149,7 +149,7 @@ test("actual boundary CLI rejects a forbidden import", () => {
 function linkDependencies(dir) {
   const modules = path.join(dir, "node_modules");
   fs.mkdirSync(path.join(modules, "@guildboard"), { recursive: true });
-  for (const name of ["typescript", "@types"]) {
+  for (const name of ["typescript", "@types", "fastify"]) {
     fs.symlinkSync(path.join(root, "node_modules", name), path.join(modules, name), "dir");
   }
   for (const group of ["apps", "packages"]) {
@@ -185,6 +185,12 @@ test("clean package consumers typecheck through fresh transitive declarations", 
     assert.ok(fs.existsSync(path.join(dir, "packages/canvas/dist/index.d.ts")));
     const build = run(dir);
     assert.equal(build.status, 0, build.stderr + build.stdout);
+    const api = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", "import { createApp } from '@guildboard/api/app';"],
+      { cwd: dir, encoding: "utf8" },
+    );
+    assert.equal(api.status, 0, api.stderr + api.stdout);
     assert.ok(fs.existsSync(path.join(dir, "engineering-build/manifest.json")));
   } finally {
     clean(dir);

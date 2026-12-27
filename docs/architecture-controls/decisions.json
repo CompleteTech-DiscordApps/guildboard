@@ -2693,6 +2693,98 @@
         "tests/engineering/build.test.mjs",
         "tests/architecture-controls/test_auth_records.py"
       ]
+    },
+    {
+      "id": "DEC-0101",
+      "revision": 1,
+      "boundary": "apps/api/FASTIFY-LICENSE.txt",
+      "old_sha256": null,
+      "new_sha256": "23c91863859171455a536380991b4160fee4e19e2d8dc353ecf7143cc4e53ca2",
+      "rationale": "Record the Fastify MIT license text alongside the ADR 0120 Fastify 5.12.10 dependency while transitive distribution notices remain pending.",
+      "alternatives": [
+        "Rely solely on lockfile metadata without keeping Fastify's license text in the API workspace."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md",
+        "docs/license-supply-chain-policy.md"
+      ],
+      "test_evidence": [
+        "apps/api/test/app.test.mjs",
+        "tests/architecture-controls/test_api_foundation_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0102",
+      "revision": 1,
+      "boundary": "apps/api/README.md",
+      "old_sha256": "cf9cc97a56565e2bf39b01d69b13f85bb6610a248d61400527724df26eef1769",
+      "new_sha256": "48310e258af114591d899c5da802e31df9b9ef4edc5be5d637ecc0c9fd4e6acd",
+      "rationale": "Document the non-listening Fastify API foundation, bounded JSON parsing, fail-closed auth and authorization hooks, and remaining product prerequisites under ADR 0120.",
+      "alternatives": [
+        "Retain the placeholder API README while adding the Fastify factory."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/api/test/app.test.mjs",
+        "tests/architecture-controls/test_api_foundation_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0103",
+      "revision": 1,
+      "boundary": "apps/api/package.json",
+      "old_sha256": "eaac38a764a8df617c19d355d35ac3c73cd0c2d529beaea0774e8f01cf6e8029",
+      "new_sha256": "86c4ede59ab0236625b7c531e1e10fb136b9ba8520030e92379a7f1c515a89eb",
+      "rationale": "Declare the ADR 0120 Fastify 5.12.10 pin and API workspace dependencies, expose the ./app subpath export, and add the package test script.",
+      "alternatives": [
+        "Keep the API package without Fastify or a package-level test script until product routes exist."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/api/test/app.test.mjs",
+        "tests/engineering/build.test.mjs",
+        "tests/architecture-controls/test_api_foundation_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0104",
+      "revision": 1,
+      "boundary": "apps/api/src/app.ts",
+      "old_sha256": null,
+      "new_sha256": "9a2aff38d39669b4f5a3d29500697e8e565dd16733c59dea88e28e16631c7169",
+      "rationale": "Provide a non-listening Fastify 5.12.10 factory with bounded JSON parsing, strict non-coercive validation, safe RejectionV1 envelopes, and fail-closed authentication and authorization hooks with no product routes enabled.",
+      "alternatives": [
+        "Defer the Fastify transport foundation until all product routes, canonical schemas, and identity/policy implementations are complete."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/api/test/app.test.mjs",
+        "tests/architecture-controls/test_api_foundation_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0105",
+      "revision": 1,
+      "boundary": "apps/api/test/app.test.mjs",
+      "old_sha256": null,
+      "new_sha256": "cfcf827c2a1fe147bb196543ecd86d92e1dc544c4d94cef7a381c75172c35e7d",
+      "rationale": "Exercise the Fastify foundation directly for bounded JSON parsing, fail-closed auth and authorization hooks, routing and parser error envelopes, and zero side effects on rejection.",
+      "alternatives": [
+        "Defer direct Fastify factory tests until end-to-end product routes exist."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/api/test/app.test.mjs",
+        "tests/architecture-controls/test_api_foundation_records.py"
+      ]
     }
   ]
 }
