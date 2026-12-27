@@ -101,3 +101,29 @@ class AuthDecisionRecordsTests(unittest.TestCase):
             with self.subTest(decision_id=decision_id):
                 boundaries = {r['boundary'] for r in records if r['id'] == decision_id}
                 self.assertEqual(boundaries, {path})
+
+    def test_grant_records_link_main_to_the_grant_changes(self):
+        baseline = json.loads((CONTROLS / 'baseline.json').read_text())['boundaries']
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        main = {path: new for _, path, _, new in TRANSITIONS}
+        changes = (
+            ('DEC-0096', 2, 'packages/auth/README.md',
+             '8c397e121cf72f52cb2e8757991d3ea1b2a308c3339714da4620b649354933b2'),
+            ('DEC-0098', 2, 'packages/auth/src/index.ts',
+             'fdc5bb48d9dc7f58712ff35b1e8a6a124f9d07c7817b6b201aa9f2c799176baf'),
+            ('DEC-0114', 1, 'packages/auth/src/grants.ts',
+             'c01bd7f4f0d5c175ba4931b0b2c7a5bf2c4d6244f9f8a3dcddad0a9710b95c01'),
+            ('DEC-0115', 1, 'packages/auth/test/grants.test.ts',
+             '02b0c576aa152721450e0ced6a218e75631bebe401deb1ad5d627c87c439f47d'),
+        )
+        for decision_id, revision, path, new in changes:
+            with self.subTest(path=path):
+                self.assertEqual(baseline.get(path), hashlib.sha256((ROOT / path).read_bytes()).hexdigest())
+                history = [r for r in records if r['id'] == decision_id]
+                self.assertEqual({r['boundary'] for r in history}, {path})
+                record, = [r for r in history if r['revision'] == revision]
+                self.assertEqual(record['old_sha256'], main.get(path))
+                self.assertEqual(record['new_sha256'], new)
+                self.assertIn('docs/adr/0110-roles-permissions-onboarding.md', record['controls'])
+                self.assertIn('docs/adr/0202-modes-and-presentation.md', record['controls'])
+                self.assertIn('packages/auth/test/grants.test.ts', record['test_evidence'])
