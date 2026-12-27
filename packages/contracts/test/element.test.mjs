@@ -4,6 +4,12 @@ const assert = {
   deepEqual(actual, expected) { if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error('Values differ'); },
 };
 import { validateElementV1, validateElementSceneV1, parseElementV1 } from '../dist/element.js';
+import {
+  validateElementV1 as indexValidateElementV1,
+  validateElementSceneV1 as indexValidateElementSceneV1,
+  parseElementV1 as indexParseElementV1,
+  parseViewportUpdateV1,
+} from '../dist/index.js';
 
 const id = '12345678-1234-1234-1234-123456789abc';
 const other = '12345678-1234-1234-1234-123456789abd';
@@ -234,4 +240,14 @@ test('objects reject type getters without side effects and reject non-enumerable
  const nonEnumExtra = { ...element('rectangle') };
  Object.defineProperty(nonEnumExtra, 'extra', { value: 1, enumerable: false });
  assert.equal(validateElementV1(nonEnumExtra), false);
+});
+
+test('package entry re-exports element and viewport validators over shared version checks', () => {
+ assert.equal(indexValidateElementV1, validateElementV1);
+ assert.equal(indexValidateElementSceneV1, validateElementSceneV1);
+ assert.equal(indexParseElementV1, parseElementV1);
+ assert.equal(indexParseElementV1(JSON.stringify(element('rectangle'))).ok, true);
+ const viewport = { version: 1, type: 'viewport.update', boardId: id, lineageId: other, presentationEpoch: '0', sequence: 0, viewport: { x: 0, y: 0, zoom: 1 } };
+ assert.equal(parseViewportUpdateV1(JSON.stringify(viewport)).ok, true);
+ assert.equal(parseViewportUpdateV1(JSON.stringify(viewport).replace('"sequence":0', '"sequence":1.0000000000000001')).code, 'INVALID_MESSAGE');
 });

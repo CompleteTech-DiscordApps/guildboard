@@ -18,22 +18,22 @@ TRANSITIONS = (
         'DEC-0048',
         2,
         'packages/contracts/src/index.ts',
-        'e2878cb2b12b2a1544bd3d6a60f5a4b9fdbfe3a8991e8e15db03d7523f98d891',
-        '458dfccf089ccec674fa9e9b39074349516473a93917576119f3f258534eda64',
+        'b906c92ddcaee5df994ddda57a79aa7db55ec9c4aa9186a5776c919c22301cf1',
+        '916fe165c193b0a276b87288657ff1448f70fe308bde820adf68f2e308a53c44',
     ),
     (
-        'DEC-0066',
+        'DEC-0069',
         1,
         'packages/contracts/src/version.ts',
         None,
         '2d1cc3f6635a5a206f76ca2eeac33bc6dda01bbdff63731cc16485ecb9478628',
     ),
     (
-        'DEC-0067',
+        'DEC-0070',
         1,
         'packages/contracts/test/element.test.mjs',
         None,
-        '1bd6e31a7f43fb0d1a3ed41b527da05da2b66feec3c6bf0486ea13eeda6e2b90',
+        '62db7052489f2c5251021b8d2969698e5524185496c71d57f77fc8b6edaa46bf',
     ),
 )
 
@@ -45,6 +45,14 @@ class ElementContractsDecisionTests(unittest.TestCase):
             with self.subTest(decision_id=decision_id):
                 boundaries = {r['boundary'] for r in records if r['id'] == decision_id}
                 self.assertEqual(boundaries, {path})
+
+    def test_index_transition_chains_from_ephemeral_record(self):
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        ephemeral = next(r for r in records if (r['id'], r['revision']) == ('DEC-0067', 1))
+        merged = next(r for r in records if (r['id'], r['revision']) == ('DEC-0048', 2))
+        self.assertEqual(ephemeral['boundary'], 'packages/contracts/src/index.ts')
+        self.assertEqual(merged['old_sha256'], ephemeral['new_sha256'])
+        self.assertIn('packages/contracts/test/ephemeral.test.mjs', merged['test_evidence'])
 
     def test_element_v1_boundary_transitions(self):
         baseline = json.loads((CONTROLS / 'baseline.json').read_text())['boundaries']
