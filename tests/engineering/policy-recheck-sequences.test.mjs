@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decide } from "../../packages/auth/src/index.ts";
+import { decide } from "@guildboard/auth";
 import { createTestClock } from "../support/index.mjs";
 
 test("rechecks an edit, its receipt and board reads as trusted facts change", () => {
