@@ -51,11 +51,30 @@ test("request, approval, strict expiry and stale revoke fence", () => {
   assert.equal(a.state.boardGeneration, 1n);
   assert.equal(activeGrant(a.state, "u", 600999), true);
   assert.equal(activeGrant(a.state, "u", 601000), false);
-  const revoked = transition(
-    a.state,
-    { ...mod(), expectedGeneration: 1n },
-    { kind: "revoke", target: "u" },
-  );
+  const revoke: Command = { kind: "revoke", target: "u" };
+  const before = structuredClone(a.state);
+  for (const moderate of [false, true]) {
+    const recipient = {
+      ...ctx(),
+      moderate,
+      target: { ...ctx().target, moderate },
+      expectedGeneration: 1n,
+    };
+    assert.deepEqual(transition(a.state, recipient, revoke), {
+      outcome: "FORBIDDEN",
+      state: before,
+    });
+    assert.deepEqual(a.state, before);
+  }
+  const moderator = {
+    ...mod(),
+    target: { ...mod().target, moderate: true },
+    expectedGeneration: 1n,
+  };
+  const revoked = transition(a.state, moderator, revoke);
+  assert.deepEqual(revoked.state.grants, [{ ...before.grants[0], state: "revoked" }]);
+  assert.equal(activeGrant(revoked.state, "u", moderator.now), false);
+  assert.deepEqual(a.state, before);
   assert.equal(revoked.outcome, "ALLOW");
   assert.equal(revoked.state.boardGeneration, 2n);
   assert.equal(
@@ -66,6 +85,17 @@ test("request, approval, strict expiry and stale revoke fence", () => {
     ).outcome,
     "POLICY_STALE",
   );
+});
+
+test("submit checks edit restrictions before a stale generation", () => {
+  const s = { ...state(), boardGeneration: 1n };
+  const before = structuredClone(s);
+  assert.deepEqual(transition(s, { ...ctx(), editRestricted: true }, submit), {
+    outcome: "FORBIDDEN",
+    state: before,
+  });
+  assert.deepEqual(transition(s, ctx(), submit), { outcome: "POLICY_STALE", state: before });
+  assert.deepEqual(s, before);
 });
 
 test("refusals preserve all state", () => {

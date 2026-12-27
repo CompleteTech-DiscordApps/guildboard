@@ -128,6 +128,7 @@ export function transition(s: BoardState, c: Context, command: Command): Result 
   )
     return deny("DEPENDENCY_UNAVAILABLE");
   if (c.read !== true || c.actionRestricted !== false) return deny("FORBIDDEN");
+  if (k === "submit" && c.editRestricted !== false) return deny("FORBIDDEN");
   if ((k === "submit" || k === "approve" || k === "issue") && s.lockdown !== false)
     return deny("FORBIDDEN");
   if ((k === "approve" || k === "deny" || k === "issue" || k === "revoke") && c.moderate !== true)
@@ -145,8 +146,7 @@ export function transition(s: BoardState, c: Context, command: Command): Result 
   const pending = liveRequests.find((r) => r.user === target);
   if (s.mode !== "moderated") return deny("FORBIDDEN");
   if (k === "submit") {
-    if (c.moderate !== false || c.editRestricted !== false || activeGrant(s, target, c.now))
-      return deny("FORBIDDEN");
+    if (c.moderate !== false || activeGrant(s, target, c.now)) return deny("FORBIDDEN");
     if (pending || s.usedRequestIds.includes(command.requestId)) return deny("CONFLICT");
     if (
       liveRequests.length >= 50 ||
