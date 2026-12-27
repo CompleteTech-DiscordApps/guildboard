@@ -50,6 +50,7 @@ These Python runs used only local fixtures. They establish the candidate baselin
 - [ADR 0100](0100-identity-membership-sessions.md) governs current identity, session and membership evidence for D2, D3 and D8.
 - [ADR 0200](0200-realtime-protocol-and-contracts.md) defines element revisions, tombstones and atomic compounds for D2.
 - [ADR 0202](0202-modes-and-presentation.md) supplies the mode, presentation, request eligibility, cleanup and `presentationEpoch` rules for D2, D5, D6 and D7. Apply both its transition guards and the action permissions below.
+- [ADR 0301](0301-limits-retention-and-audit.md) defines the installation lifecycle, uninstall fence and purge rules used below.
 - ADR 0120 (API and bot) is pending and not yet merged. D2 defines when a bot interaction may leave a private anti-replay admission row and what it records.
 
 ## Alternatives and decision
@@ -77,14 +78,14 @@ Table of capabilities (the T2.S1 matrix, unchanged):
 
 Rules:
 
-- A mapping is one row `(guildId, roleId) -> level`. The role ID is a decimal string. `(guildId, roleId)` is unique, so one Discord role has exactly one level. Role names, colours and positions are never read.
+- A mapping is one row `(guildId, installationId, roleId) -> level`. The role ID is a decimal string. `(guildId, installationId, roleId)` is unique, so a mapped Discord role has exactly one level within that installation. Role names, colours and positions are never read.
 - A member's capability set is the union of the atoms of all levels mapped to the roles that the member holds, using current server-side role evidence. A role without a mapping adds nothing. A member who holds no mapped role has no capability, not even read.
 - A level never implies another. An administrator has no `edit` and no `moderate`. A moderator has no `edit` and no `configure`.
 - Discord permission bits (Administrator, Manage Guild, Manage Roles, channel permissions) confer no board capability. Only setup and recovery look at them, see D3 and D4.
 - Role order in Discord is not precedence. There is no rank comparison between levels (T2-D1).
 - The setup and mapping commands reject the implicit "everyone" role in v1. The one-guild observation below is preliminary evidence about its representation in member role lists (U5). To let all members view, an administrator maps an explicit role that members hold.
 - A deleted Discord role leaves an inert mapping row. No member can hold it. An administrator may remove the row.
-- Bounds: at most 32 mapping rows per guild. These and all other numeric constants below are starting values chosen by this ADR. They are not measured. They change only by an ADR amendment.
+- Bounds: at most 32 mapping rows per guild installation. These and all other numeric constants below are starting values chosen by this ADR. They are not measured. They change only by an ADR amendment.
 
 Alternatives:
 
@@ -98,6 +99,8 @@ Alternatives:
 | **Explicit role ID table, union, deny first** | Chosen. |
 
 ### D2. Order of checks and public outcomes
+
+Throughout this ADR, guild scope means the verified pair `(guildId, installationId)` from D3. Bind sessions, interactions, admissions, receipts and retries to their original installation. Verify the binding before policy lookup and again at commit and release. Deny missing, mismatched or fenced bindings without disclosing old state. Never redirect an old command to a fresh installation.
 
 Each decision is evaluated once, inside the transaction at the commit fence (or at the protected read release), using facts read under the documented lock order. Any earlier check outside the fence is only an early rejection and never grants anything. Deny is the result of every missing, unknown, stale or unavailable fact.
 
@@ -113,12 +116,13 @@ Board-scoped actions run the applicable steps in order and stop at the first fai
 | 6 | No read restriction. The union contains `read`. | `FORBIDDEN` |
 | 7 | For reads, enforce any additional registry and T9 access rules before release. Only board mutations continue to 7a. | `FORBIDDEN` for missing capability |
 | 7a | Look up the committed receipt by `(guildId, boardId, lineageId, actorUserId, operationId)`, even for a retired lineage. Compare the canonical digest of kind, payload and semantic preconditions (lineage, base revision and expected policy generation), excluding the transport request ID. | If retained, prepare the original receipt on a match or `IDEMPOTENCY_CONFLICT` on a mismatch. Stop without checking write permission or repeating any effects. |
-| 7b | On a miss, check persisted receipt coverage for that history before deciding absence and testing the command lineage. | Without proof of coverage the outcome stays unknown (`DEPENDENCY_UNAVAILABLE`). A proven absence in an inactive lineage gives `LINEAGE_CHANGED`. Only a new command in the active lineage proceeds to steps 8–14. |
+| 7b | On a miss, check persisted receipt coverage for that history before deciding absence and testing the command lineage. | Without proof of coverage the outcome stays unknown (`DEPENDENCY_UNAVAILABLE`). A proven absence in an inactive lineage gives `LINEAGE_CHANGED`. Only a new command in the active lineage proceeds to steps 7c–14. |
+| 7c | For `edit` only, check that the expected policy generation equals the authoritative generation (D7). | On mismatch return `POLICY_STALE` without resolving targets or revealing their existence. |
 | 8 | No explicit restriction of this action. No emergency lockdown for `edit`, `request.submit`, `request.approve` or `grant.issue`. | `FORBIDDEN` |
 | 9 | For a control action: the capability required by the registry below. For `edit`: nothing yet, because a grant can supply it. | `FORBIDDEN` |
 | 10 | Resolve creates against the board and check every existing target and reference within the verified scope. For approval, denial or withdrawal resolve the requester, deferring the pending match to step 13. Unknown, foreign and unreadable targets look the same. | `NOT_FOUND` |
 | 11 | Apply the registry's target rules, including its explicit permissions for actions on one's own request or recovery proposal (and a moderator designating themselves as presenter under ADR 0202), distinct-target rules for grants, approvals, revocations and restrictions, and the self-effect rule of D4. | `FORBIDDEN` |
-| 12 | Expected policy generation equals the authoritative generation (D7). | `POLICY_STALE` |
+| 12 | For control actions only, check that the expected policy generation equals the authoritative generation (D7). | `POLICY_STALE` |
 | 13 | Action rules. For `edit`: board not locked and `modeAllowsEdit` (T6), edit permission for every existing object changed, then the mapped `edit` capability or a valid grant (D5) for the entire operation. This supplies board permission for creates. Check the element preconditions below. For control: check state rules including the pending match in D5 and the last administrator guard. | `FORBIDDEN`; `CONFLICT` for a state conflict |
 | 14 | Commit the change, receipt, event, audit record and any generation advance required by D7 in one transaction. A missing audit path fails the action. | `DEPENDENCY_UNAVAILABLE` |
 
@@ -130,7 +134,7 @@ For an `edit`, the server derives the entire compound from the command and curre
 
 Recheck current read authority at the serialized release fence for every protected result, including both outcomes of 7a, absence results and new acknowledgements. For board reads that require an additional capability (such as `policy.inspect` requiring `moderate`), recheck that capability alongside current read authority at the serialized release fence. If read access fails, return the same denial regardless of receipt existence or digest match. A historical receipt proves acceptance only in its original lineage. Release a new acknowledgement only after durable commit. On a uniqueness or serialization race, roll back and retry from step 1 within T5 bounds using the original identity, digest and preconditions.
 
-Guild-scoped control actions (mapping changes, guild lockdown, recovery cancel) use the same order with these changes: step 3 compares the guild only, step 5 needs a current guild member and no board, skip the board read and lineage checks in steps 6–7b and retain the applicable registry and interaction rules, and the generation in step 12 has no board component.
+Guild-scoped control actions (mapping changes, guild lockdown, recovery cancel) use the same order with these changes: step 3 checks the verified guild installation without a board selector, step 5 needs a current guild member and no board, skip the board read and lineage checks in steps 6–7c and retain the applicable registry and interaction rules, and the generation in step 12 has no board component.
 
 Guild-scoped reads run steps 1–5 with the same guild-only scope and membership checks as guild controls. Skip step 6 and enforce step 7 before resolving any protected data. For `recovery.inspect`, use strict evidence (D8) and recheck `configure` in the verified guild at the serialized release fence, even for an empty result. If the member lacks `configure` at step 7, return `FORBIDDEN` without revealing whether a proposal exists. Reads stop here without running command steps.
 
@@ -173,18 +177,20 @@ Action registry (anything not listed is denied):
 
 ### D3. The first administrator and `/setup`
 
-A guild starts `unconfigured`, with no mapping rows. Only an eligible `/setup` can create its initial policy.
+A fresh installation starts `unconfigured`, with no mapping rows, even when the same guild has a retained policy awaiting purge. The server assigns a distinct durable `installationId` under ADR 0301. A signed guild ID alone cannot identify the lifecycle.
 
-`/setup` on an unconfigured guild is the only way to create the first administrator. It succeeds only if all of these hold:
+Uninstall fences the installation. Preserve mappings for use only on verified resumption of that same installation within 30 days of uninstall, after T1 and T2 verify current authority and ADR 0301 permits lifting the fence. If the lifecycle or resumption eligibility is uncertain, keep access and setup blocked. After the window expires, a reinstall uses a fresh installation independently of old purge progress.
+
+`/setup` on an unconfigured installation is the only way to create the first administrator. It succeeds only if all of these hold:
 
 1. The interaction is authentic by the T8 rules: Ed25519 signature over timestamp plus raw body, expected application, timestamp inside the accepted window, and a stable operation identity (T8-D4). Use D2 admission and receipt rules on replay. A replay of an accepted setup makes no second change and returns the original outcome when current authority permits its release.
-2. Require a signed guild invocation (`context == 0`) with a valid `guild_id` and invoking `member`. Separately verify the authorizing guild installation (T8-D3, D5). The signed `authorizing_integration_owners["0"]` must equal the signed `guild_id`. Reject direct messages and missing or mismatched guild installations before admission, even when a user installation supplies guild context. Only the verified guild ID selects the tenant. Command options cannot override it.
+2. Require a signed guild invocation (`context == 0`) with a valid `guild_id` and invoking `member`. Separately verify the authorizing guild installation (T8-D3, D5). The signed `authorizing_integration_owners["0"]` must equal the signed `guild_id`. Reject direct messages and missing or mismatched guild installations before admission, even when a user installation supplies guild context. Before admission, bind the invocation to the current installation using trusted server lifecycle evidence. Command options cannot override this binding.
 3. The invoker is the guild owner or holds Discord's Administrator permission. Manage Guild, Manage Roles and every other permission are not enough. Evidence is one of these, taken from trusted data only:
    - the signed payload's `member.permissions` (T8-D5) contains the Administrator bit at issuance and the server obtains strict evidence of current Administrator permission under D8, or
    - the invoker's user ID equals the guild owner ID obtained by the server from Discord.
    The numeric value of the Administrator bit is not asserted in this ADR. The implementer pins it from the official permissions page (T2-D1) in a test. Bitsets are strings and need big-integer handling (T2-D1, T8-D6). If no evidence source can be shown to work against real Discord (U1, U2), setup stays disabled. It fails closed, and no other way in is added.
 4. The command names a bounded set of role mappings, with at least one role mapped to administrator. A malformed role ID gives `INVALID_MESSAGE` at D2 step 1. After checking eligibility, verify each role using a strict server-side lookup scoped to this guild (U6). If trusted evidence shows a well-formed role ID is absent from the verified guild, return `NOT_FOUND` whether the role is unknown or belongs to another guild. Unavailable evidence gives `DEPENDENCY_UNAVAILABLE`. Any failure rejects the whole set without command effects.
-5. One transaction creates the guild policy row, the mappings, the first audit event and generation 1. A unique key on the guild lets exactly one of two concurrent setups win. The other gets `CONFLICT` and no effect.
+5. One transaction creates the guild policy row, the mappings, the first audit event and generation 1. A unique key on `(guildId, installationId)` lets exactly one of two concurrent setups win. The other gets `CONFLICT` and no effect.
 
 Results: not eligible gives `FORBIDDEN`. Evidence unavailable gives `DEPENDENCY_UNAVAILABLE`. A bad signature gives the T8 transport rejection and no further processing.
 
@@ -216,10 +222,12 @@ Each accepted change commits with an audit event and advances the guild generati
 
 Honest limit of the self-effect rule: it governs Guildboard commands only. Discord decides who may assign Discord roles to whom. A person who can give themselves a Discord role that is already mapped to writer gets writer through Discord's own authority. That is by design (authority follows Discord role membership) and is only visible afterwards through audit and evidence changes.
 
-Recovery. Recovery is used when no one can administer (the administrator roles are empty or deleted) or when an administrator mapping must be replaced. It is the same `/setup` command run on a guild that is already `configured`, and it has two steps. Apply D3 item 4 at both proposal and confirmation using fresh evidence for every replacement role. If a role disappears during the delay, return `NOT_FOUND` and leave the proposal and mappings unchanged.
+Recovery. Recovery is used when no one can administer (the administrator roles are empty or deleted) or when an administrator mapping must be replaced. It is the same `/setup` command run on an installation that is already `configured`, and it has two steps. Apply D3 item 4 at both proposal and confirmation using fresh evidence for every replacement role. If a role disappears during the delay, return `NOT_FOUND` and leave the proposal and mappings unchanged.
 
-1. Propose. An eligible invoker (owner or Discord Administrator, same evidence and checks as D3 items 1 to 3, in a fresh interaction) names the replacement set of administrator roles (at least one). The server stores one pending proposal per guild with the proposer, the proposal time and the due time = proposal time + 24 hours by server time. A second proposal while one is pending gives `CONFLICT`. Nothing else changes.
+1. Propose. An eligible invoker (owner or Discord Administrator, same evidence and checks as D3 items 1 to 3, in a fresh interaction) names the replacement set of administrator roles (at least one). The server stores one pending proposal per `(guildId, installationId)` with the proposer, the proposal time and the due time = proposal time + 24 hours by server time. A second proposal while one is pending gives `CONFLICT`. Nothing else changes.
 2. Confirm. After the due time and before 7 days from the proposal, the same proposer runs `/setup` again to confirm that specific pending proposal. Recheck eligibility and the proposed roles at that moment. If both checks pass, one transaction replaces only the administrator mappings, records the audit event, advances the guild generation and clears the proposal. If confirmation comes too early, too late, or from anyone else, nothing changes.
+
+Bind the proposal to its originating installation. Callers may inspect, cancel or confirm only within that installation. A retained proposal cannot block fresh setup or recovery in another lifecycle.
 
 During the delay and until confirmation, cancellation or expiry, a current administrator can use `recovery.inspect` to see the proposed administrator role IDs, proposer, proposal time, due time and expiry. Return an empty result to an authorized caller if no proposal is pending at release. Discord eligibility or proposer status alone never grants this read.
 
@@ -284,13 +292,13 @@ Alternatives:
 - A restriction denies one atom to one member on one board: `read`, `edit` or `moderate`. It has an optional server-time expiry and a reason from a bounded list. It beats every mapping and every grant. A read restriction denies every board action for that member on that board (T2.S1). Restrictions on `configure` do not exist in v1. Administrators are changed by mapping changes only.
 - Applying a restriction voids the member's grants on that board in the same commit (D5).
 - For applying or lifting a `read` or `edit` restriction, the caller needs `moderate` and the target's mapped union must lack both `moderate` and `configure`. For applying or lifting a `moderate` restriction, the caller needs `configure` and the target's mapped union must lack `configure`. Both rules require distinct actors. Compute the target's mapped union from current role evidence before restrictions and grants (D1). A `moderate` restriction therefore cannot make a mapped moderator eligible for a `read` or `edit` restriction. The caller's authority still passes the effective checks in D2.
-- Emergency lockdown is a persisted state, per board or per guild, separate from the T6 board mode `locked`. While it is on, new commands for `edit`, `request.submit`, `request.approve` and `grant.issue` are denied for everyone, including writers, moderators and administrators. Check lockdown at step 8, after receipt reconciliation and before target resolution. Reading continues. Revoking, restricting, lifting and mapping changes continue. Engaging lockdown clears all pending requests and voids all active grants in its scope in the same commit. Lifting it restores none.
+- Emergency lockdown is a persisted state, per board or per guild, separate from the T6 board mode `locked`. While it is on, new commands for `edit`, `request.submit`, `request.approve` and `grant.issue` are denied for everyone, including writers, moderators and administrators. Check lockdown at step 8, after receipt reconciliation and the edit generation check but before target resolution. Reading continues. Revoking, restricting, lifting and mapping changes continue. Engaging lockdown clears all pending requests and voids all active grants in its scope in the same commit. Lifting it restores none.
 - A moderator or administrator can engage a board lockdown. A guild lockdown needs `configure`. Only `configure` lifts either. If a moderator engaged a lockdown in a guild with no working administrator, the board stays locked until recovery (D4). That is accepted: the choice is between this and an easy unlock.
 - T6's board mode `locked` stays a T6 input to step 13.
 
 ### D7. Policy generation and immediate revocation
 
-The generation that a command carries (`expectedPolicyGeneration` in GB-T0.S1 §4) is checked at the commit fence. This ADR defines it as the sum of up to three monotone unsigned 64-bit components:
+Scope all counters, floors and restore high-water marks to the verified installation. The generation that a command carries (`expectedPolicyGeneration` in GB-T0.S1 §4) is checked at the commit fence. This ADR defines it as the sum of up to three monotone unsigned 64-bit components:
 
 - G: guild component. Advanced by setup, recovery confirm, mapping changes and guild lockdown changes. The guild generation advance fences those grant revocations on every affected board when the guild change voids grants under D5.
 - B: board component. This is T6's `policyGeneration`. Advanced by mode and lock changes (T6), grants issued, revoked or expired, restrictions, board lockdown changes and lineage changes. Presentation changes (designating, reassigning or stopping a presenter, or presenter grace expiry) do not advance B or `policyGeneration`; they use ADR 0202's separate `presentationEpoch` so concurrent writers' valid edits are not made stale.
@@ -335,8 +343,8 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 4 | Viewer attempts to update a foreign or invented object ID | `NOT_FOUND` |
 | 5 | Moderator edits in a mode that allows moderators, without writer mapping or grant | `FORBIDDEN` |
 | 6 | Administrator edits with only the administrator mapping | `FORBIDDEN` |
-| 7 | Writer with an edit restriction and a valid grant edits | `FORBIDDEN` |
-| 8 | Grant holder edits during lockdown | `FORBIDDEN` |
+| 7 | A granted viewer in `moderated` keeps read after an edit restriction on that viewer. Repeat for a writer with a grant. Submit new edits on covered active-lineage misses with real, hidden and unknown targets | The old generation gives `POLICY_STALE` and the current generation gives `FORBIDDEN`. No target details or edit effects |
+| 8 | A granted viewer in `moderated` keeps read after emergency lockdown (repeat for board and guild). Submit new edits on covered active-lineage misses with real, hidden and unknown targets | The old generation gives `POLICY_STALE` and the current generation gives `FORBIDDEN`. No target details or edit effects |
 | 9 | Edit at exactly `expiresAt`, and one tick after | `FORBIDDEN` both |
 | 10 | An authorized moderator adds `expiresAt` or `clock` separately to an otherwise valid `grant.issue` | `INVALID_MESSAGE` at step 1. No grant or other command effects |
 | 11 | Prepared edit, revoke, regrant, then the edit arrives | `POLICY_STALE` |
@@ -396,6 +404,8 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 65 | Authorized writer tries to create with a live or tombstoned ID at expected revision zero | `CONFLICT` with no change |
 | 66 | Writer combines a create and an update. Repeat with a readable but protected update target, then with a hidden existing reference on the create | Valid pair commits one revision. Protected update gives `FORBIDDEN`, hidden reference gives `NOT_FOUND`. Either failure commits neither change |
 | 67 | Otherwise authorized approval, denial or withdrawal with current policy and no pending match. Try an absent ID, another requester's ID, a stale epoch and an old ID after resubmission in the same epoch | `CONFLICT` in every case. Keep the replacement pending and issue no grant |
+| 68 | Pause uninstall purge after 30 days with policy and recovery rows retained. Reinstall in the same guild, try the old administrator role and proposal, race two eligible initial setups, then restart purge | Fresh installation is unconfigured. The old administrator has no authority from the retained mapping. Old recovery is inaccessible. Fresh initial setup succeeds once. The worker purges only the old installation and leaves the new policy usable |
+| 69 | Reinstall a configured installation within the window. Withhold lifecycle evidence, then prove same-installation resumption and current authority | Stay fenced with no setup until verified. Resume with existing mappings and route `/setup` to recovery |
 
 ### Failure behaviour
 
@@ -410,7 +420,7 @@ Unknown action, unknown level, unknown field, missing or stale evidence, missing
 ### Differences from existing material
 
 - The T2.S1 fixture models edits to existing objects only. D2 also authorizes creates against the board and checks mixed compounds atomically.
-- T2.S1 fixture has one `locked` flag. This ADR separates emergency lockdown (T2, checked in step 8, before target resolution) from board lock and mode (T6, `modeAllowsEdit`, checked in step 13). The effect on edits is the same.
+- T2.S1 fixture has one `locked` flag. This ADR separates emergency lockdown (T2, checked in step 8, before target resolution) from board lock and mode (T6, `modeAllowsEdit`, checked in step 13). Unlike the fixture, D2 checks edit generation before edit restrictions and target lookup (ADR 0202 T04).
 - The fixture models control actions only with a board selector. This ADR adds guild-scoped control actions (mapping, guild lockdown, recovery) that need no board visibility.
 - The fixture models generic control. This ADR gives each action its own authorization and target rules, including the board lockdown engagement alternative and the proposer recovery-cancellation alternative.
 - The fixture returns `NOT_FOUND` for verified guild departure with a live session. Under D2, end the existing session and return `UNAUTHENTICATED` at step 2 for verified departure or loss of session-channel access, including at read release. For other denials, a non-member interaction and a hidden board still return `NOT_FOUND` at step 5.
@@ -435,7 +445,7 @@ The dated observation below provides limited evidence for U2 and U5. All Discord
 | U8 | Role deletion and reordering behaviour and whether role IDs can ever repeat | Delete, recreate and reorder test roles and compare IDs. |
 | U9 | Which MySQL 8.4 time function and resolution gives a stable commit-fence time and orders two transactions across a grant deadline | Concurrent transaction test on a real database server (GitHub CI has one, this environment has none). |
 | U10 | The fence holds across several workers under the lock order guild, board, member | Barrier-controlled multi-worker test. T0 and T2 research assume atomicity only. |
-| U11 | Ownership transfer, bot removal and reinstall: what the guild's state becomes | Install, remove and reinstall on a test guild. This ADR requires that reinstall never resets mappings. |
+| U11 | Ownership transfer, bot removal and reinstall: what the guild's state becomes | Observe ownership transfer and reinstall inside and outside the window. Verify that only verified resumption preserves mappings and that a fresh installation starts unconfigured. |
 
 ### Observed once
 
@@ -450,7 +460,7 @@ Limits: one server and one member, the owner. Not covered: a member who is not t
 ## Needed from other parts
 
 - T1 / #35 (identity and evidence). Implement the session termination rule of D2, the owner and Administrator evidence of D3, and the bot-backed evidence, OAuth scope and freshness rules of D8. Measure observation delays in U7 to validate or lower the 60-second starting window.
-- T5 and `database/`. Rows for guild policy (state, G, guild floor F), role mappings (unique on guild and role), member component (M, retired under D7), grants, requests, restrictions, lockdown, recovery proposals and audit. A unique key that makes setup single-winner. One lock order guild, board, member for writes and for evidence updates, including grant revocation across affected boards in an evidence, mapping or recovery commit. One trusted transaction time source. Serialize retirement and allocation and maintain the independent high-water marks required by D7 for restore. A reinstall that finds a retained guild row keeps it.
+- T5 and `database/`. Scope all rows and locks by `(guildId, installationId)` under ADR 0301. Provide rows for guild policy (state, G, guild floor F), role mappings (unique per role within the installation), member component (M, retired under D7), grants, requests, restrictions, lockdown, recovery proposals and audit. Enforce one initial policy and at most one pending recovery proposal per installation. One lock order guild, board, member for writes and for evidence updates, including grant revocation across affected boards in an evidence, mapping or recovery commit. One trusted transaction time source. Serialize retirement and allocation and maintain the independent high-water marks required by D7 for restore. Resume only under D3. Keep an old purge bound to its own installation across retries.
 - T8 and `packages/contracts`. Command kinds and strict schemas for the actions in D2, the `/setup` mapping, the derivation of the single `expectedPolicyGeneration` value, and private admission and idempotency for interactions under D2. Use the existing error codes.
 - T6. The `modeAllowsEdit` input and `requestsOpen` input, the `modeEpoch` on grants and requests, the `moderate` (`canModerateBoard`) rule for mode, lock, presenter and board policy-inspection controls, `policyGeneration` as component B (unchanged by presentation transitions), and `presentationEpoch` for presentation controls.
 - T7. Visible states for pending request, denied, stale, locked and lockdown. Use `recovery.inspect` for the pending recovery view. Apply the same checks before notifying administrators.
@@ -467,7 +477,7 @@ No reviewer or consumer has approved this ADR. Fresh independent review, consume
 - Each abuse case above, with assertions that a refused request changes no revision, receipt, event, outbox, counter, grant, audit row or broadcast.
 - With fresh evidence of guild departure or loss of session-channel access, verify session termination and `UNAUTHENTICATED`. For strict evidence, exercise a lookup already in flight when the action arrives. For bounded evidence, check expiration at the default deadline and a shorter configured deadline, and enforce the 60-second ceiling. Verify that user OAuth requests only `identify` and the bot supplies authorization evidence.
 - For private interaction admission, verify no row on failed authentication or provenance. A first authenticated, provenance-valid invocation denied read may leave only the private row. Exercise retries with identical and changed bytes, including after restore. Verify that they keep the original binding and that current-read denial hides receipts and digest conflicts.
-- Delete a subject with M above F, then one below the new floor. Verify removal of both links, race rejoin against retirement, and restore a backup taken before deletion. Verify no erased link returns from backup. After fresh rejoin, both sums must exceed all prior values and pre-deletion commands reaching step 12 must fail with `POLICY_STALE`. Repeat at counter exhaustion and verify erasure without reuse.
+- Delete a subject with M above F, then one below the new floor. Verify removal of both links, race rejoin against retirement, and restore a backup taken before deletion. Verify no erased link returns from backup. After fresh rejoin, both sums must exceed all prior values and pre-deletion commands reaching step 7c or 12 must fail with `POLICY_STALE`. Repeat at counter exhaustion and verify erasure without reuse.
 - Fence races: revoke versus edit, grant expiry versus edit, role removal versus edit, lockdown versus edit, two setups, mapping change versus mapping change. The fence must hold with several workers.
 - Failure cases: Discord unavailable, evidence expired, missing time, audit unavailable, restore from backup with missing high-water marks (stay isolated), crash between evidence update and write.
 - Setup and recovery: all of D3 and D4, including replay, early and late confirm, cancel and lost eligibility. Test the step 13 guard separately with a proposed mapping set lacking an administrator and expect `CONFLICT`.

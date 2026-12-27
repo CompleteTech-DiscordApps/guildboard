@@ -96,8 +96,8 @@ class RolesDecisionGuards(unittest.TestCase):
 
     def test_retained_board_commands_stop_before_write_checks(self):
         order = section('### D2. Order of checks and public outcomes')
-        steps = re.findall(r'^\| (\d+[ab]?) \|', order, re.M)
-        self.assertEqual(steps[steps.index('6'):steps.index('8') + 1], ['6', '7', '7a', '7b', '8'])
+        steps = re.findall(r'^\| (\d+[a-z]?) \|', order, re.M)
+        self.assertEqual(steps[steps.index('6'):steps.index('8') + 1], ['6', '7', '7a', '7b', '7c', '8'])
         _, lookup, result = row(order, '7a')
         self.assertIn('(guildId, boardId, lineageId, actorUserId, operationId)', lookup)
         self.assertIn('even for a retired lineage', lookup)
@@ -116,11 +116,66 @@ class RolesDecisionGuards(unittest.TestCase):
         self.assertIn('persisted receipt coverage', check)
         self.assertIn('unknown (`DEPENDENCY_UNAVAILABLE`)', result)
         self.assertIn('proven absence in an inactive lineage gives `LINEAGE_CHANGED`', result)
-        self.assertIn('Only a new command in the active lineage proceeds to steps 8–14', result)
+        self.assertIn('Only a new command in the active lineage proceeds to steps 7c–14', result)
         case = row(section('### Abuse cases and expected outcomes'), '54')
         self.assertIn('unrecognized lineage', case[1])
         self.assertIn('`DEPENDENCY_UNAVAILABLE`', case[-1])
         self.assertIn('`LINEAGE_CHANGED`', case[-1])
+
+    def test_new_edits_check_generation_before_restrictions_and_targets(self):
+        order = section('### D2. Order of checks and public outcomes')
+        _, check, outcome = row(order, '7c')
+        self.assertIn('For `edit` only', check)
+        self.assertIn('expected policy generation equals the authoritative generation', check)
+        self.assertIn('`POLICY_STALE`', outcome)
+        self.assertIn('without resolving targets', outcome)
+        self.assertIn('For control actions only', row(order, '12')[1])
+        _, denial, result = row(order, '8')
+        self.assertIn('restriction', denial)
+        self.assertIn('emergency lockdown', denial)
+        self.assertEqual(result, '`FORBIDDEN`')
+        cases = section('### Abuse cases and expected outcomes')
+        for number, transition in [('7', 'edit restriction'), ('8', 'emergency lockdown')]:
+            with self.subTest(transition=transition):
+                _, scenario, expected = row(cases, number)
+                self.assertIn(transition, scenario)
+                self.assertIn('keeps read', scenario)
+                self.assertIn('old generation gives `POLICY_STALE`', expected)
+                self.assertIn('current generation gives `FORBIDDEN`', expected)
+
+    def test_policy_and_recovery_follow_the_verified_installation(self):
+        mapping = section('### D1. Role mapping and capability union')
+        self.assertIn('(guildId, installationId, roleId)', mapping)
+        setup = section('### D3. The first administrator and `/setup`')
+        self.assertIn('unique key on `(guildId, installationId)`', setup)
+        self.assertIn('within 30 days', setup)
+        self.assertIn('T1 and T2 verify current authority', setup)
+        self.assertIn('fresh installation starts `unconfigured`', setup)
+        recovery = section('### D4. Changing and recovering mappings')
+        self.assertIn('one pending proposal per `(guildId, installationId)`', recovery)
+        self.assertIn('inspect, cancel or confirm only within that installation', recovery)
+        order = section('### D2. Order of checks and public outcomes')
+        self.assertIn('retries to their original installation', order)
+        self.assertIn('before policy lookup and again at commit and release', order)
+        resume = row(section('### Abuse cases and expected outcomes'), '69')
+        self.assertIn('Stay fenced with no setup until verified', resume[-1])
+        self.assertIn('existing mappings and route `/setup` to recovery', resume[-1])
+        probe = row(section('## Platform validation still pending'), 'U11')[-1]
+        self.assertIn('only verified resumption preserves mappings', probe)
+        t5 = next(line for line in section('## Needed from other parts').splitlines()
+                  if line.startswith('- T5 '))
+        self.assertIn('(guildId, installationId)', t5)
+        self.assertIn('old purge', t5)
+        self.assertNotIn('retained guild row keeps it', t5)
+
+    def test_interrupted_purge_does_not_block_or_authorize_fresh_setup(self):
+        cases = section('### Abuse cases and expected outcomes')
+        _, scenario, expected = row(cases, '68')
+        self.assertIn('Pause uninstall purge after 30 days', scenario)
+        self.assertIn('same guild', scenario)
+        self.assertIn('old administrator has no authority', expected)
+        self.assertIn('initial setup succeeds once', expected)
+        self.assertIn('purges only the old installation', expected)
 
     def test_grant_times_are_server_only(self):
         cases = section('### Abuse cases and expected outcomes')
@@ -298,7 +353,7 @@ class RolesDecisionGuards(unittest.TestCase):
 
     def test_related_decisions_match_the_adr_index(self):
         related = section('### Related decisions')
-        for number in ('0100', '0200', '0202'):
+        for number in ('0100', '0200', '0202', '0301'):
             link = row(INDEX, f'`{number}`')[1].split('](')[1]
             self.assertIn(f'[ADR {number}]({link}', related)
             self.assertNotIn(f'ADR {number} (', related)
