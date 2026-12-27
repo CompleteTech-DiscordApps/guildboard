@@ -10,7 +10,7 @@ const schema = {
     properties: { version: { type: "integer" }, value: { type: "integer" } },
   },
 };
-function setup() {
+function setup(overrides = {}) {
   let effects = 0;
   const app = createApp({
     origin: "https://example.test",
@@ -18,11 +18,13 @@ function setup() {
     authenticate: async (token) => (token === "valid" ? { userId: "u", guildId: "g" } : null),
     authorize: async (session, request) => session.guildId === request.headers["x-guild"],
     routes: async (api) => {
+      api.get("/items/:id", async () => ({ ok: true }));
       api.post("/fixture", { schema }, async () => {
         effects++;
         return { ok: true };
       });
     },
+    ...overrides,
   });
   const send = (payload, extra = {}) =>
     app.inject({
@@ -91,4 +93,92 @@ test("unknown routes and unexpected failures are safely mapped", async () => {
   assert.equal(result.json().error.code, "DEPENDENCY_UNAVAILABLE");
   assert.ok(!result.body.includes("secret"));
   await failing.close();
+});
+
+function rejection(response, status, code) {
+  assert.equal(response.statusCode, status);
+  const body = response.json();
+  assert.match(
+    body.requestId,
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+  );
+  assert.deepEqual(body, {
+    version: 1,
+    requestId: body.requestId,
+    error: { code, retryable: status === 503 },
+  });
+  return body.requestId;
+}
+
+test("routing failures omit the path and use fresh server IDs", async (t) => {
+  const { app } = setup();
+  t.after(() => app.close());
+  const ids = new Set();
+  for (const url of ["/v1/private%", "/v1/items/" + "private".repeat(20)]) {
+    const response = await app.inject({ url, headers: { "request-id": "private" } });
+    ids.add(rejection(response, 400, "INVALID_MESSAGE"));
+  }
+  assert.equal(ids.size, 2);
+});
+
+test("unknown POST routes return NOT_FOUND before parsing", async (t) => {
+  const { app } = setup();
+  t.after(() => app.close());
+  for (const payload of ["{}", "{", "x".repeat(65537)]) {
+    rejection(
+      await app.inject({
+        method: "POST",
+        url: "/v1/nope",
+        headers: { "content-type": "application/json" },
+        payload,
+      }),
+      404,
+      "NOT_FOUND",
+    );
+  }
+});
+
+test("integer validation rejects rounding, overflow and underflow without effects", async (t) => {
+  const { app, send, effects } = setup();
+  t.after(() => app.close());
+  for (const payload of [
+    '{"version":1.0000000000000001,"value":2}',
+    '{"version":1.99999999999999999,"value":2}',
+    '{"version":1,"value":199999999999999999e-17}',
+    '{"version":1,"value":9007199254740993}',
+    '{"version":1,"value":1e-999}',
+    '{"version":1,"value":1e999}',
+  ])
+    rejection(await send(payload), 400, "INVALID_MESSAGE");
+  assert.equal(effects(), 0);
+  assert.equal((await send('{"version":10.0e-1,"value":-2.00}')).statusCode, 200);
+});
+
+for (const provider of ["authenticate", "authorize"]) {
+  test(provider + " failures cannot masquerade as request errors", async (t) => {
+    for (const details of [
+      { validation: [] },
+      { code: "FST_ERR_VALIDATION", validation: [], validationContext: "body" },
+      { code: "FST_ERR_CTP_BODY_TOO_LARGE" },
+    ]) {
+      const { app, send, effects } = setup({
+        [provider]: async () => {
+          throw Object.assign(Error("private"), details);
+        },
+      });
+      t.after(() => app.close());
+      rejection(await send('{"version":1,"value":2}'), 503, "DEPENDENCY_UNAVAILABLE");
+      assert.equal(effects(), 0);
+    }
+  });
+}
+
+test("only request validation errors map to invalid input", async (t) => {
+  const { app, send } = setup();
+  t.after(() => app.close());
+  app.get("/failure", async () => {
+    throw Object.assign(Error("private"), { validation: [], code: "FST_ERR_VALIDATION" });
+  });
+  rejection(await send('{"version":1,"value":"2"}'), 400, "INVALID_MESSAGE");
+  rejection(await app.inject("/failure"), 503, "DEPENDENCY_UNAVAILABLE");
 });

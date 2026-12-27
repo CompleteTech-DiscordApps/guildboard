@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { randomUUID } from "node:crypto";
 
 export interface SessionContext {
@@ -30,6 +30,41 @@ class Rejection extends Error {
   }
 }
 const invalid = () => new Rejection(400, "INVALID_MESSAGE");
+
+const unavailable = () => new Rejection(503, "DEPENDENCY_UNAVAILABLE");
+const notFound = () => new Rejection(404, "NOT_FOUND");
+
+function reject(reply: FastifyReply, error: Rejection) {
+  return reply.code(error.status).send({
+    version: 1,
+    requestId: reply.request.id,
+    error: { code: error.code, retryable: error.status === 503 },
+  });
+}
+
+async function callProvider<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch {
+    throw unavailable();
+  }
+}
+
+// Node 24 supplies the original token to the reviver. For numbers that
+// parsed as integers, check that the decimal point leaves only zeroes
+// to its right, without expanding potentially enormous exponents.
+function checkNumber(_key: string, value: unknown, context?: { source?: string }): unknown {
+  if (typeof value !== "number") return value;
+  if (!Number.isFinite(value)) throw invalid();
+  if (!Number.isInteger(value)) return value;
+  if (!Number.isSafeInteger(value) || !context?.source) throw invalid();
+  const [mantissa = "", exponent = "0"] = context.source.split(/[eE]/u);
+  const [whole = "", fraction = ""] = mantissa.split(".");
+  const digits = whole + fraction;
+  const point = whole.length + Number(exponent);
+  if (/[1-9]/u.test(digits.slice(Math.max(0, point)))) throw invalid();
+  return value;
+}
 
 // Check member names before JSON.parse collapses them. Bounds here are local
 // defensive ceilings, not a substitute for an approved resource profile.
@@ -64,7 +99,7 @@ function parseJson(bytes: Buffer): unknown {
     }
   }
   if (scopes.length) throw invalid();
-  return JSON.parse(text) as unknown;
+  return JSON.parse(text, checkNumber) as unknown;
 }
 
 export function createApp(options: FoundationOptions): FastifyInstance {
@@ -74,6 +109,11 @@ export function createApp(options: FoundationOptions): FastifyInstance {
     trustProxy: false,
     requestIdHeader: false,
     genReqId: () => randomUUID(),
+    frameworkErrors(error, _request, reply) {
+      const badInput =
+        error.code === "FST_ERR_BAD_URL" || error.code === "FST_ERR_MAX_PARAM_LENGTH";
+      void reject(reply, badInput ? invalid() : unavailable());
+    },
     ajv: {
       customOptions: {
         coerceTypes: false,
@@ -83,28 +123,27 @@ export function createApp(options: FoundationOptions): FastifyInstance {
       },
     },
   });
-  app.setErrorHandler((error, request, reply) => {
-    const detail = error as { code?: string; validation?: unknown };
-    const e =
-      error instanceof Rejection
-        ? error
-        : detail.code === "FST_ERR_CTP_BODY_TOO_LARGE"
-          ? new Rejection(413, "PAYLOAD_TOO_LARGE")
-          : detail.validation ||
-              (typeof detail.code === "string" && detail.code.startsWith("FST_ERR_CTP_"))
-            ? invalid()
-            : new Rejection(503, "DEPENDENCY_UNAVAILABLE");
-    void reply.code(e.status).send({
-      version: 1,
-      requestId: request.id,
-      error: { code: e.code, retryable: e.code === "DEPENDENCY_UNAVAILABLE" },
-    });
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof Rejection) return reject(reply, error);
+    const { errorCodes } = Fastify;
+    if (error instanceof errorCodes.FST_ERR_CTP_BODY_TOO_LARGE)
+      return reject(reply, new Rejection(413, "PAYLOAD_TOO_LARGE"));
+    const detail = error as { code?: string; validationContext?: string };
+    if (
+      (detail.code === "FST_ERR_VALIDATION" &&
+        ["body", "params", "querystring", "headers"].includes(detail.validationContext ?? "")) ||
+      error instanceof errorCodes.FST_ERR_CTP_INVALID_MEDIA_TYPE ||
+      error instanceof errorCodes.FST_ERR_CTP_INVALID_CONTENT_LENGTH ||
+      error instanceof errorCodes.FST_ERR_CTP_EMPTY_JSON_BODY ||
+      error instanceof errorCodes.FST_ERR_CTP_INVALID_JSON_BODY
+    )
+      return reject(reply, invalid());
+    return reject(reply, unavailable());
   });
-  app.setNotFoundHandler((request, reply) => {
-    void reply
-      .code(404)
-      .send({ version: 1, requestId: request.id, error: { code: "NOT_FOUND", retryable: false } });
+  app.addHook("onRequest", async (request, reply) => {
+    if (request.is404) return reject(reply, notFound());
   });
+  app.setNotFoundHandler((_request, reply) => reject(reply, notFound()));
   app.removeContentTypeParser("application/json");
   app.addContentTypeParser(
     "application/json",
@@ -137,9 +176,10 @@ export function createApp(options: FoundationOptions): FastifyInstance {
         if (length && /^\d+$/u.test(length) && BigInt(length) > 65536n)
           throw new Rejection(413, "PAYLOAD_TOO_LARGE");
         const authorization = request.headers.authorization;
-        if (!authorization?.startsWith("Bearer ") || !options.authenticate)
+        const { authenticate } = options;
+        if (!authorization?.startsWith("Bearer ") || !authenticate)
           throw new Rejection(401, "UNAUTHENTICATED");
-        const session = await options.authenticate(authorization.slice(7));
+        const session = await callProvider(() => authenticate(authorization.slice(7)));
         if (!session) throw new Rejection(401, "UNAUTHENTICATED");
         sessions.set(request, Object.freeze({ userId: session.userId, guildId: session.guildId }));
       });
@@ -159,8 +199,9 @@ export function createApp(options: FoundationOptions): FastifyInstance {
       });
       api.addHook("preHandler", async (request) => {
         const session = sessions.get(request);
-        if (!session || !options.authorize) throw new Rejection(503, "DEPENDENCY_UNAVAILABLE");
-        if (!(await options.authorize(session, request))) throw new Rejection(404, "NOT_FOUND");
+        const { authorize } = options;
+        if (!session || !authorize) throw unavailable();
+        if (!(await callProvider(() => authorize(session, request)))) throw notFound();
       });
       if (options.routes) await options.routes(api);
     },
