@@ -3055,6 +3055,66 @@
         "tests/engineering/build.test.mjs",
         "tests/architecture-controls/test_activity_records.py"
       ]
+    },
+    {
+      "id": "DEC-0103",
+      "revision": 2,
+      "boundary": "apps/api/package.json",
+      "old_sha256": "86c4ede59ab0236625b7c531e1e10fb136b9ba8520030e92379a7f1c515a89eb",
+      "new_sha256": "5f579882944e0901446416cfc461321ff08020be4b847a4164267c17c5d923ef",
+      "rationale": "Expose the API session module through a package subpath so tests can resolve the boundary before compilation and run against emitted code.",
+      "alternatives": [
+        "Direct imports from dist require a prior build and fail clean boundary checks."
+      ],
+      "controls": [
+        "docs/adr/0100-identity-membership-sessions.md",
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/api/test/session.test.mjs",
+        "tests/architecture-controls/test_session_records.py",
+        "tests/engineering/build.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0114",
+      "revision": 1,
+      "boundary": "apps/api/src/session.ts",
+      "old_sha256": null,
+      "new_sha256": "bd51db1c2c3e39a30a10c217d971d514a70a3b9f259cd1aaff2d80d2e0a0605d",
+      "rationale": "Keep opaque token issuance, hashed storage and authentication in the API. Both carriers use the same expiry and revocation checks. The bounded memory store is local and requires a trusted continuous clock.",
+      "alternatives": [
+        "Separate HTTP and socket stores could disagree about revocation or the one-hour lifetime."
+      ],
+      "controls": [
+        "docs/adr/0100-identity-membership-sessions.md",
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/api/test/session.test.mjs",
+        "tests/architecture-controls/test_session_records.py",
+        "tests/engineering/build.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0115",
+      "revision": 1,
+      "boundary": "apps/api/test/session.test.mjs",
+      "old_sha256": null,
+      "new_sha256": "277a46609006001863f371d5c98bed4b938bf701a8da7cf0b002f98f91d1551b",
+      "rationale": "Exercise both carriers against the same session service, including expiry, rollback, revocation and capacity limits.",
+      "alternatives": [
+        "Testing the store alone would miss differences in carrier validation and returned session bindings."
+      ],
+      "controls": [
+        "docs/adr/0100-identity-membership-sessions.md",
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/api/test/session.test.mjs",
+        "tests/architecture-controls/test_session_records.py",
+        "tests/engineering/build.test.mjs"
+      ]
     }
   ]
 }

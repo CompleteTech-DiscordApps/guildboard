@@ -6,7 +6,7 @@ import {
   SessionService,
   authenticateHeader,
   authenticateFirstMessage,
-} from "../dist/session.js";
+} from "@guildboard/api/session";
 
 const binding = { userId: "1", guildId: "2", channelId: "3", generation: 1, evidenceVersion: 1 };
 const codec = (value) => (value === "valid-frame" ? token : null);
