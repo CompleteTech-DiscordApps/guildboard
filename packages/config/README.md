@@ -9,7 +9,7 @@ const failure = createConfigFailure(["PORT", "DATABASE_URL", "PORT"]);
 // { ok: false, error: { code: "CONFIG_INVALID", invalidKeys: ["DATABASE_URL", "PORT"] } }
 ```
 
-Pass names of failed checks, never their values. The helper returns only a fixed code and sorted, unique names from the five-key contract. Unknown runtime names/values are omitted defensively; they do not establish valid configuration. Even an empty name list returns failure. Validation and identifying missing/invalid keys belong to the caller. Each returned array is independent.
+Pass names of failed checks, never their values. The helper returns only a fixed code and sorted, unique names from the configuration contract. Unknown runtime names/values are omitted defensively; they do not establish valid configuration. Even an empty name list returns failure. Validation and identifying missing/invalid keys belong to the caller. Each returned array is independent.
 
 The helper does not read `process.env`, log, perform IO or exit. A future service entry point can translate a `parseConfig` failure into a nonzero exit before binding any listener. Do not log successful configuration objects: they contain the database URL and session secret. Never attach raw environment maps or validation-library exceptions to an error response. Diagnostics are suitable for internal startup logs, not a public configuration-discovery endpoint.
 
@@ -50,7 +50,7 @@ if (!result.ok) {
 }
 ```
 
-All five keys are required. `NODE_ENV` is exactly `development`, `test` or
+All five keys of `parseConfig` are required. `NODE_ENV` is exactly `development`, `test` or
 `production`. `DISCORD_CLIENT_ID` contains only nonempty ASCII decimal digits
 and remains a string, preserving leading zeroes and values beyond numeric safe
 integer precision. `SESSION_SECRET` must have at least 32 JavaScript string
@@ -72,3 +72,16 @@ required boundaries and malformed forms, exact string preservation, unrelated
 properties, immutable input, unexpected JavaScript field types, a throwing global
 environment guard and captured child-process stdout/stderr with sentinel secrets.
 No real Discord application, database, VPS or runtime service is verified.
+
+## Discord service values
+
+Call `parseDiscordConfig(environmentProvidedByCaller, "api")` for API startup
+or `parseDiscordConfig(environmentProvidedByCaller, "bot")` for bot startup,
+and require success alongside `parseConfig` before binding. Both profiles need
+the client ID and bot token. The API additionally needs the client secret; the
+bot instead needs a 64-character hexadecimal Ed25519 public key. The parser does
+not read the other profile's credential. Token and client secret must contain a
+non-whitespace character; this does not verify their authenticity or strength.
+Strings are preserved. Failure has the same sorted names-only shape; never log
+success results or raw environment. See the configuration contract for remaining
+ADR 0120 inputs and the runtime integration handoff.
