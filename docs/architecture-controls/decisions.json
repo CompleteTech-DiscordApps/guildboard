@@ -641,6 +641,40 @@
     {
       "id": "DEC-0037",
       "revision": 1,
+      "boundary": "infra/godaddy/nginx/README.md",
+      "old_sha256": "1dcedadea8c5529bcc5dcd327e800494dd0ebf66b6a96bc3b3dc746eb4c52309",
+      "new_sha256": "81cbb563d50daccbad301540b90ff3f566759142720e6fd7f58a93bfef253af7",
+      "rationale": "Document and exercise the local ADR 0402 empty edge without exposing application routes or claiming deployment readiness.",
+      "alternatives": [
+        "Defer the local empty-edge experiment until host integration."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/infra/test_nginx_empty_edge.py"
+      ]
+    },
+    {
+      "id": "DEC-0038",
+      "revision": 1,
+      "boundary": "infra/godaddy/nginx/empty-edge.conf.template",
+      "old_sha256": null,
+      "new_sha256": "d212d0f3716ad53028aada3df9c5fc84a7c99c4a3707caf2b839218ebc843f6a",
+      "rationale": "Document and exercise the local ADR 0402 empty edge without exposing application routes or claiming deployment readiness.",
+      "alternatives": [
+        "Defer the local empty-edge experiment until host integration."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/infra/test_nginx_empty_edge.py"
+      ]
+    },
+    {
+      "id": "DEC-0039",
+      "revision": 1,
       "boundary": "apps/activity/README.md",
       "old_sha256": "c9d6de45d306b05b7a1cb1d3af3d18882152b02b0fd6d3650b4219d2b40b3e90",
       "new_sha256": "986320a4b52653ba20e09b4519dc86ebd719bdb841fc016df75440916c824e10",
@@ -656,7 +690,7 @@
       ]
     },
     {
-      "id": "DEC-0038",
+      "id": "DEC-0040",
       "revision": 1,
       "boundary": "apps/activity/package.json",
       "old_sha256": "339976ae187be69e7399dafe82f0806b6dd527320d73874bfdc051fb07a661cf",
@@ -673,7 +707,7 @@
       ]
     },
     {
-      "id": "DEC-0039",
+      "id": "DEC-0041",
       "revision": 1,
       "boundary": "apps/activity/tsconfig.json",
       "old_sha256": "af814ce87fe9582d3bec5140eab3576e3e58bd9530f8e1b537e229c530c3438d",
@@ -690,7 +724,7 @@
       ]
     },
     {
-      "id": "DEC-0040",
+      "id": "DEC-0042",
       "revision": 1,
       "boundary": "apps/activity/index.html",
       "old_sha256": null,
@@ -707,7 +741,7 @@
       ]
     },
     {
-      "id": "DEC-0041",
+      "id": "DEC-0043",
       "revision": 1,
       "boundary": "apps/activity/src/app.ts",
       "old_sha256": null,
@@ -724,7 +758,7 @@
       ]
     },
     {
-      "id": "DEC-0042",
+      "id": "DEC-0044",
       "revision": 1,
       "boundary": "apps/activity/src/main.ts",
       "old_sha256": null,
@@ -741,7 +775,7 @@
       ]
     },
     {
-      "id": "DEC-0043",
+      "id": "DEC-0045",
       "revision": 1,
       "boundary": "apps/activity/src/style.css",
       "old_sha256": null,
@@ -758,7 +792,7 @@
       ]
     },
     {
-      "id": "DEC-0044",
+      "id": "DEC-0046",
       "revision": 1,
       "boundary": "apps/activity/vite.config.mjs",
       "old_sha256": null,
