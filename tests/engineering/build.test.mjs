@@ -147,8 +147,11 @@ test("successful builds remove stale output and ignore stray PostCSS config and 
     const assets = fs.readdirSync(path.join(dir, bundle, "assets"));
     for (const extension of [".js", ".css"])
       assert.ok(assets.some((file) => file.endsWith(extension)));
-    for (const file of ["index.html", ...assets.map((name) => `assets/${name}`)]) {
-      const relative = `${bundle}/${file}`;
+    for (const relative of [
+      "apps/api/dist/app.js",
+      `${bundle}/index.html`,
+      ...assets.map((name) => `${bundle}/assets/${name}`),
+    ]) {
       assert.equal(
         completed.outputs[relative],
         createHash("sha256")
@@ -232,7 +235,7 @@ test("actual boundary CLI rejects a forbidden import", () => {
 function linkDependencies(dir) {
   const modules = path.join(dir, "node_modules");
   fs.mkdirSync(path.join(modules, "@guildboard"), { recursive: true });
-  for (const name of ["typescript", "@types", "vite", "react", "react-dom"]) {
+  for (const name of ["typescript", "@types", "fastify", "vite", "react", "react-dom"]) {
     fs.symlinkSync(path.join(root, "node_modules", name), path.join(modules, name), "dir");
   }
   for (const group of ["apps", "packages"]) {
@@ -268,6 +271,12 @@ test("clean package consumers typecheck through fresh transitive declarations", 
     assert.ok(fs.existsSync(path.join(dir, "packages/canvas/dist/index.d.ts")));
     const build = run(dir);
     assert.equal(build.status, 0, build.stderr + build.stdout);
+    const api = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", "import { createApp } from '@guildboard/api/app';"],
+      { cwd: dir, encoding: "utf8" },
+    );
+    assert.equal(api.status, 0, api.stderr + api.stdout);
     assert.ok(fs.existsSync(path.join(dir, "engineering-build/manifest.json")));
   } finally {
     clean(dir);

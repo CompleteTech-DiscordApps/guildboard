@@ -12,10 +12,10 @@ class ActivityDecisionTests(unittest.TestCase):
         keys = [(r['id'], r['revision']) for r in records]
         self.assertEqual(len(keys), len(set(keys)))
 
-    def test_merged_element_auth_and_activity_decisions_match_the_baseline(self):
+    def test_merged_element_auth_api_and_activity_decisions_match_the_baseline(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
         baseline = json.loads((CONTROLS / 'baseline.json').read_text())['boundaries']
-        for number in range(94, 109):
+        for number in range(94, 114):
             decision = f'DEC-{number:04d}'
             with self.subTest(decision=decision):
                 history = [r for r in records if r['id'] == decision]
@@ -107,7 +107,7 @@ class ActivityDecisionTests(unittest.TestCase):
                 'packages/auth/test/decision.test.ts',
                 'packages/auth/tsconfig.json',
             ], start=96),
-            enumerate(activity, start=101),
+            enumerate(activity, start=106),
         ):
             decision = f'DEC-{number:04d}'
             with self.subTest(decision=decision):
@@ -133,7 +133,7 @@ class ActivityDecisionTests(unittest.TestCase):
 
     def test_scaffold_ids_stay_on_the_same_boundary_across_revisions(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
-        for number in range(101, 109):
+        for number in range(106, 114):
             decision = f'DEC-{number:04d}'
             with self.subTest(decision=decision):
                 boundaries = {r['boundary'] for r in records if r['id'] == decision}

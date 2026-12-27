@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add a disconnected Activity shell and static production build.
+- Add a non-listening Fastify API foundation with fail-closed integration hooks and bounded JSON validation.
 - Add a pure ADR 0110 authorization decision and local tests.
 - Validate service-specific Discord configuration with names-only diagnostics.
 - Update the GoDaddy guide to map offline infrastructure files and deployment gaps.
