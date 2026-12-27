@@ -48,6 +48,7 @@ These Python runs used only local fixtures. They establish the candidate baselin
 ### Related decisions
 
 - [ADR 0100](0100-identity-membership-sessions.md) governs current identity, session and membership evidence for D2, D3 and D8.
+- [ADR 0200](0200-realtime-protocol-and-contracts.md) defines element revisions, tombstones and atomic compounds for D2.
 - [ADR 0202](0202-modes-and-presentation.md) supplies the mode, presentation, request eligibility, cleanup and `presentationEpoch` rules for D2, D5, D6 and D7. Apply both its transition guards and the action permissions below.
 - ADR 0120 (API and bot) is pending and not yet merged. D2 defines when a bot interaction may leave a private anti-replay admission row and what it records.
 
@@ -115,11 +116,17 @@ Board-scoped actions run the applicable steps in order and stop at the first fai
 | 7b | On a miss, check persisted receipt coverage for that history before deciding absence and testing the command lineage. | Without proof of coverage the outcome stays unknown (`DEPENDENCY_UNAVAILABLE`). A proven absence in an inactive lineage gives `LINEAGE_CHANGED`. Only a new command in the active lineage proceeds to steps 8–14. |
 | 8 | No explicit restriction of this action. No emergency lockdown for `edit`, `request.submit`, `request.approve` or `grant.issue`. | `FORBIDDEN` |
 | 9 | For a control action: the capability required by the registry below. For `edit`: nothing yet, because a grant can supply it. | `FORBIDDEN` |
-| 10 | Resolve the target (object, member, request, grant, role, mapping row) inside the verified scope. Unknown, foreign and unreadable targets look the same. | `NOT_FOUND` |
+| 10 | Resolve creates against the board and check every existing target and reference within the verified scope. For approval, denial or withdrawal resolve the requester, deferring the pending match to step 13. Unknown, foreign and unreadable targets look the same. | `NOT_FOUND` |
 | 11 | Apply the registry's target rules, including its explicit permissions for actions on one's own request or recovery proposal (and a moderator designating themselves as presenter under ADR 0202), distinct-target rules for grants, approvals, revocations and restrictions, and the self-effect rule of D4. | `FORBIDDEN` |
 | 12 | Expected policy generation equals the authoritative generation (D7). | `POLICY_STALE` |
-| 13 | Action rules. For `edit`: board not locked and `modeAllowsEdit` (T6), object edit permission, then the mapped `edit` capability or a valid grant (D5). For control: state rules such as "request is still pending" or "last administrator mapping". | `FORBIDDEN`; `CONFLICT` for a state conflict |
+| 13 | Action rules. For `edit`: board not locked and `modeAllowsEdit` (T6), edit permission for every existing object changed, then the mapped `edit` capability or a valid grant (D5) for the entire operation. This supplies board permission for creates. Check the element preconditions below. For control: check state rules including the pending match in D5 and the last administrator guard. | `FORBIDDEN`; `CONFLICT` for a state conflict |
 | 14 | Commit the change, receipt, event, audit record and any generation advance required by D7 in one transaction. A missing audit path fails the action. | `DEPENDENCY_UNAVAILABLE` |
+
+For an `edit`, the server derives the entire compound from the command and current state, including dependent changes. Step 10 checks scoped read access to existing objects, including those referenced by a create. A new element needs no pre-existing readable object. At step 13 apply ADR 0200 under the same fence:
+
+- Each create requires `expectedElementRevision: "0"` and a distinct `elementId` unused in both live records and tombstones of the verified guild, board and active lineage.
+- Each update or delete requires the live object's current revision. Check ownership and edit policy on every affected existing object and validate all references in the proposed final state, including links between new elements.
+- A collision, tombstone, revision mismatch or broken reference gives `CONFLICT` after authorization. Reject the entire compound on any failure. Success commits one board revision.
 
 Recheck current read authority at the serialized release fence for every protected result, including both outcomes of 7a, absence results and new acknowledgements. For board reads that require an additional capability (such as `policy.inspect` requiring `moderate`), recheck that capability alongside current read authority at the serialized release fence. If read access fails, return the same denial regardless of receipt existence or digest match. A historical receipt proves acceptance only in its original lineage. Release a new acknowledgement only after durable commit. On a uniqueness or serialization race, roll back and retry from step 1 within T5 bounds using the original identity, digest and preconditions.
 
@@ -140,10 +147,10 @@ Action registry (anything not listed is denied):
 | Action | Scope | Needs | Target rule |
 | --- | --- | --- | --- |
 | `read` | board | `read` | none |
-| `edit` | board | mapped `edit`, or a valid grant | readable object in this board |
+| `edit` | board | mapped `edit`, or a valid grant | board for each create, readable objects for updates and deletes, scoped references throughout |
 | `request.submit` | board | `read`, no edit restriction, no lockdown, T6 says requests are open | self only |
-| `request.withdraw` | board | `read` | own request |
-| `request.approve`, `request.deny` | board | `moderate` | pending request in this board, lineage and mode epoch; requester is not the actor |
+| `request.withdraw` | board | `read` | requester is the actor |
+| `request.approve`, `request.deny` | board | `moderate` | requester is not the actor |
 | `grant.issue` | board | `moderate`, no lockdown | recipient is not the actor, is a current member with read, has no edit restriction |
 | `grant.revoke` | board | `moderate` | grant in this board; recipient is not the actor (`target != actor`) |
 | `restriction.apply`, `restriction.lift` for `read` or `edit` | board | `moderate` | target is not the actor and its mapped union contains neither `moderate` nor `configure` |
@@ -257,7 +264,8 @@ A mapping change or recovery confirmation voids active grants in the same transa
 Request-to-draw. T6 decides when the mode allows requests and what the mode epoch is. T2 decides authorization:
 
 - `request.submit` requires a reader in `moderated` mode with no moderator authority and no active grant. An edit restriction or lockdown denies submission. A member has at most one pending request per board. A board has at most 50 pending requests. A pending request lives at most 15 minutes by server time. More requests than allowed give `RATE_LIMITED` or `CONFLICT` with no change.
-- `request.approve` and `request.deny` need `moderate`. The request must be pending, in this board, active lineage and mode epoch. Otherwise the result is `NOT_FOUND` for an unknown or foreign request and `CONFLICT` for one that is no longer pending or whose epoch ended.
+- `request.approve` and `request.deny` need `moderate`. Use the target member as requester. For withdrawal use the authenticated actor. Hidden or foreign scope gives `NOT_FOUND` under D2. Never use a request ID to discover the scope or requester.
+- For `request.approve`, `request.deny` and `request.withdraw`, after authorization and the generation check, match the pending row by requester, server-issued `requestId` and current `modeEpoch` in the verified guild, board and active lineage at step 13. A missing or replaced request, wrong ID or stale epoch gives `CONFLICT`. Leave any replacement, grants, generation, receipts, outbox and notifications untouched. Never reuse a request ID within a lineage.
 - A requester cannot approve their own request. A moderator who needs a grant must receive a direct grant from another moderator. The recipient of an approval is always the requester.
 - Leaving the mode or changing lineage ends all pending requests and active grants of that epoch (T6).
 
@@ -324,7 +332,7 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 1 | Body claims `isAdmin`, roles or another guild | `INVALID_MESSAGE` |
 | 2 | Member of guild B names a board of guild A | `NOT_FOUND`, same as an unknown board |
 | 3 | Viewer edits a real object | `FORBIDDEN` |
-| 4 | Viewer edits a foreign or invented object ID | `NOT_FOUND` |
+| 4 | Viewer attempts to update a foreign or invented object ID | `NOT_FOUND` |
 | 5 | Moderator edits in a mode that allows moderators, without writer mapping or grant | `FORBIDDEN` |
 | 6 | Administrator edits with only the administrator mapping | `FORBIDDEN` |
 | 7 | Writer with an edit restriction and a valid grant edits | `FORBIDDEN` |
@@ -339,7 +347,7 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 16 | Late refresh response contradicts a recorded removal | Keep removed authority fenced and publish any losses and conflicts in the reply |
 | 17 | Moderator approves own request | `FORBIDDEN` |
 | 18 | Moderator grants to self | `FORBIDDEN` |
-| 19 | Approve a request from another board, lineage or epoch | `NOT_FOUND` or `CONFLICT` per D5 |
+| 19 | Approve, deny or withdraw with a foreign board selector or a hidden board | `NOT_FOUND` |
 | 20 | Grant or approval for a non-member, a recipient with a `read` or `edit` restriction or a member of another guild | `NOT_FOUND` or `FORBIDDEN` with no effect |
 | 21 | Lifetime above 60 minutes | `INVALID_MESSAGE` |
 | 22 | Request flood | `RATE_LIMITED` or `CONFLICT`; queue stays bounded |
@@ -384,6 +392,10 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 | 61 | An administrator with `configure` and without `moderate` calls `mode.set`, `presenter.set`, `presenter.stop`, `board.lock`, `board.unlock` or `policy.inspect` (including pending draw requests) | `FORBIDDEN` with no state change or queue disclosure |
 | 62 | A viewer or writer holding an active draw grant in `moderated` mode (without `moderate`) calls `grant.revoke` on their own grant | `FORBIDDEN` at step 9. The grant stays active and B is unchanged |
 | 63 | A moderator holding an active draw grant calls `grant.revoke` on their own grant; separately, another moderator revokes that grant | `FORBIDDEN` at step 11 for self-revocation with no state change or B advance; Allowed for the other moderator, advancing B |
+| 64 | Writer creates the first stroke on an empty open board with an unused ID and expected revision zero | Allowed, one board revision |
+| 65 | Authorized writer tries to create with a live or tombstoned ID at expected revision zero | `CONFLICT` with no change |
+| 66 | Writer combines a create and an update. Repeat with a readable but protected update target, then with a hidden existing reference on the create | Valid pair commits one revision. Protected update gives `FORBIDDEN`, hidden reference gives `NOT_FOUND`. Either failure commits neither change |
+| 67 | Otherwise authorized approval, denial or withdrawal with current policy and no pending match. Try an absent ID, another requester's ID, a stale epoch and an old ID after resubmission in the same epoch | `CONFLICT` in every case. Keep the replacement pending and issue no grant |
 
 ### Failure behaviour
 
@@ -397,6 +409,7 @@ Unknown action, unknown level, unknown field, missing or stale evidence, missing
 
 ### Differences from existing material
 
+- The T2.S1 fixture models edits to existing objects only. D2 also authorizes creates against the board and checks mixed compounds atomically.
 - T2.S1 fixture has one `locked` flag. This ADR separates emergency lockdown (T2, checked in step 8, before target resolution) from board lock and mode (T6, `modeAllowsEdit`, checked in step 13). The effect on edits is the same.
 - The fixture models control actions only with a board selector. This ADR adds guild-scoped control actions (mapping, guild lockdown, recovery) that need no board visibility.
 - The fixture models generic control. This ADR gives each action its own authorization and target rules, including the board lockdown engagement alternative and the proposer recovery-cancellation alternative.
@@ -458,7 +471,7 @@ No reviewer or consumer has approved this ADR. Fresh independent review, consume
 - Fence races: revoke versus edit, grant expiry versus edit, role removal versus edit, lockdown versus edit, two setups, mapping change versus mapping change. The fence must hold with several workers.
 - Failure cases: Discord unavailable, evidence expired, missing time, audit unavailable, restore from backup with missing high-water marks (stay isolated), crash between evidence update and write.
 - Setup and recovery: all of D3 and D4, including replay, early and late confirm, cancel and lost eligibility. Test the step 13 guard separately with a proposed mapping set lacking an administrator and expect `CONFLICT`.
-- Cross-tenant: forged and guessed guild, board, request, grant, role and mapping IDs return the same `NOT_FOUND` as unknown IDs.
+- Cross-tenant: forged and guessed guild, board, grant, role and mapping IDs return the same `NOT_FOUND` as unknown IDs. For otherwise authorized approval, denial and withdrawal in verified scope, compare foreign and unknown `requestId` values with no local match. Both give `CONFLICT` without probing other scopes. Verify a matching local request succeeds even if another scope uses the same ID.
 
 ## Consequences and follow-up
 

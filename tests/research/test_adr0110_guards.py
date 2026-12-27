@@ -25,6 +25,49 @@ def row(table, label):
 
 
 class RolesDecisionGuards(unittest.TestCase):
+    def test_create_authorizes_the_board_and_checks_fresh_identity(self):
+        order = section('### D2. Order of checks and public outcomes')
+        self.assertIn('board for each create', row(order, '`edit`')[-1])
+        self.assertIn('Resolve creates against the board', row(order, '10')[1])
+        self.assertIn('board permission for creates', row(order, '13')[1])
+        self.assertIn('`expectedElementRevision: "0"`', order)
+        self.assertIn('unused in both live records and tombstones', order)
+        cases = section('### Abuse cases and expected outcomes')
+        self.assertIn('first stroke on an empty', row(cases, '64')[1])
+        self.assertIn('Allowed', row(cases, '64')[-1])
+        self.assertIn('`CONFLICT`', row(cases, '65')[-1])
+
+    def test_mixed_edit_checks_the_entire_compound(self):
+        order = section('### D2. Order of checks and public outcomes')
+        self.assertIn('every existing target and reference', row(order, '10')[1])
+        self.assertIn('edit permission for every existing object changed', row(order, '13')[1])
+        self.assertIn('references in the proposed final state', order)
+        case = row(section('### Abuse cases and expected outcomes'), '66')
+        self.assertIn('create and an update', case[1])
+        for outcome in ('one revision', '`FORBIDDEN`', '`NOT_FOUND`', 'neither change'):
+            self.assertIn(outcome, case[-1])
+
+    def test_pending_request_match_follows_scope_and_authority(self):
+        order = section('### D2. Order of checks and public outcomes')
+        self.assertIn('requester', row(order, '10')[1])
+        self.assertEqual(row(order, '10')[-1], '`NOT_FOUND`')
+        self.assertIn('pending match in D5', row(order, '13')[1])
+        grants = section('### D5. Temporary grants and request-to-draw')
+        guard = next(line for line in grants.splitlines() if '`request.withdraw`' in line)
+        for term in ('`request.approve`', '`request.deny`', 'requester', '`requestId`',
+                     'current `modeEpoch`', 'active lineage', 'missing or replaced', '`CONFLICT`'):
+            self.assertIn(term, guard)
+        self.assertNotIn('`NOT_FOUND` for an unknown or foreign request', grants)
+        cases = section('### Abuse cases and expected outcomes')
+        self.assertEqual(row(cases, '19')[-1], '`NOT_FOUND`')
+        self.assertIn('hidden', row(cases, '19')[1])
+        self.assertIn('replacement', row(cases, '67')[-1])
+        self.assertIn('`CONFLICT`', row(cases, '67')[-1])
+        acceptance = section('### Acceptance tests the consumers must add (before the behaviour)')
+        tenant = next(line for line in acceptance.splitlines() if line.startswith('- Cross-tenant'))
+        self.assertIn('foreign and unknown `requestId`', tenant)
+        self.assertIn('`CONFLICT`', tenant)
+
     def test_role_selectors_distinguish_absence_from_missing_evidence(self):
         setup = section('### D3. The first administrator and `/setup`')
         recovery = section('### D4. Changing and recovering mappings')
@@ -255,7 +298,7 @@ class RolesDecisionGuards(unittest.TestCase):
 
     def test_related_decisions_match_the_adr_index(self):
         related = section('### Related decisions')
-        for number in ('0100', '0202'):
+        for number in ('0100', '0200', '0202'):
             link = row(INDEX, f'`{number}`')[1].split('](')[1]
             self.assertIn(f'[ADR {number}]({link}', related)
             self.assertNotIn(f'ADR {number} (', related)
