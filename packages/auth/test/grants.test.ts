@@ -13,7 +13,7 @@ const state = (): BoardState => ({
   guild: "g",
   board: "b",
   lineage: "l",
-  epoch: 1,
+  epoch: 1n,
   mode: "moderated",
   lockdown: false,
   boardGeneration: 0n,
@@ -35,7 +35,7 @@ const ctx = (): Context => ({
   moderate: false,
   editRestricted: false,
   actionRestricted: false,
-  target: { exists: true, member: true, read: true, editRestricted: false },
+  target: { exists: true, member: true, moderate: false, read: true, editRestricted: false },
   auditAvailable: true,
 });
 const mod = (): Context => ({ ...ctx(), actor: "m", moderate: true });
@@ -144,11 +144,39 @@ test("replacement requests, queue rate, direct grant, lockdown and generation ov
 
 test("cleanup voids grants and pending requests without reviving them", async () => {
   const { cleanup, retireMember } = await import("../src/grants.js");
-  const granted = transition(state(), mod(), { kind: "issue", target: "u", grantId: "x" }).state;
-  const cleaned = cleanup(granted, { kind: "member", user: "u" });
-  assert.equal(activeGrant(cleaned, "u", 1000), false);
-  assert.equal(activeGrant({ ...cleaned, lockdown: false }, "u", 1000), false);
-  assert.equal(cleaned.boardGeneration, granted.boardGeneration);
+  let s = transition(state(), ctx(), submit).state;
+  s = transition(s, { ...ctx(), actor: "v" }, { ...submit, requestId: "other" }).state;
+  s = transition(s, mod(), { kind: "issue", target: "w", grantId: "x" }).state;
+  s = transition(
+    s,
+    { ...mod(), expectedGeneration: 1n },
+    { kind: "issue", target: "z", grantId: "y" },
+  ).state;
+  assert.deepEqual(
+    s.requests.map((r) => r.user),
+    ["u", "v"],
+  );
+  assert.deepEqual(
+    s.grants.map((g) => g.user),
+    ["w", "z"],
+  );
+  assert.ok(s.grants.every((g) => activeGrant(s, g.user, 1000)));
+  const before = structuredClone(s);
+  const one = cleanup(s, { kind: "member", user: "u" });
+  assert.deepEqual(one.requests, [s.requests[1]]);
+  assert.deepEqual(one.grants, s.grants);
+  const two = cleanup(one, { kind: "member", user: "w" });
+  assert.deepEqual(two.requests, one.requests);
+  assert.deepEqual(two.grants, [{ ...s.grants[0], state: "revoked" }, s.grants[1]]);
+  assert.equal(two.boardGeneration, s.boardGeneration);
+  const all = cleanup(s, { kind: "board" });
+  assert.deepEqual(all.requests, []);
+  assert.deepEqual(
+    all.grants,
+    s.grants.map((g) => ({ ...g, state: "revoked" })),
+  );
+  assert.equal(all.boardGeneration, s.boardGeneration);
+  assert.deepEqual(s, before);
   assert.equal(retireMember(3n, 7n), 8n);
   assert.equal(retireMember(3n, (1n << 64n) - 1n), null);
 });
@@ -169,4 +197,106 @@ test("serialized competing approvals and fresh evidence fail closed", () => {
   assert.deepEqual(lostRead.state, pending);
   const expired = transition(pending, { ...mod(), now: 901000 }, approve);
   assert.equal(expired.outcome, "CONFLICT");
+});
+
+const issue: Command = { kind: "issue", target: "u", grantId: "x" };
+
+test("promotion while pending requires a direct grant from another moderator", () => {
+  const pending = transition(state(), ctx(), submit).state;
+  const before = structuredClone(pending);
+  const fresh = mod();
+  fresh.target.moderate = true;
+  assert.deepEqual(transition(pending, fresh, approve), { outcome: "FORBIDDEN", state: before });
+  const issued = transition(pending, fresh, issue);
+  assert.equal(issued.outcome, "ALLOW");
+  assert.equal(activeGrant(issued.state, "u", fresh.now), true);
+  assert.deepEqual(issued.state.requests, []);
+  assert.deepEqual(pending, before);
+});
+
+test("issue checks target eligibility before generation and grant conflicts after", () => {
+  const s = { ...state(), boardGeneration: 1n };
+  const before = structuredClone(s);
+  for (const change of [{ member: false }, { read: false }, { editRestricted: true }]) {
+    const c = { ...mod(), target: { ...mod().target, ...change } };
+    assert.deepEqual(transition(s, c, issue), { outcome: "FORBIDDEN", state: before });
+  }
+  const active = transition(state(), mod(), issue).state;
+  assert.equal(activeGrant(active, "u", 1000), true);
+  assert.deepEqual(transition(active, mod(), { ...issue, grantId: "y" }), {
+    outcome: "POLICY_STALE",
+    state: active,
+  });
+});
+
+test("denial removes only the matching request and delayed commands preserve its replacement", () => {
+  const pending = transition(state(), ctx(), submit).state;
+  const other = transition(
+    pending,
+    { ...ctx(), actor: "v" },
+    { ...submit, requestId: "other" },
+  ).state;
+  const deny: Command = { kind: "deny", target: "u", requestId: "r" };
+  const denied = transition(other, mod(), deny);
+  assert.deepEqual(denied, {
+    outcome: "ALLOW",
+    state: { ...other, requests: [other.requests[1]] },
+  });
+  const now = 11000;
+  const replacement = transition(denied.state, { ...ctx(), now }, { ...submit, requestId: "new" });
+  assert.equal(replacement.outcome, "ALLOW");
+  const before = structuredClone(replacement.state);
+  assert.deepEqual(
+    before.requests.map((r) => r.id),
+    ["other", "new"],
+  );
+  const delayed: [Context, Command][] = [
+    [mod(), approve],
+    [mod(), deny],
+    [ctx(), { kind: "withdraw", requestId: "r" }],
+  ];
+  for (const [c, command] of delayed) {
+    assert.deepEqual(transition(replacement.state, { ...c, now }, command), {
+      outcome: "CONFLICT",
+      state: before,
+    });
+    assert.deepEqual(replacement.state, before);
+  }
+});
+
+test("requests and grants distinguish adjacent epochs beyond safe integers", () => {
+  const epoch = 1n << 53n;
+  const pending = transition({ ...state(), epoch }, ctx(), submit).state;
+  assert.equal(pending.requests[0]?.epoch, epoch);
+  const next = { ...pending, epoch: epoch + 1n };
+  assert.deepEqual(transition(next, mod(), approve), { outcome: "CONFLICT", state: next });
+  const granted = transition(pending, mod(), approve).state;
+  assert.equal(activeGrant({ ...granted, epoch: next.epoch }, "u", 1000), false);
+  for (const value of [0n, next.epoch, (1n << 64n) - 1n]) {
+    const current: BoardState = transition({ ...state(), epoch: value }, ctx(), submit).state;
+    assert.equal(current.requests[0]?.epoch, value);
+    const issued: BoardState = transition(current, mod(), approve).state;
+    assert.equal(issued.grants[0]?.epoch, value);
+    assert.equal(activeGrant(issued, "u", 1000), true);
+  }
+});
+
+test("invalid board and stored epochs fail closed", () => {
+  for (const epoch of [-1n, 1n << 64n, 1 as unknown as bigint]) {
+    const pending: BoardState = transition(state(), ctx(), submit).state;
+    const granted: BoardState = transition(state(), mod(), issue).state;
+    const invalid: BoardState[] = [
+      { ...state(), epoch },
+      { ...pending, requests: pending.requests.map((r) => ({ ...r, epoch })) },
+      { ...granted, grants: granted.grants.map((g) => ({ ...g, epoch })) },
+    ];
+    for (const s of invalid) {
+      const before: BoardState = structuredClone(s);
+      assert.deepEqual(transition(s, ctx(), submit), {
+        outcome: "DEPENDENCY_UNAVAILABLE",
+        state: before,
+      });
+      assert.equal(activeGrant({ ...s, epoch }, "u", 1000), false);
+    }
+  }
 });

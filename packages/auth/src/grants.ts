@@ -2,14 +2,14 @@
 export interface Request {
   id: string;
   user: string;
-  epoch: number;
+  epoch: bigint;
   at: number;
 }
 export interface Grant {
   id: string;
   user: string;
   issuer: string;
-  epoch: number;
+  epoch: bigint;
   issuedAt: number;
   expiresAt: number;
   state: "active" | "revoked" | "expired";
@@ -19,7 +19,7 @@ export interface BoardState {
   guild: string;
   board: string;
   lineage: string;
-  epoch: number;
+  epoch: bigint;
   mode: "open" | "moderated" | "locked";
   lockdown: boolean;
   boardGeneration: bigint;
@@ -41,7 +41,13 @@ export interface Context {
   moderate: boolean;
   editRestricted: boolean;
   actionRestricted: boolean;
-  target: { exists: boolean; member: boolean; read: boolean; editRestricted: boolean };
+  target: {
+    exists: boolean;
+    member: boolean;
+    moderate: boolean;
+    read: boolean;
+    editRestricted: boolean;
+  };
   auditAvailable: boolean;
 }
 export type Command =
@@ -64,14 +70,18 @@ export type Result = {
   state: BoardState;
 };
 const MAX = (1n << 64n) - 1n;
+function uint64(value: bigint): boolean {
+  return typeof value === "bigint" && value >= 0n && value <= MAX;
+}
 export function generation(g: bigint, b: bigint, m: bigint): bigint | null {
-  if ([g, b, m].some((v) => typeof v !== "bigint" || v < 0n || v > MAX)) return null;
+  if ([g, b, m].every(uint64) === false) return null;
   const sum = g + b + m;
   return sum <= MAX ? sum : null;
 }
 export function activeGrant(s: BoardState, user: string, now: number): boolean {
   return (
     Number.isSafeInteger(now) &&
+    uint64(s.epoch) &&
     s.mode === "moderated" &&
     s.lockdown === false &&
     s.grants.some(
@@ -110,7 +120,13 @@ export function transition(s: BoardState, c: Context, command: Command): Result 
   if (s.guild !== c.guild || s.board !== c.board || s.lineage !== c.lineage)
     return deny("NOT_FOUND");
   const current = generation(c.guildGeneration, s.boardGeneration, c.memberGeneration);
-  if (current === null) return deny("DEPENDENCY_UNAVAILABLE");
+  if (
+    current === null ||
+    !uint64(s.epoch) ||
+    s.requests.some((r) => !uint64(r.epoch)) ||
+    s.grants.some((g) => !uint64(g.epoch))
+  )
+    return deny("DEPENDENCY_UNAVAILABLE");
   if (c.read !== true || c.actionRestricted !== false) return deny("FORBIDDEN");
   if ((k === "submit" || k === "approve" || k === "issue") && s.lockdown !== false)
     return deny("FORBIDDEN");
@@ -119,6 +135,9 @@ export function transition(s: BoardState, c: Context, command: Command): Result 
   const target = k === "submit" || k === "withdraw" ? c.actor : command.target;
   if (k !== "submit" && k !== "withdraw" && c.target.exists !== true) return deny("NOT_FOUND");
   if (k !== "submit" && k !== "withdraw" && target === c.actor) return deny("FORBIDDEN");
+  const eligibleRecipient = () =>
+    c.target.member === true && c.target.read === true && c.target.editRestricted === false;
+  if (k === "issue" && !eligibleRecipient()) return deny("FORBIDDEN");
   if (c.expectedGeneration !== current) return deny("POLICY_STALE");
   const liveRequests = s.requests.filter(
     (r) => r.epoch === s.epoch && c.now >= r.at && c.now - r.at < 900000,
@@ -136,7 +155,7 @@ export function transition(s: BoardState, c: Context, command: Command): Result 
       return deny("RATE_LIMITED");
   }
   if (k === "approve" || k === "issue") {
-    if (c.target.member !== true || c.target.read !== true || c.target.editRestricted !== false)
+    if (k === "approve" && (!eligibleRecipient() || c.target.moderate !== false))
       return deny("FORBIDDEN");
     if (activeGrant(s, target, c.now) || s.grants.some((g) => g.id === command.grantId))
       return deny("CONFLICT");

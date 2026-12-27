@@ -51,6 +51,10 @@ must serialize concurrent requests with policy changes and edits, allocate
 unique IDs for each lineage, and persist request ID history and rate limits.
 It must supply evidence of recipient eligibility and effective moderation,
 including action restrictions, and fail closed when any evidence is unknown.
+For approval, recompute `target.moderate` after restrictions at the commit
+fence. A requester who can now moderate needs a direct grant from another
+moderator. Load board, request and grant epochs as unsigned 64-bit `bigint`
+values without converting through JavaScript numbers.
 The `GrantStore` interface is only a transaction integration boundary; it has
 no implementation and cannot itself enforce these requirements.
 
