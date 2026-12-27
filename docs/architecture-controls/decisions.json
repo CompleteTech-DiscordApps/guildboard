@@ -3055,6 +3055,24 @@
         "tests/engineering/build.test.mjs",
         "tests/architecture-controls/test_activity_records.py"
       ]
+    },
+    {
+      "id": "DEC-0114",
+      "revision": 1,
+      "boundary": "apps/activity/src/state/save.ts",
+      "old_sha256": null,
+      "new_sha256": "a1b3fcb36831203396b634118818e3fc253fb093cda653fc12a0a89494a3f4d6",
+      "rationale": "Add a pure in-memory save presentation model scoped to verified authority, preserving uncertain operations and separating receipts from accepted content.",
+      "alternatives": [
+        "Defer the state model until transport integration."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md",
+        "docs/workstreams/T7.md"
+      ],
+      "test_evidence": [
+        "tests/activity/state.test.mjs"
+      ]
     }
   ]
 }
