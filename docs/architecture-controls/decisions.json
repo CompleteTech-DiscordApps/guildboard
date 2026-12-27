@@ -3057,7 +3057,83 @@
       ]
     },
     {
+      "id": "DEC-0096",
+      "revision": 2,
+      "boundary": "packages/auth/README.md",
+      "old_sha256": "b5b2e4209d1fd2588996d2a98602ed8a7ad19177bf6fb36bb1979fe0cdec24a9",
+      "new_sha256": "8c397e121cf72f52cb2e8757991d3ea1b2a308c3339714da4620b649354933b2",
+      "rationale": "Document which trusted facts callers supply and how they must serialize cleanup, commit and protected release. Review the remaining storage and transport obligations before integration.",
+      "alternatives": [
+        "Leaving the transaction assumptions implicit could lead consumers to treat a pure decision as a committed grant."
+      ],
+      "controls": [
+        "docs/adr/0110-roles-permissions-onboarding.md",
+        "docs/adr/0202-modes-and-presentation.md"
+      ],
+      "test_evidence": [
+        "packages/auth/test/grants.test.ts",
+        "tests/architecture-controls/test_auth_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0098",
+      "revision": 2,
+      "boundary": "packages/auth/src/index.ts",
+      "old_sha256": "415b6654982693335a85108a78fa4adb728990165df7b5ec78d9166da16e123b",
+      "new_sha256": "fdc5bb48d9dc7f58712ff35b1e8a6a124f9d07c7817b6b201aa9f2c799176baf",
+      "rationale": "Expose grant helpers and store types through the auth entry point so server consumers share the same scoped policy. Review the expanded export surface alongside existing authorization decisions.",
+      "alternatives": [
+        "Deep imports would couple consumers to the internal module layout and bypass the package entry point."
+      ],
+      "controls": [
+        "docs/adr/0110-roles-permissions-onboarding.md",
+        "docs/adr/0202-modes-and-presentation.md"
+      ],
+      "test_evidence": [
+        "packages/auth/test/grants.test.ts",
+        "tests/architecture-controls/test_auth_records.py"
+      ]
+    },
+    {
       "id": "DEC-0114",
+      "revision": 1,
+      "boundary": "packages/auth/src/grants.ts",
+      "old_sha256": null,
+      "new_sha256": "c01bd7f4f0d5c175ba4931b0b2c7a5bf2c4d6244f9f8a3dcddad0a9710b95c01",
+      "rationale": "Centralize request identity, moderated grant issuance, server-time expiry and revocation in pure transitions. Review scope, generation checks and cleanup so stale authority cannot survive a policy change.",
+      "alternatives": [
+        "Separate API and bot implementations could disagree on expiry or approve a replacement request using a stale request ID."
+      ],
+      "controls": [
+        "docs/adr/0110-roles-permissions-onboarding.md",
+        "docs/adr/0202-modes-and-presentation.md"
+      ],
+      "test_evidence": [
+        "packages/auth/test/grants.test.ts",
+        "tests/architecture-controls/test_auth_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0115",
+      "revision": 1,
+      "boundary": "packages/auth/test/grants.test.ts",
+      "old_sha256": null,
+      "new_sha256": "02b0c576aa152721450e0ced6a218e75631bebe401deb1ad5d627c87c439f47d",
+      "rationale": "Exercise scoped decisions, replacement requests, expiry, cleanup and generation limits with controlled time and state. Review denial paths for unintended state changes.",
+      "alternatives": [
+        "Testing only successful approvals would miss stale requests and grants that survive revocation."
+      ],
+      "controls": [
+        "docs/adr/0110-roles-permissions-onboarding.md",
+        "docs/adr/0202-modes-and-presentation.md"
+      ],
+      "test_evidence": [
+        "packages/auth/test/grants.test.ts",
+        "tests/architecture-controls/test_auth_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0116",
       "revision": 1,
       "boundary": "packages/collaboration/src/sequencer.ts",
       "old_sha256": "879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6",
@@ -3077,7 +3153,7 @@
       ]
     },
     {
-      "id": "DEC-0115",
+      "id": "DEC-0117",
       "revision": 1,
       "boundary": "packages/collaboration/test/sequencer.test.ts",
       "old_sha256": null,
@@ -3097,7 +3173,7 @@
       ]
     },
     {
-      "id": "DEC-0116",
+      "id": "DEC-0118",
       "revision": 1,
       "boundary": "packages/collaboration/test/wiring.test.ts",
       "old_sha256": "242d4c90818e96ce292b4ea70dbf1678418f804025759939a3d6b05839f22a0c",

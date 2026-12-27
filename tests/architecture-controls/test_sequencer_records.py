@@ -5,18 +5,19 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 TRANSITIONS = (
-    ('DEC-0114', 'packages/collaboration/src/sequencer.ts', '879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6', '3f8043b2eb972677f2d4ef81abc5523fd70770914919c0c171eaaec1b2a64ac1'),
-    ('DEC-0115', 'packages/collaboration/test/sequencer.test.ts', None, 'ee35d924af7aaa50ca89a880a1e85e0304198f2f216366437a103c5b9f0c202a'),
-    ('DEC-0116', 'packages/collaboration/test/wiring.test.ts', '242d4c90818e96ce292b4ea70dbf1678418f804025759939a3d6b05839f22a0c', 'd6e14da2adc6d54b648e2624599ffda1b6389055f26578256c642ffda7313995'),
+    ('DEC-0116', 'packages/collaboration/src/sequencer.ts', '879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6', '3f8043b2eb972677f2d4ef81abc5523fd70770914919c0c171eaaec1b2a64ac1'),
+    ('DEC-0117', 'packages/collaboration/test/sequencer.test.ts', None, 'ee35d924af7aaa50ca89a880a1e85e0304198f2f216366437a103c5b9f0c202a'),
+    ('DEC-0118', 'packages/collaboration/test/wiring.test.ts', '242d4c90818e96ce292b4ea70dbf1678418f804025759939a3d6b05839f22a0c', 'd6e14da2adc6d54b648e2624599ffda1b6389055f26578256c642ffda7313995'),
 )
 
 
 class SequencerRecordsTests(unittest.TestCase):
-    def test_sequencer_decisions_do_not_reuse_activity_ids(self):
+    def test_sequencer_decisions_belong_to_one_boundary_each(self):
         records = json.loads((ROOT / 'docs/architecture-controls/decisions.json').read_text())['records']
-        activity = {r['id'] for r in records if r['boundary'].startswith('apps/activity/')}
-        sequencer = {r['id'] for r in records if r['boundary'].startswith('packages/collaboration/')}
-        self.assertFalse(activity & sequencer)
+        for decision_id, path, _, _ in TRANSITIONS:
+            with self.subTest(decision_id=decision_id):
+                boundaries = {r['boundary'] for r in records if r['id'] == decision_id}
+                self.assertEqual(boundaries, {path})
 
     def test_sequencer_transitions_are_recorded(self):
         controls = ROOT / 'docs/architecture-controls'
