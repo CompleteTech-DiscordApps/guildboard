@@ -185,8 +185,9 @@ export function validatePresenceUpdateV1(v: unknown): v is PresenceUpdateV1 {
 }
 
 // Scan JSON before object mapping, comparing decoded member names at every depth.
-function scanVersion(text: string): string | undefined {
-  let token: string | undefined;
+type NumberField = "version" | "sequence" | "x" | "y" | "zoom";
+function scanNumbers(text: string): Partial<Record<NumberField, string>> {
+  const tokens: Partial<Record<NumberField, string>> = {};
   let i = 0;
   let depth = 0;
   const ws = () => {
@@ -201,7 +202,7 @@ function scanVersion(text: string): string | undefined {
     }
     throw Error("string");
   };
-  const val = (isVersion = false): void => {
+  const val = (field?: NumberField, viewport = false): void => {
     ws();
     if (++depth > 128) throw Error("depth");
     const c = text[i];
@@ -218,7 +219,10 @@ function scanVersion(text: string): string | undefined {
           keys.add(k);
           ws();
           if (text[i++] !== ":") throw Error("colon");
-          val(depth === 1 && k === "version");
+          const topField = depth === 1 && (k === "version" || k === "sequence") ? k : undefined;
+          const viewportField =
+            viewport && depth === 2 && (k === "x" || k === "y" || k === "zoom") ? k : undefined;
+          val(topField ?? viewportField, depth === 1 && k === "viewport");
           ws();
           if (text[i] !== ",") break;
           i++;
@@ -243,14 +247,35 @@ function scanVersion(text: string): string | undefined {
           text.slice(i),
         );
       if (!match) throw Error("value");
-      if (isVersion) token = match[0];
+      if (field) tokens[field] = match[0];
       i += match[0].length;
     }
     depth--;
   };
   val();
   ws();
-  return i === text.length ? token : undefined;
+  if (i !== text.length) throw Error("trailing data");
+  return tokens;
+}
+
+// Compare a nonzero decimal's magnitude with 10^power without rounding it.
+function comparePower(digits: string, point: bigint, power: bigint): number {
+  const boundaryPoint = power + 1n;
+  if (point !== boundaryPoint) return point < boundaryPoint ? -1 : 1;
+  return /^10*$/.test(digits) ? 0 : 1;
+}
+function validViewportToken(token: string | undefined, zoom: boolean): boolean {
+  if (token === undefined) return false;
+  const parts = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(token);
+  if (!parts) return false;
+  const [, sign, whole, fraction = "", exponent = "0"] = parts;
+  const digits = (whole + fraction).replace(/^0+/, "");
+  if (!digits) return !zoom;
+  if (zoom && sign) return false;
+  const point = BigInt(digits.length - fraction.length) + BigInt(exponent);
+  return zoom
+    ? comparePower(digits, point, -1n) >= 0 && comparePower(digits, point, 1n) <= 0
+    : comparePower(digits, point, 6n) <= 0;
 }
 
 // Compare the decimal point with the last nonzero digit before JSON.parse rounds.
@@ -267,12 +292,26 @@ function classifyVersion(token: string): "v1" | "unsupported" | "invalid" {
   if (point < end) return "invalid";
   return !sign && point === 1 && digits[0] === "1" ? "v1" : "unsupported";
 }
-function parse<T>(text: string, limit: number, validator: (v: unknown) => v is T): Result<T> {
+function parse<T>(
+  text: string,
+  limit: number,
+  validator: (v: unknown) => v is T,
+  checkSequence = false,
+): Result<T> {
   if (new TextEncoder().encode(text).length > limit)
     return { ok: false, code: "PAYLOAD_TOO_LARGE" };
   try {
-    const token = scanVersion(text);
-    const kind = token === undefined ? "invalid" : classifyVersion(token);
+    const tokens = scanNumbers(text);
+    const kind = tokens.version === undefined ? "invalid" : classifyVersion(tokens.version);
+    if (
+      checkSequence &&
+      (tokens.sequence === undefined ||
+        classifyVersion(tokens.sequence) === "invalid" ||
+        !validViewportToken(tokens.x, false) ||
+        !validViewportToken(tokens.y, false) ||
+        !validViewportToken(tokens.zoom, true))
+    )
+      return { ok: false, code: "INVALID_MESSAGE" };
     if (kind === "invalid") return { ok: false, code: "INVALID_MESSAGE" };
     const v: unknown = JSON.parse(text);
     if (kind === "v1" && validator(v)) return { ok: true, value: v };
@@ -411,5 +450,95 @@ export function validateSnapshotHeaderV1(v: unknown): v is RecoverySnapshotHeade
     nonnegative(v.chunkCount) &&
     isCounterV1(v.assetCount) &&
     digest(v.assetManifestDigest)
+  );
+}
+
+export interface ViewportV1 {
+  x: number;
+  y: number;
+  zoom: number;
+}
+export interface ViewportUpdateV1 {
+  version: 1;
+  type: "viewport.update";
+  boardId: string;
+  lineageId: string;
+  presentationEpoch: CounterV1;
+  sequence: number;
+  viewport: ViewportV1;
+}
+export interface ViewportBroadcastV1 extends Omit<ViewportUpdateV1, "type"> {
+  type: "viewport.state";
+}
+function viewportFrame(v: unknown, type: string): boolean {
+  if (
+    !closed(v, [
+      "version",
+      "type",
+      "boardId",
+      "lineageId",
+      "presentationEpoch",
+      "sequence",
+      "viewport",
+    ])
+  )
+    return false;
+  const p = v.viewport;
+  return (
+    version(v) &&
+    v.type === type &&
+    isUuid(v.boardId) &&
+    isUuid(v.lineageId) &&
+    isCounterV1(v.presentationEpoch) &&
+    nonnegative(v.sequence) &&
+    closed(p, ["x", "y", "zoom"]) &&
+    finite(p.x) &&
+    Math.abs(p.x) <= 1000000 &&
+    finite(p.y) &&
+    Math.abs(p.y) <= 1000000 &&
+    finite(p.zoom) &&
+    p.zoom >= 0.1 &&
+    p.zoom <= 10
+  );
+}
+export const validateViewportUpdateV1 = (v: unknown): v is ViewportUpdateV1 =>
+  viewportFrame(v, "viewport.update");
+export const validateViewportBroadcastV1 = (v: unknown): v is ViewportBroadcastV1 =>
+  viewportFrame(v, "viewport.state");
+export const parseViewportUpdateV1 = (text: string): Result<ViewportUpdateV1> =>
+  parse(text, DEFAULT_SMALL_MESSAGE_BYTES, validateViewportUpdateV1, true);
+
+export interface PresenceBroadcastV1 {
+  version: 1;
+  type: "presence.state";
+  boardId: string;
+  actorUserId: string;
+  cursor: { x: number; y: number } | null;
+  selectedElementIds: string[];
+}
+export interface PresenceExpiredV1 {
+  version: 1;
+  type: "presence.leave";
+  boardId: string;
+  actorUserId: string;
+}
+export function validatePresenceBroadcastV1(v: unknown): v is PresenceBroadcastV1 {
+  return (
+    closed(v, ["version", "type", "boardId", "actorUserId", "cursor", "selectedElementIds"]) &&
+    version(v) &&
+    v.type === "presence.state" &&
+    isUuid(v.boardId) &&
+    isDiscordId(v.actorUserId) &&
+    point(v.cursor) &&
+    validSelection(v.selectedElementIds)
+  );
+}
+export function validatePresenceExpiredV1(v: unknown): v is PresenceExpiredV1 {
+  return (
+    closed(v, ["version", "type", "boardId", "actorUserId"]) &&
+    version(v) &&
+    v.type === "presence.leave" &&
+    isUuid(v.boardId) &&
+    isDiscordId(v.actorUserId)
   );
 }

@@ -7,6 +7,11 @@ CONTROLS = Path(__file__).resolve().parents[2] / 'docs/architecture-controls'
 
 
 class ActivityDecisionTests(unittest.TestCase):
+    def test_decision_revisions_are_unique_after_merging_histories(self):
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        keys = [(r['id'], r['revision']) for r in records]
+        self.assertEqual(len(keys), len(set(keys)))
+
     def test_scaffold_decisions_follow_existing_boundaries(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
         expected = [
@@ -43,7 +48,7 @@ class ActivityDecisionTests(unittest.TestCase):
             'apps/activity/src/style.css',
             'apps/activity/vite.config.mjs',
         ]
-        for number, boundary in chain(enumerate(expected, start=29), enumerate(activity, start=66)):
+        for number, boundary in chain(enumerate(expected, start=29), enumerate(activity, start=69)):
             decision = f'DEC-{number:04d}'
             with self.subTest(decision=decision):
                 matches = [r['boundary'] for r in records
@@ -64,7 +69,7 @@ class ActivityDecisionTests(unittest.TestCase):
 
     def test_scaffold_ids_stay_on_the_same_boundary_across_revisions(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
-        for number in range(66, 74):
+        for number in range(69, 77):
             decision = f'DEC-{number:04d}'
             with self.subTest(decision=decision):
                 boundaries = {r['boundary'] for r in records if r['id'] == decision}
