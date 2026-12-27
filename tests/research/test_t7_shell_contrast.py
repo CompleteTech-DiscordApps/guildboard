@@ -138,18 +138,46 @@ def contrast_errors(markup):
         related = {'background': ('background', 'background-color'),
                    'border': ('border', 'border-color'),
                    'border-color': ('border', 'border-color')}.get(prop, (prop,))
-        if prop == 'background':
-            value = property_for(groups['light'], selector, 'background-color')
+        # Shorthands and longhands reset one another, so neither can be
+        # evaluated independently when both occur on the same selector.
+        for other in related:
+            if other == prop:
+                continue
+            value = property_for(groups['light'], selector, other)
             if value is not None:
                 for theme in ('light', 'dark', 'forced colors'):
                     errors.append(f'{theme} {label}: unsupported {selector} '
-                                  f'background-color override {value!r}')
+                                  f'{other} override {value!r}')
         for theme in ('dark', 'forced colors'):
             for overridden in related:
                 value = property_for(groups[theme], selector, overridden)
                 if value is not None:
                     errors.append(f'{theme} {label}: unsupported {selector} '
                                   f'{overridden} override {value!r}')
+
+    # State rules inherit the base border unless the invalid rule supplies it.
+    # Reject overrides on every state selector and fills on muted text rather
+    # than guessing at cascade order or treating an opaque fill as the panel.
+    unsupported = [
+        (selector, prop, label)
+        for selector, label in (
+            ('input[readonly]', 'read-only field border'),
+            ('button[aria-disabled="true"]', 'unavailable button border'),
+            ('#save[aria-disabled="true"]', 'unavailable save border'),
+        )
+        for prop in ('border', 'border-color')
+    ] + [
+        (selector, prop, label)
+        for selector, label in (('.context', 'context text'), ('.hint', 'hint text'),
+                                ('dt', 'definition term text'))
+        for prop in ('background', 'background-color')
+    ]
+    for theme, group in groups.items():
+        for selector, prop, label in unsupported:
+            value = property_for(group, selector, prop)
+            if value is not None:
+                errors.append(f'{theme} {label}: unsupported {selector} '
+                              f'{prop} override {value!r}')
 
     names = ('--surface', '--backdrop', '--text', '--muted', '--border', '--error')
     base = {name: property_for(groups['light'], ':root', name) for name in names}
@@ -244,6 +272,41 @@ class ShellContrastTests(unittest.TestCase):
                 self.assertTrue(any('light' in error and
                                     'invalid field border against field' in error
                                     for error in errors), errors)
+
+    def test_border_shorthand_and_state_overrides_are_reported(self):
+        cases = (
+            ('[aria-invalid="true"]', 'border', 'invalid field border'),
+            ('input', 'border-color', 'control border'),
+            ('button', 'border-color', 'control border'),
+            ('input[readonly]', 'border', 'read-only field border'),
+            ('input[readonly]', 'border-color', 'read-only field border'),
+            ('button[aria-disabled="true"]', 'border', 'unavailable button border'),
+            ('#save[aria-disabled="true"]', 'border-color', 'unavailable save border'),
+        )
+        for selector, prop, label in cases:
+            for media, theme in (('', 'light'), ('prefers-color-scheme: dark', 'dark'),
+                                 ('forced-colors: active', 'forced colors')):
+                with self.subTest(selector=selector, prop=prop, theme=theme):
+                    rule = f'{selector} {{ {prop}: var(--surface); }}'
+                    if media:
+                        rule = f'@media ({media}) {{ {rule} }}'
+                    errors = contrast_errors(self.markup.replace('</style>', rule + '</style>'))
+                    self.assertTrue(any(theme in error and label in error
+                                        for error in errors), errors)
+
+    def test_muted_text_fills_are_reported(self):
+        for selector, label in (('.hint', 'hint text'), ('.context', 'context text'),
+                                ('dt', 'definition term text')):
+            for prop in ('background', 'background-color'):
+                for media, theme in (('', 'light'), ('prefers-color-scheme: dark', 'dark'),
+                                     ('forced-colors: active', 'forced colors')):
+                    with self.subTest(selector=selector, prop=prop, theme=theme):
+                        rule = f'{selector} {{ {prop}: var(--muted); }}'
+                        if media:
+                            rule = f'@media ({media}) {{ {rule} }}'
+                        errors = contrast_errors(self.markup.replace('</style>', rule + '</style>'))
+                        self.assertTrue(any(theme in error and label in error
+                                            for error in errors), errors)
 
     def test_contrast_is_not_rounded_before_comparison(self):
         ratio = contrast('#777777', '#ffffff')
