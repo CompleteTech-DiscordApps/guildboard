@@ -1,8 +1,8 @@
 const test = (_name, run) => run();
 const assert = { equal(actual, expected, message) { if (actual !== expected) throw new Error(message ?? `Expected ${actual} to equal ${expected}`); } };
-import * as contracts from '../dist/index.js';
-import * as modes from '../dist/modes.js';
-import { validateModeStateV1, validateDrawRequestV1, validateGrantV1, validatePresentationStateV1, validateModeOperationV1, validateViewportUpdateV1, validateModeErrorV1 } from '../dist/index.js';
+import * as contracts from '@guildboard/contracts';
+import * as modes from '@guildboard/contracts/modes';
+import { validateModeStateV1, validateDrawRequestV1, validateGrantV1, validatePresentationStateV1, validateModeOperationV1, validateViewportUpdateV1, validateModeErrorV1 } from '@guildboard/contracts';
 
 const id = '12345678-1234-1234-1234-123456789abc';
 const scope = { guildId: '123', boardId: id, lineageId: id };

@@ -34,17 +34,27 @@ provide that body before candidate review.
 
 Staging checks the complete recorded engineering input and output inventories,
 the build versions and file digests, and the input bytes in Git. It packages the
-compiled outputs, completed engineering build manifest, pinned settings, build
-entry point, recipe and indexed provenance. It sorts the checksum index by
+compiled workspace outputs and the static bundle under `engineering-build/activity`,
+including its HTML entry and hashed assets. It also packages the completed build
+manifest, pinned settings, build entry point, recipe and indexed provenance.
+It sorts the checksum index by
 distribution path and derives the exact artifact, manifest and notes digests.
-The engineering build manifest records the build entry point in its input
-inventory. Staging rejects outputs whose recorded recipe differs from the
-committed recipe. Rebuild before staging if the manifest predates that check
-or the recipe changed. The provenance links the indexed build manifest,
-lockfile, configuration, build entry point and recipe to the pinned source
-revision. Run the recipe again at that revision
+The engineering build manifest records the build entry point and the boundary
+and typecheck scripts in its input inventory. Staging rejects outputs if any of
+these scripts differ from the committed versions. Rebuild before staging if
+the manifest predates this check or the recipe changed. The provenance links
+the indexed build manifest, lockfile, configuration, build scripts and recipe
+to the pinned source revision. Run the recipe again at that revision
 to reproduce the output hashes. Repeat staging with the same inputs to reproduce
 the complete candidate.
+
+The shell uses `/activity-assets/<bundle-id>/` for the retained public files
+in ADR 0402 D5. To reproduce the ID, take the build manifest outputs under
+`engineering-build/activity/`, strip that prefix and omit `index.html`.
+Hash the resulting path-to-SHA-256 object with SHA-256 using the staging
+tool's canonical JSON (sorted keys, compact separators, one trailing LF).
+Use lowercase hex for both hashes. Preserve those relative paths under the
+bundle ID when serving the files. Staging alone does not install the mapping.
 
 The result is a JSON report and a complete directory named by the full SemVer.
 Files and directories are synced and the directory is promoted with a same-root
