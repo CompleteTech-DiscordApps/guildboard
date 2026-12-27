@@ -539,6 +539,74 @@
     {
       "id": "DEC-0031",
       "revision": 1,
+      "boundary": "infra/godaddy/services/guildboard-api@.service",
+      "old_sha256": null,
+      "new_sha256": "6a6061325ef04996730abca78b02df8c85557beb39542ae3fc8680c728c8c21b",
+      "rationale": "Apply ADR 0402 service profile as an offline integration artifact with deployment prerequisites open.",
+      "alternatives": [
+        "Defer service profiles until all runtime entry points are available."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t10_service_units.py"
+      ]
+    },
+    {
+      "id": "DEC-0032",
+      "revision": 1,
+      "boundary": "infra/godaddy/services/guildboard-backup@.service",
+      "old_sha256": null,
+      "new_sha256": "33b3808ec5ff28e07aba1740cea165d682ded3b278081e6e7a6812909e2529ec",
+      "rationale": "Apply ADR 0402 service profile as an offline integration artifact with deployment prerequisites open.",
+      "alternatives": [
+        "Defer service profiles until all runtime entry points are available."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t10_service_units.py"
+      ]
+    },
+    {
+      "id": "DEC-0033",
+      "revision": 1,
+      "boundary": "infra/godaddy/services/guildboard-migrate@.service",
+      "old_sha256": null,
+      "new_sha256": "c99c8b496fb9cdee933e12294d84906ef90d13ff6478033b727f6530848db2d6",
+      "rationale": "Apply ADR 0402 service profile as an offline integration artifact with deployment prerequisites open.",
+      "alternatives": [
+        "Defer service profiles until all runtime entry points are available."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t10_service_units.py"
+      ]
+    },
+    {
+      "id": "DEC-0034",
+      "revision": 1,
+      "boundary": "infra/godaddy/services/README.md",
+      "old_sha256": "485b9ab42d86baf0072cbaf5424f8bf686f9174e32389c637322f1a90b74d098",
+      "new_sha256": "9e3251638fa6ffd7f009c6c80b592ff2aa8c0dc164a4652c072aee2c3900fe4f",
+      "rationale": "Apply ADR 0402 service profile as an offline integration artifact with deployment prerequisites open.",
+      "alternatives": [
+        "Defer service profiles until all runtime entry points are available."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t10_service_units.py"
+      ]
+    },
+    {
+      "id": "DEC-0035",
+      "revision": 1,
       "boundary": "database/README.md",
       "old_sha256": "c2212ae94eb75ac3745f76da6f88fe388248895dbf584e8872b7bed236d4cd46",
       "new_sha256": "9a5fa88e623977bc79019a4723dc80c20a977625f9c721ebed2d586f6614a2c2",
@@ -560,7 +628,7 @@
       ]
     },
     {
-      "id": "DEC-0032",
+      "id": "DEC-0036",
       "revision": 1,
       "boundary": "database/migrations/0002_storage_and_migration_journal.sql",
       "old_sha256": null,
@@ -583,7 +651,7 @@
       ]
     },
     {
-      "id": "DEC-0033",
+      "id": "DEC-0037",
       "revision": 1,
       "boundary": "database/package-lock.json",
       "old_sha256": null,
@@ -606,7 +674,7 @@
       ]
     },
     {
-      "id": "DEC-0034",
+      "id": "DEC-0038",
       "revision": 1,
       "boundary": "database/package.json",
       "old_sha256": null,
@@ -629,104 +697,12 @@
       ]
     },
     {
-      "id": "DEC-0035",
+      "id": "DEC-0039",
       "revision": 1,
       "boundary": "database/src/admission.ts",
       "old_sha256": null,
       "new_sha256": "8338827f80768889a4be9e98a671d33fed43fc6481dbb72be7b610eb6c6a3b9d",
-      "rationale": "Implement database/src/admission.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 \u00a7\u00a71-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
-      "alternatives": [
-        "Use an ORM, query() client-side interpolation, or third-party migration tool, which ADR 0300 D1 rejects."
-      ],
-      "controls": [
-        "docs/adr/0300-database-storage-and-recovery.md",
-        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
-      ],
-      "test_evidence": [
-        "database/test/transport.test.ts",
-        "database/test/counters-and-client.test.ts",
-        "database/test/admission.test.ts",
-        "database/test/migrations.test.ts",
-        "database/test/engine/migration_engine.ts",
-        "tests/verification/test_database_engines_ci.py"
-      ]
-    },
-    {
-      "id": "DEC-0036",
-      "revision": 1,
-      "boundary": "database/src/cli.ts",
-      "old_sha256": null,
-      "new_sha256": "15d94c298990207ab6446e8b3197976bf3b8e84f0cf5e6c1e479708b38dafad7",
-      "rationale": "Implement database/src/cli.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 \u00a7\u00a71-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
-      "alternatives": [
-        "Use an ORM, query() client-side interpolation, or third-party migration tool, which ADR 0300 D1 rejects."
-      ],
-      "controls": [
-        "docs/adr/0300-database-storage-and-recovery.md",
-        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
-      ],
-      "test_evidence": [
-        "database/test/transport.test.ts",
-        "database/test/counters-and-client.test.ts",
-        "database/test/admission.test.ts",
-        "database/test/migrations.test.ts",
-        "database/test/engine/migration_engine.ts",
-        "tests/verification/test_database_engines_ci.py"
-      ]
-    },
-    {
-      "id": "DEC-0037",
-      "revision": 1,
-      "boundary": "database/src/client.ts",
-      "old_sha256": null,
-      "new_sha256": "64bf3dc99c2550857cc10b6e85cf591d7b6e3d388ff9e882bcf0767af1b64845",
-      "rationale": "Implement database/src/client.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 \u00a7\u00a71-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
-      "alternatives": [
-        "Use an ORM, query() client-side interpolation, or third-party migration tool, which ADR 0300 D1 rejects."
-      ],
-      "controls": [
-        "docs/adr/0300-database-storage-and-recovery.md",
-        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
-      ],
-      "test_evidence": [
-        "database/test/transport.test.ts",
-        "database/test/counters-and-client.test.ts",
-        "database/test/admission.test.ts",
-        "database/test/migrations.test.ts",
-        "database/test/engine/migration_engine.ts",
-        "tests/verification/test_database_engines_ci.py"
-      ]
-    },
-    {
-      "id": "DEC-0038",
-      "revision": 1,
-      "boundary": "database/src/counters.ts",
-      "old_sha256": null,
-      "new_sha256": "3781474ea51928c083bbc807fd46e70f44b87e31bd5bc6fe473cd089b686f7df",
-      "rationale": "Implement database/src/counters.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 \u00a7\u00a71-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
-      "alternatives": [
-        "Use an ORM, query() client-side interpolation, or third-party migration tool, which ADR 0300 D1 rejects."
-      ],
-      "controls": [
-        "docs/adr/0300-database-storage-and-recovery.md",
-        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
-      ],
-      "test_evidence": [
-        "database/test/transport.test.ts",
-        "database/test/counters-and-client.test.ts",
-        "database/test/admission.test.ts",
-        "database/test/migrations.test.ts",
-        "database/test/engine/migration_engine.ts",
-        "tests/verification/test_database_engines_ci.py"
-      ]
-    },
-    {
-      "id": "DEC-0039",
-      "revision": 1,
-      "boundary": "database/src/errors.ts",
-      "old_sha256": null,
-      "new_sha256": "301f2b115f7ef4e60f61760aa39a3ce1e02ebbea7f3278c8dcd3869faba39f4e",
-      "rationale": "Implement database/src/errors.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 \u00a7\u00a71-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
+      "rationale": "Implement database/src/admission.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 §§1-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
       "alternatives": [
         "Use an ORM, query() client-side interpolation, or third-party migration tool, which ADR 0300 D1 rejects."
       ],
@@ -746,10 +722,10 @@
     {
       "id": "DEC-0040",
       "revision": 1,
-      "boundary": "database/src/index.ts",
+      "boundary": "database/src/cli.ts",
       "old_sha256": null,
-      "new_sha256": "2c413c82383c85d9986d56558483a07d645793474a154e36da1e73c1f4360cfb",
-      "rationale": "Implement database/src/index.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 \u00a7\u00a71-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
+      "new_sha256": "15d94c298990207ab6446e8b3197976bf3b8e84f0cf5e6c1e479708b38dafad7",
+      "rationale": "Implement database/src/cli.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 §§1-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
       "alternatives": [
         "Use an ORM, query() client-side interpolation, or third-party migration tool, which ADR 0300 D1 rejects."
       ],
@@ -769,10 +745,10 @@
     {
       "id": "DEC-0041",
       "revision": 1,
-      "boundary": "database/src/migrations.ts",
+      "boundary": "database/src/client.ts",
       "old_sha256": null,
-      "new_sha256": "2991f418fbf125ead023b48fdc768a4da93fbb6bcb99e12f85d3736e728c8fd2",
-      "rationale": "Implement database/src/migrations.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 \u00a7\u00a71-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
+      "new_sha256": "64bf3dc99c2550857cc10b6e85cf591d7b6e3d388ff9e882bcf0767af1b64845",
+      "rationale": "Implement database/src/client.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 §§1-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
       "alternatives": [
         "Use an ORM, query() client-side interpolation, or third-party migration tool, which ADR 0300 D1 rejects."
       ],
@@ -792,10 +768,10 @@
     {
       "id": "DEC-0042",
       "revision": 1,
-      "boundary": "database/src/runner.ts",
+      "boundary": "database/src/counters.ts",
       "old_sha256": null,
-      "new_sha256": "0a545ab37d71e6d3e361dd5fe75e2cd50a912ef6a208d3982a0539c1738853ff",
-      "rationale": "Implement database/src/runner.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 \u00a7\u00a71-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
+      "new_sha256": "3781474ea51928c083bbc807fd46e70f44b87e31bd5bc6fe473cd089b686f7df",
+      "rationale": "Implement database/src/counters.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 §§1-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
       "alternatives": [
         "Use an ORM, query() client-side interpolation, or third-party migration tool, which ADR 0300 D1 rejects."
       ],
@@ -815,10 +791,10 @@
     {
       "id": "DEC-0043",
       "revision": 1,
-      "boundary": "database/src/transport.ts",
+      "boundary": "database/src/errors.ts",
       "old_sha256": null,
-      "new_sha256": "05d70e0d99fb3d54f7ec17c0be73037ec527da48687798256bf65a24c987b7f2",
-      "rationale": "Implement database/src/transport.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 \u00a7\u00a71-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
+      "new_sha256": "301f2b115f7ef4e60f61760aa39a3ce1e02ebbea7f3278c8dcd3869faba39f4e",
+      "rationale": "Implement database/src/errors.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 §§1-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
       "alternatives": [
         "Use an ORM, query() client-side interpolation, or third-party migration tool, which ADR 0300 D1 rejects."
       ],
@@ -837,6 +813,98 @@
     },
     {
       "id": "DEC-0044",
+      "revision": 1,
+      "boundary": "database/src/index.ts",
+      "old_sha256": null,
+      "new_sha256": "2c413c82383c85d9986d56558483a07d645793474a154e36da1e73c1f4360cfb",
+      "rationale": "Implement database/src/index.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 §§1-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
+      "alternatives": [
+        "Use an ORM, query() client-side interpolation, or third-party migration tool, which ADR 0300 D1 rejects."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/transport.test.ts",
+        "database/test/counters-and-client.test.ts",
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py"
+      ]
+    },
+    {
+      "id": "DEC-0045",
+      "revision": 1,
+      "boundary": "database/src/migrations.ts",
+      "old_sha256": null,
+      "new_sha256": "2991f418fbf125ead023b48fdc768a4da93fbb6bcb99e12f85d3736e728c8fd2",
+      "rationale": "Implement database/src/migrations.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 §§1-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
+      "alternatives": [
+        "Use an ORM, query() client-side interpolation, or third-party migration tool, which ADR 0300 D1 rejects."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/transport.test.ts",
+        "database/test/counters-and-client.test.ts",
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py"
+      ]
+    },
+    {
+      "id": "DEC-0046",
+      "revision": 1,
+      "boundary": "database/src/runner.ts",
+      "old_sha256": null,
+      "new_sha256": "0a545ab37d71e6d3e361dd5fe75e2cd50a912ef6a208d3982a0539c1738853ff",
+      "rationale": "Implement database/src/runner.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 §§1-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
+      "alternatives": [
+        "Use an ORM, query() client-side interpolation, or third-party migration tool, which ADR 0300 D1 rejects."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/transport.test.ts",
+        "database/test/counters-and-client.test.ts",
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py"
+      ]
+    },
+    {
+      "id": "DEC-0047",
+      "revision": 1,
+      "boundary": "database/src/transport.ts",
+      "old_sha256": null,
+      "new_sha256": "05d70e0d99fb3d54f7ec17c0be73037ec527da48687798256bf65a24c987b7f2",
+      "rationale": "Implement database/src/transport.ts for @guildboard/database per ADR 0300 D1 and GB-T5.S1 §§1-2, enforcing fail-closed DNS/TLS or explicit Unix socket transport, execute() prepared statements, lossless uint64 counters, durability/redo admission checks, and fenced forward-only migration execution.",
+      "alternatives": [
+        "Use an ORM, query() client-side interpolation, or third-party migration tool, which ADR 0300 D1 rejects."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/transport.test.ts",
+        "database/test/counters-and-client.test.ts",
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py"
+      ]
+    },
+    {
+      "id": "DEC-0048",
       "revision": 1,
       "boundary": "database/test/admission.test.ts",
       "old_sha256": null,
@@ -859,7 +927,7 @@
       ]
     },
     {
-      "id": "DEC-0045",
+      "id": "DEC-0049",
       "revision": 1,
       "boundary": "database/test/counters-and-client.test.ts",
       "old_sha256": null,
@@ -882,7 +950,7 @@
       ]
     },
     {
-      "id": "DEC-0046",
+      "id": "DEC-0050",
       "revision": 1,
       "boundary": "database/test/engine/migration_engine.ts",
       "old_sha256": null,
@@ -905,7 +973,7 @@
       ]
     },
     {
-      "id": "DEC-0047",
+      "id": "DEC-0051",
       "revision": 1,
       "boundary": "database/test/migrations.test.ts",
       "old_sha256": null,
@@ -928,7 +996,7 @@
       ]
     },
     {
-      "id": "DEC-0048",
+      "id": "DEC-0052",
       "revision": 1,
       "boundary": "database/test/transport.test.ts",
       "old_sha256": null,
@@ -951,7 +1019,7 @@
       ]
     },
     {
-      "id": "DEC-0049",
+      "id": "DEC-0053",
       "revision": 1,
       "boundary": "database/tsconfig.json",
       "old_sha256": null,
@@ -974,7 +1042,7 @@
       ]
     },
     {
-      "id": "DEC-0031",
+      "id": "DEC-0035",
       "revision": 2,
       "boundary": "database/README.md",
       "old_sha256": "c2212ae94eb75ac3745f76da6f88fe388248895dbf584e8872b7bed236d4cd46",
@@ -996,7 +1064,7 @@
       ]
     },
     {
-      "id": "DEC-0032",
+      "id": "DEC-0036",
       "revision": 2,
       "boundary": "database/migrations/0002_storage_and_migration_journal.sql",
       "old_sha256": null,
@@ -1018,7 +1086,7 @@
       ]
     },
     {
-      "id": "DEC-0035",
+      "id": "DEC-0039",
       "revision": 2,
       "boundary": "database/src/admission.ts",
       "old_sha256": null,
@@ -1040,7 +1108,7 @@
       ]
     },
     {
-      "id": "DEC-0036",
+      "id": "DEC-0040",
       "revision": 2,
       "boundary": "database/src/cli.ts",
       "old_sha256": null,
@@ -1062,7 +1130,7 @@
       ]
     },
     {
-      "id": "DEC-0041",
+      "id": "DEC-0045",
       "revision": 2,
       "boundary": "database/src/migrations.ts",
       "old_sha256": null,
@@ -1084,7 +1152,7 @@
       ]
     },
     {
-      "id": "DEC-0042",
+      "id": "DEC-0046",
       "revision": 2,
       "boundary": "database/src/runner.ts",
       "old_sha256": null,
@@ -1106,7 +1174,7 @@
       ]
     },
     {
-      "id": "DEC-0044",
+      "id": "DEC-0048",
       "revision": 2,
       "boundary": "database/test/admission.test.ts",
       "old_sha256": null,
@@ -1128,7 +1196,7 @@
       ]
     },
     {
-      "id": "DEC-0046",
+      "id": "DEC-0050",
       "revision": 2,
       "boundary": "database/test/engine/migration_engine.ts",
       "old_sha256": null,
@@ -1150,7 +1218,7 @@
       ]
     },
     {
-      "id": "DEC-0047",
+      "id": "DEC-0051",
       "revision": 2,
       "boundary": "database/test/migrations.test.ts",
       "old_sha256": null,

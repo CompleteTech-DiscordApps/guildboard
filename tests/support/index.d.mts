@@ -38,3 +38,5 @@ export declare function createTestSupport(
   context: TestLifecycleContext,
   options?: TestSupportOptions,
 ): TestSupport;
+
+export * from "./discord.mjs";
