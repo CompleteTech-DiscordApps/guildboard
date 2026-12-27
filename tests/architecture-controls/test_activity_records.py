@@ -63,6 +63,12 @@ class ActivityDecisionTests(unittest.TestCase):
             'packages/contracts/src/modes.ts',
             'packages/contracts/test/modes.test.mjs',
         ]
+        config = [
+            'packages/config/README.md',
+            'packages/config/src/index.ts',
+            'packages/config/test/config.test.ts',
+            'packages/config/test/service-profiles.test.ts',
+        ]
         activity = [
             'apps/activity/README.md',
             'apps/activity/package.json',
@@ -77,7 +83,8 @@ class ActivityDecisionTests(unittest.TestCase):
             enumerate(expected, start=29),
             enumerate(database, start=69),
             enumerate(modes, start=88),
-            enumerate(activity, start=90),
+            enumerate(config, start=90),
+            enumerate(activity, start=94),
         ):
             decision = f'DEC-{number:04d}'
             with self.subTest(decision=decision):
@@ -102,7 +109,7 @@ class ActivityDecisionTests(unittest.TestCase):
 
     def test_scaffold_ids_stay_on_the_same_boundary_across_revisions(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
-        for number in range(90, 98):
+        for number in range(94, 102):
             decision = f'DEC-{number:04d}'
             with self.subTest(decision=decision):
                 boundaries = {r['boundary'] for r in records if r['id'] == decision}

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add a disconnected Activity shell and static production build.
+- Validate service-specific Discord configuration with names-only diagnostics.
 - Update the GoDaddy guide to map offline infrastructure files and deployment gaps.
 - Add fail-closed signed Discord interaction intake and verified PING handling.
 - Add a local Nginx empty-edge syntax and route experiment for ADR 0402.
