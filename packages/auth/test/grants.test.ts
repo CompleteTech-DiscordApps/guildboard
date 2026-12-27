@@ -40,6 +40,8 @@ const ctx = (): Context => ({
   auditAvailable: true,
 });
 const mod = (): Context => ({ ...ctx(), actor: "m", moderate: true });
+const deny: Command = { kind: "deny", target: "u", requestId: "r" };
+const revoke: Command = { kind: "revoke", target: "u" };
 const submit: Command = { kind: "submit", requestId: "r" };
 const approve: Command = { kind: "approve", target: "u", requestId: "r", grantId: "x" };
 
@@ -52,7 +54,6 @@ test("request, approval, strict expiry and stale revoke fence", () => {
   assert.equal(a.state.boardGeneration, 1n);
   assert.equal(activeGrant(a.state, "u", 600999), true);
   assert.equal(activeGrant(a.state, "u", 601000), false);
-  const revoke: Command = { kind: "revoke", target: "u" };
   const before = structuredClone(a.state);
   for (const moderate of [false, true]) {
     const recipient = {
@@ -275,6 +276,59 @@ test("serialized competing approvals and fresh evidence fail closed", () => {
 
 const issue: Command = { kind: "issue", target: "u", grantId: "x" };
 
+for (const command of [issue, approve, deny, revoke]) {
+  test(`${command.kind} requires a moderator and a resolved target before checking generation`, () => {
+    const initial = { ...state(), boardGeneration: 1n };
+    const s =
+      command.kind === "revoke"
+        ? transition(initial, { ...mod(), expectedGeneration: 1n }, issue).state
+        : transition(initial, { ...ctx(), expectedGeneration: 1n }, submit).state;
+    const before = structuredClone(s);
+    const moderator = { ...mod(), expectedGeneration: s.boardGeneration };
+    assert.equal(transition(s, moderator, command).outcome, "ALLOW");
+    assert.deepEqual(s, before);
+
+    const reader = { ...moderator, moderate: false };
+    assert.deepEqual(transition(s, reader, command), { outcome: "FORBIDDEN", state: before });
+    assert.deepEqual(s, before);
+
+    const target = { ...moderator.target, exists: false };
+    for (const expectedGeneration of [s.boardGeneration, s.boardGeneration - 1n]) {
+      const unresolved = { ...moderator, target, expectedGeneration };
+      assert.deepEqual(transition(s, unresolved, command), { outcome: "NOT_FOUND", state: before });
+      assert.deepEqual(s, before);
+      assert.deepEqual(transition(s, { ...unresolved, moderate: false }, command), {
+        outcome: "FORBIDDEN",
+        state: before,
+      });
+      assert.deepEqual(s, before);
+    }
+  });
+}
+
+for (const component of ["guildGeneration", "memberGeneration"] as const) {
+  test(`issue rejects an old generation after a change to ${component}`, () => {
+    const s = { ...state(), boardGeneration: 3n };
+    const before = structuredClone(s);
+    const previous = {
+      ...mod(),
+      guildGeneration: 2n,
+      memberGeneration: 5n,
+      expectedGeneration: 10n,
+    };
+    assert.equal(transition(s, previous, issue).outcome, "ALLOW");
+    const changed = { ...previous, [component]: previous[component] + 1n };
+    assert.deepEqual(transition(s, changed, issue), { outcome: "POLICY_STALE", state: before });
+    assert.deepEqual(s, before);
+
+    const issued = transition(s, { ...changed, expectedGeneration: 11n }, issue);
+    assert.equal(issued.outcome, "ALLOW");
+    assert.equal(issued.state.boardGeneration, 4n);
+    assert.equal(issued.state.grants[0]?.generation, 12n);
+    assert.deepEqual(s, before);
+  });
+}
+
 test("a direct grant blocks submission until its expiry", () => {
   const issued = transition(state(), mod(), issue);
   assert.equal(issued.outcome, "ALLOW");
@@ -387,7 +441,6 @@ test("denial removes only the matching request and delayed commands preserve its
     { ...ctx(), actor: "v" },
     { ...submit, requestId: "other" },
   ).state;
-  const deny: Command = { kind: "deny", target: "u", requestId: "r" };
   const denied = transition(other, mod(), deny);
   assert.deepEqual(denied, {
     outcome: "ALLOW",
