@@ -15,12 +15,46 @@ function consumeOptions(words, start) {
   return { index: i, stopped: false };
 }
 
+// A list marker becomes indentation on subsequent lines. Quotes repeat their marker.
+function stripContainers(line, containers) {
+  for (const width of containers) {
+    if (width === 0) {
+      const quote = line.match(/^[ \t]*> ?/);
+      if (!quote) return undefined;
+      line = line.slice(quote[0].length);
+    } else {
+      if (line.trim() && line.search(/\S/) < width) return undefined;
+      line = line.slice(width);
+    }
+  }
+  return line;
+}
+
+function guideLine(line) {
+  const containers = [];
+  for (;;) {
+    const marker = line.match(/^[ \t]*(?:(>)[ \t]?|(?:[-+*]|\d{1,9}[.)])[ \t]+)/);
+    if (!marker) return { line, containers };
+    containers.push(marker[1] ? 0 : marker[0].length);
+    line = line.slice(marker[0].length);
+  }
+}
+
 // Match fences before inline spans so backticks inside other languages stay literal.
 function guideCode(markdown) {
   const code = [];
   const paragraph = [];
   let fence;
-  let shell;
+  const shellLines = [];
+
+  function endFence() {
+    // Remove backslash-newline pairs before tokenizing, preserving escaped backslashes.
+    if (shellLines.length) {
+      code.push(shellLines.join("\n").replace(/(?<!\\)((?:\\\\)*)\\\n/g, "$1"));
+      shellLines.length = 0;
+    }
+    fence = undefined;
+  }
 
   function flushParagraph() {
     // Markdown turns line endings inside a code span into spaces.
@@ -29,39 +63,64 @@ function guideCode(markdown) {
     paragraph.length = 0;
   }
 
-  for (const line of markdown.split(/\r\n?|\n/)) {
+  for (const raw of markdown.split(/\r\n?|\n/)) {
     if (fence) {
-      const close = line.trim();
-      if (close.startsWith(fence) && /^(`+|~+)$/.test(close)) {
-        fence = undefined;
-      } else if (shell) {
-        code.push(line);
+      const content = stripContainers(raw, fence.containers);
+      if (content !== undefined) {
+        const close = content.trim();
+        if (close.startsWith(fence.marker) && /^(`+|~+)$/.test(close)) {
+          endFence();
+        } else if (fence.shell) {
+          const indent = Math.min(fence.indent, content.length - content.trimStart().length);
+          shellLines.push(content.slice(indent));
+        }
+        continue;
       }
-      continue;
+      // Leaving a list item or quote also ends an unclosed fence.
+      endFence();
     }
 
+    const { line, containers } = guideLine(raw);
     const open = line.match(/^[ \t]*(`{3,}|~{3,})(.*)$/);
     if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
       flushParagraph();
-      fence = open[1];
-      shell = shellFences.has(open[2].trim().split(/\s+/)[0].toLowerCase());
+      fence = {
+        marker: open[1],
+        indent: line.indexOf(open[1]),
+        containers,
+        shell: shellFences.has(open[2].trim().split(/\s+/)[0].toLowerCase()),
+      };
     } else if (!line.trim()) {
       flushParagraph();
     } else {
       paragraph.push(line);
     }
   }
+  endFence();
   flushParagraph();
   return code.join("\n");
+}
+
+// Keep quoted and escaped characters together. A redirect and its target
+// are shell syntax, so neither occupies an npm argument position.
+function commandWords(raw) {
+  const tokens = raw.match(/\d*[<>]+|(?:\\.|'[^']*'|"(?:\\.|[^"\\])*"|[^\s<>'"\\])+/g) ?? [];
+  const words = [];
+  for (let i = 0; i < tokens.length; i++) {
+    if (/^\d*[<>]/.test(tokens[i])) {
+      i++;
+      continue;
+    }
+    words.push(tokens[i].replace(/'([^']*)'|"((?:\\.|[^"\\])*)"|\\(.)/g, "$1$2$3"));
+  }
+  return words;
 }
 
 export function missingScripts(markdown, scripts) {
   const code = guideCode(markdown);
   const missing = new Set();
   for (const match of code.matchAll(/(?:^|[\s;&|`(])npm[ \t]+([^\n;&|`)]*)/g)) {
-    const raw = match[1].trim();
-    if (!raw) continue;
-    const words = raw.split(/\s+/);
+    const words = commandWords(match[1]);
     const before = consumeOptions(words, 0);
     const command = words[before.index];
     if (command === "test") {

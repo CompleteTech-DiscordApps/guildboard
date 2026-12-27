@@ -122,3 +122,86 @@ test("folds line breaks within inline commands only", () => {
   ].join("\n");
   assert.deepEqual(missingScripts(guide, scripts), ["absent", "missing"]);
 });
+
+test("checks shell fences inside lists and quotes and resumes inline scanning", () => {
+  for (const [marker, indent] of [
+    ["- ", "  "],
+    ["10) ", "    "],
+    ["> ", "> "],
+    ["> + ", ">   "],
+    ["* > ", "  > "],
+  ]) {
+    const guide = [
+      marker + "```sh",
+      indent + "npm run absent",
+      indent + "```",
+      "",
+      "Use `npm run gone`.",
+    ].join("\n");
+    assert.deepEqual(missingScripts(guide, scripts), ["absent", "gone"], marker);
+  }
+});
+
+test("keeps non-shell fence contents literal until the matching container ends", () => {
+  const guide = [
+    "> ~~~json",
+    "> `npm run ignored`",
+    "> ~~~",
+    "> Use `npm run quoted`.",
+    "",
+    "- ~~~text",
+    "  `npm run ignored-too`",
+    "",
+    "Use `npm run outside`.",
+  ].join("\n");
+  assert.deepEqual(missingScripts(guide, scripts), ["outside", "quoted"]);
+});
+
+test("separates unquoted redirects from script names in blocks and spans", () => {
+  const guide = [
+    "```bash",
+    "npm run lint>lint.log && npm run absent>>out",
+    "npm run gone<input",
+    "npm test>results",
+    "```",
+    "Use `npm run format:check>>log` or `npm run missing>/dev/null`.",
+  ].join("\n");
+  assert.deepEqual(missingScripts(guide, scripts), ["absent", "gone", "missing"]);
+});
+
+test("joins only unescaped shell continuations within the same fence", () => {
+  const guide = [
+    "> ~~~sh",
+    "> npm --silent \\",
+    ">   run missing",
+    "> npm run li\\",
+    "> nt",
+    "> npm --silent \\\\",
+    "> run escaped",
+    "> npm --silent",
+    "> run separate",
+    "> npm --silent \\",
+    "> ~~~",
+    "```shell",
+    "run outside",
+    "```",
+  ].join("\r\n");
+  assert.deepEqual(missingScripts(guide, scripts), ["missing"]);
+});
+
+test("distinguishes redirect operators from literal angle brackets", () => {
+  const guide = [
+    "```sh",
+    'npm --prefix "a>b" run absent',
+    "npm run 'a>b'>log",
+    "npm run a\\<b",
+    "npm run >log missing",
+    "```",
+  ].join("\n");
+  assert.deepEqual(missingScripts(guide, scripts), ["a<b", "a>b", "absent", "missing"]);
+});
+
+test("removes fence indentation before joining a split script name", () => {
+  const guide = ["  ~~~sh", "  npm run li\\", "  nt", "  ~~~"].join("\n");
+  assert.deepEqual(missingScripts(guide, scripts), []);
+});
