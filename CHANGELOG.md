@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a pure ADR 0110 authorization decision and local tests.
+
 - Update the GoDaddy guide to map offline infrastructure files and deployment gaps.
 - Add fail-closed signed Discord interaction intake and verified PING handling.
 - Add a local Nginx empty-edge syntax and route experiment for ADR 0402.
