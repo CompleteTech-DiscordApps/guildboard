@@ -413,3 +413,93 @@ export function validateSnapshotHeaderV1(v: unknown): v is RecoverySnapshotHeade
     digest(v.assetManifestDigest)
   );
 }
+
+export interface ViewportV1 {
+  x: number;
+  y: number;
+  zoom: number;
+}
+export interface ViewportUpdateV1 {
+  version: 1;
+  type: "viewport.update";
+  boardId: string;
+  lineageId: string;
+  presentationEpoch: CounterV1;
+  sequence: number;
+  viewport: ViewportV1;
+}
+export interface ViewportBroadcastV1 extends Omit<ViewportUpdateV1, "type"> {
+  type: "viewport.state";
+}
+function viewportFrame(v: unknown, type: string): boolean {
+  if (
+    !closed(v, [
+      "version",
+      "type",
+      "boardId",
+      "lineageId",
+      "presentationEpoch",
+      "sequence",
+      "viewport",
+    ])
+  )
+    return false;
+  const p = v.viewport;
+  return (
+    version(v) &&
+    v.type === type &&
+    isUuid(v.boardId) &&
+    isUuid(v.lineageId) &&
+    isCounterV1(v.presentationEpoch) &&
+    nonnegative(v.sequence) &&
+    closed(p, ["x", "y", "zoom"]) &&
+    finite(p.x) &&
+    Math.abs(p.x) <= 1000000 &&
+    finite(p.y) &&
+    Math.abs(p.y) <= 1000000 &&
+    finite(p.zoom) &&
+    p.zoom >= 0.1 &&
+    p.zoom <= 10
+  );
+}
+export const validateViewportUpdateV1 = (v: unknown): v is ViewportUpdateV1 =>
+  viewportFrame(v, "viewport.update");
+export const validateViewportBroadcastV1 = (v: unknown): v is ViewportBroadcastV1 =>
+  viewportFrame(v, "viewport.state");
+export const parseViewportUpdateV1 = (text: string): Result<ViewportUpdateV1> =>
+  parse(text, DEFAULT_SMALL_MESSAGE_BYTES, validateViewportUpdateV1);
+
+export interface PresenceBroadcastV1 {
+  version: 1;
+  type: "presence.state";
+  boardId: string;
+  actorUserId: string;
+  cursor: { x: number; y: number } | null;
+  selectedElementIds: string[];
+}
+export interface PresenceExpiredV1 {
+  version: 1;
+  type: "presence.leave";
+  boardId: string;
+  actorUserId: string;
+}
+export function validatePresenceBroadcastV1(v: unknown): v is PresenceBroadcastV1 {
+  return (
+    closed(v, ["version", "type", "boardId", "actorUserId", "cursor", "selectedElementIds"]) &&
+    version(v) &&
+    v.type === "presence.state" &&
+    isUuid(v.boardId) &&
+    isDiscordId(v.actorUserId) &&
+    point(v.cursor) &&
+    validSelection(v.selectedElementIds)
+  );
+}
+export function validatePresenceExpiredV1(v: unknown): v is PresenceExpiredV1 {
+  return (
+    closed(v, ["version", "type", "boardId", "actorUserId"]) &&
+    version(v) &&
+    v.type === "presence.leave" &&
+    isUuid(v.boardId) &&
+    isDiscordId(v.actorUserId)
+  );
+}
