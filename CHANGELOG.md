@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Update the GoDaddy guide to map offline infrastructure files and deployment gaps.
+- Add fail-closed signed Discord interaction intake and verified PING handling.
+- Add a local Nginx empty-edge syntax and route experiment for ADR 0402.
+- Add offline systemd service profiles and validation for the planned VPS deployment.
+
+- Add dependency-free deterministic test clock, timer queue and repeatable ID
+  helpers in [`tests/support/`](tests/support/README.md) for `node:test` suites.
+- Exercise synthetic access loss and late receipts in the standalone T7 shell.
+
 - Establish engineering roadmap, native GitHub hierarchy and repository foundation.
 - Document the [release versioning policy](docs/release-versioning.md) and add a
   [synthetic candidate notes example](docs/releases/synthetic-candidate-notes.md).
