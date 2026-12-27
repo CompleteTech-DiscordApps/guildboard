@@ -887,6 +887,300 @@
     {
       "id": "DEC-0051",
       "revision": 1,
+      "boundary": "packages/canvas/package.json",
+      "old_sha256": "c169262161d2c2f9c99f2a268dbdb94d7ca7b34f585a47aa7194faa75b01a39c",
+      "new_sha256": "ddf6ae280cb8bc1d3f9682252659d0bfdd861e488e877514d7592e3e93978258",
+      "rationale": "Declare the @guildboard/contracts dependency and add build, typecheck, and test scripts for @guildboard/canvas while keeping the existing ./dist/index.* export path unchanged. Canvas package tests currently report zero tests until future owners add behavior tests.",
+      "alternatives": [
+        "Defer package scripts and the contracts dependency until canvas implementation begins, blocking parallel workspace wiring."
+      ],
+      "controls": [
+        "docs/adr/0201-canvas-schema-adapter-undo.md",
+        "docs/architecture.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/build.test.mjs",
+        "tests/engineering/boundaries.test.mjs",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0052",
+      "revision": 1,
+      "boundary": "packages/canvas/src/adapter.ts",
+      "old_sha256": null,
+      "new_sha256": "879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6",
+      "rationale": "Reserve an empty canvas editor adapter module for parallel implementation under ADR 0201 without introducing runtime behavior or browser side effects.",
+      "alternatives": [
+        "Wait to create the adapter module until editor integration lands, causing index conflicts across parallel canvas work."
+      ],
+      "controls": [
+        "docs/adr/0201-canvas-schema-adapter-undo.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/build.test.mjs",
+        "tests/engineering/boundaries.test.mjs",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0053",
+      "revision": 1,
+      "boundary": "packages/canvas/src/clipboard.ts",
+      "old_sha256": null,
+      "new_sha256": "879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6",
+      "rationale": "Reserve an empty canvas clipboard module for future paste and duplicate validation under ADR 0201 without introducing runtime behavior.",
+      "alternatives": [
+        "Wait to create the clipboard module until paste and duplicate behavior is implemented, increasing index merge conflicts."
+      ],
+      "controls": [
+        "docs/adr/0201-canvas-schema-adapter-undo.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/build.test.mjs",
+        "tests/engineering/boundaries.test.mjs",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0054",
+      "revision": 1,
+      "boundary": "packages/canvas/src/index.ts",
+      "old_sha256": "2b126be3af5b456be888c206f2c3e19f3eb23f86840f45fac7b14e8267c2af0e",
+      "new_sha256": "6b448202f545f338f2ede45e6545a4f8569aeead4e5944751914e4eb923f4528",
+      "rationale": "Re-export the reserved serialize, adapter, undo, and clipboard placeholder modules from @guildboard/canvas while keeping all existing import-content exports unchanged.",
+      "alternatives": [
+        "Require each parallel canvas change to edit src/index.ts independently."
+      ],
+      "controls": [
+        "docs/adr/0201-canvas-schema-adapter-undo.md",
+        "docs/specifications/GB-T9-S1-security-privacy-contract.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/t9-import-content.test.mjs",
+        "tests/engineering/build.test.mjs",
+        "tests/engineering/boundaries.test.mjs",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0055",
+      "revision": 1,
+      "boundary": "packages/canvas/src/serialize.ts",
+      "old_sha256": null,
+      "new_sha256": "879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6",
+      "rationale": "Reserve an empty canvas serialization module for canonical v1 element conversion under ADR 0201 without introducing runtime behavior.",
+      "alternatives": [
+        "Defer creating the serialization module until schema conversion code is added."
+      ],
+      "controls": [
+        "docs/adr/0201-canvas-schema-adapter-undo.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/build.test.mjs",
+        "tests/engineering/boundaries.test.mjs",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0056",
+      "revision": 1,
+      "boundary": "packages/canvas/src/undo.ts",
+      "old_sha256": null,
+      "new_sha256": "879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6",
+      "rationale": "Reserve an empty canvas undo module for accepted-operation history under ADR 0201 without introducing runtime behavior.",
+      "alternatives": [
+        "Defer creating the undo module until history implementation begins."
+      ],
+      "controls": [
+        "docs/adr/0201-canvas-schema-adapter-undo.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/build.test.mjs",
+        "tests/engineering/boundaries.test.mjs",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0057",
+      "revision": 1,
+      "boundary": "packages/collaboration/package.json",
+      "old_sha256": "3ac2711e4f8785fe9f389083a1743d1d7e2badbcaf98aa11a575ba7fb6ec14a2",
+      "new_sha256": "c2de7d32b1f057c774bc080f9d6d477de60ad75da1b010595bdd0e7f2d48c16b",
+      "rationale": "Declare the @guildboard/contracts dependency, add build, typecheck, and test scripts for @guildboard/collaboration, and align exports to ./dist/src/index.* to match compiling src and test together.",
+      "alternatives": [
+        "Keep rootDir at src and omit package-local TypeScript tests until runtime collaboration code is implemented."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md",
+        "docs/architecture.md"
+      ],
+      "test_evidence": [
+        "packages/collaboration/test/wiring.test.ts",
+        "tests/engineering/build.test.mjs",
+        "tests/engineering/boundaries.test.mjs",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0058",
+      "revision": 1,
+      "boundary": "packages/collaboration/src/index.ts",
+      "old_sha256": "9bc09c5598267291cd1ee9db2c66e83c50d173f82cd3ae08753478ad1f68e67d",
+      "new_sha256": "a7307ba5769e6c9cdcad5dcbf2d5ff7cb86d05830ab86b64972cf6d327143f3a",
+      "rationale": "Re-export the reserved sequencer, recovery, presence, modes, and presenter placeholder modules from @guildboard/collaboration while exposing no runtime behavior.",
+      "alternatives": [
+        "Require each parallel collaboration workstream to modify src/index.ts separately."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md",
+        "docs/adr/0202-modes-and-presentation.md"
+      ],
+      "test_evidence": [
+        "packages/collaboration/test/wiring.test.ts",
+        "tests/engineering/build.test.mjs",
+        "tests/engineering/boundaries.test.mjs",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0059",
+      "revision": 1,
+      "boundary": "packages/collaboration/src/modes.ts",
+      "old_sha256": null,
+      "new_sha256": "879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6",
+      "rationale": "Reserve an empty collaboration modes module for future mode and grant state transitions under ADR 0202 without introducing runtime behavior or policy logic.",
+      "alternatives": [
+        "Defer creating the modes module until mode state transitions are implemented."
+      ],
+      "controls": [
+        "docs/adr/0202-modes-and-presentation.md",
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/collaboration/test/wiring.test.ts",
+        "tests/engineering/boundaries.test.mjs",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0060",
+      "revision": 1,
+      "boundary": "packages/collaboration/src/presence.ts",
+      "old_sha256": null,
+      "new_sha256": "879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6",
+      "rationale": "Reserve an empty ephemeral presence module under ADR 0200 without introducing runtime behavior or storage coupling.",
+      "alternatives": [
+        "Defer creating the presence module until ephemeral cursor and selection handling is implemented."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/collaboration/test/wiring.test.ts",
+        "tests/engineering/boundaries.test.mjs",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0061",
+      "revision": 1,
+      "boundary": "packages/collaboration/src/presenter.ts",
+      "old_sha256": null,
+      "new_sha256": "879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6",
+      "rationale": "Reserve an empty presenter module for orthogonal presentation state and viewport stream fencing under ADR 0202 without introducing runtime behavior.",
+      "alternatives": [
+        "Defer creating the presenter module until presentation controls are implemented."
+      ],
+      "controls": [
+        "docs/adr/0202-modes-and-presentation.md",
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/collaboration/test/wiring.test.ts",
+        "tests/engineering/boundaries.test.mjs",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0062",
+      "revision": 1,
+      "boundary": "packages/collaboration/src/recovery.ts",
+      "old_sha256": null,
+      "new_sha256": "879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6",
+      "rationale": "Reserve an empty recovery module for bounded replay and snapshot rejoin coordination under ADR 0200 without introducing runtime behavior.",
+      "alternatives": [
+        "Defer creating the recovery module until replay and snapshot coordination is implemented."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/collaboration/test/wiring.test.ts",
+        "tests/engineering/boundaries.test.mjs",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0063",
+      "revision": 1,
+      "boundary": "packages/collaboration/src/sequencer.ts",
+      "old_sha256": null,
+      "new_sha256": "879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6",
+      "rationale": "Reserve an empty sequencer module for server-side command ordering, conflict checks, and idempotency under ADR 0200 without introducing runtime behavior.",
+      "alternatives": [
+        "Defer creating the sequencer module until command processing is implemented."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/collaboration/test/wiring.test.ts",
+        "tests/engineering/boundaries.test.mjs",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0064",
+      "revision": 1,
+      "boundary": "packages/collaboration/test/wiring.test.ts",
+      "old_sha256": null,
+      "new_sha256": "242d4c90818e96ce292b4ea70dbf1678418f804025759939a3d6b05839f22a0c",
+      "rationale": "Verify that the @guildboard/collaboration index and reserved placeholder modules compile and expose no runtime exports.",
+      "alternatives": [
+        "Leave the collaboration test script without any package test until runtime behavior is implemented."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/collaboration/test/wiring.test.ts",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0065",
+      "revision": 1,
+      "boundary": "packages/collaboration/tsconfig.json",
+      "old_sha256": "3bff4e05652baeac4a983156e420117f182bafe79b4268ee028fd393fc90d46d",
+      "new_sha256": "cd3b18fa59ccf1954ed8b41e0298856b6ad3e1be0c4afc06485321d29c462a42",
+      "rationale": "Set rootDir to the package root and include test/**/*.ts alongside src/**/*.ts so package tests compile into dist/test matching @guildboard/config.",
+      "alternatives": [
+        "Use a separate test tsconfig or plain JavaScript test files instead of compiling TypeScript tests with the package."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md",
+        "docs/architecture.md"
+      ],
+      "test_evidence": [
+        "packages/collaboration/test/wiring.test.ts",
+        "tests/engineering/build.test.mjs",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0066",
+      "revision": 1,
       "boundary": "database/README.md",
       "old_sha256": "c2212ae94eb75ac3745f76da6f88fe388248895dbf584e8872b7bed236d4cd46",
       "new_sha256": "9a5fa88e623977bc79019a4723dc80c20a977625f9c721ebed2d586f6614a2c2",
@@ -908,7 +1202,7 @@
       ]
     },
     {
-      "id": "DEC-0052",
+      "id": "DEC-0067",
       "revision": 1,
       "boundary": "database/migrations/0002_storage_and_migration_journal.sql",
       "old_sha256": null,
@@ -931,7 +1225,7 @@
       ]
     },
     {
-      "id": "DEC-0053",
+      "id": "DEC-0068",
       "revision": 1,
       "boundary": "database/package-lock.json",
       "old_sha256": null,
@@ -954,7 +1248,7 @@
       ]
     },
     {
-      "id": "DEC-0054",
+      "id": "DEC-0069",
       "revision": 1,
       "boundary": "database/package.json",
       "old_sha256": null,
@@ -977,7 +1271,7 @@
       ]
     },
     {
-      "id": "DEC-0055",
+      "id": "DEC-0070",
       "revision": 1,
       "boundary": "database/src/admission.ts",
       "old_sha256": null,
@@ -1000,7 +1294,7 @@
       ]
     },
     {
-      "id": "DEC-0056",
+      "id": "DEC-0071",
       "revision": 1,
       "boundary": "database/src/cli.ts",
       "old_sha256": null,
@@ -1023,7 +1317,7 @@
       ]
     },
     {
-      "id": "DEC-0057",
+      "id": "DEC-0072",
       "revision": 1,
       "boundary": "database/src/client.ts",
       "old_sha256": null,
@@ -1046,7 +1340,7 @@
       ]
     },
     {
-      "id": "DEC-0058",
+      "id": "DEC-0073",
       "revision": 1,
       "boundary": "database/src/counters.ts",
       "old_sha256": null,
@@ -1069,7 +1363,7 @@
       ]
     },
     {
-      "id": "DEC-0059",
+      "id": "DEC-0074",
       "revision": 1,
       "boundary": "database/src/errors.ts",
       "old_sha256": null,
@@ -1092,7 +1386,7 @@
       ]
     },
     {
-      "id": "DEC-0060",
+      "id": "DEC-0075",
       "revision": 1,
       "boundary": "database/src/index.ts",
       "old_sha256": null,
@@ -1115,7 +1409,7 @@
       ]
     },
     {
-      "id": "DEC-0061",
+      "id": "DEC-0076",
       "revision": 1,
       "boundary": "database/src/migrations.ts",
       "old_sha256": null,
@@ -1138,7 +1432,7 @@
       ]
     },
     {
-      "id": "DEC-0062",
+      "id": "DEC-0077",
       "revision": 1,
       "boundary": "database/src/runner.ts",
       "old_sha256": null,
@@ -1161,7 +1455,7 @@
       ]
     },
     {
-      "id": "DEC-0063",
+      "id": "DEC-0078",
       "revision": 1,
       "boundary": "database/src/transport.ts",
       "old_sha256": null,
@@ -1184,7 +1478,7 @@
       ]
     },
     {
-      "id": "DEC-0064",
+      "id": "DEC-0079",
       "revision": 1,
       "boundary": "database/test/admission.test.ts",
       "old_sha256": null,
@@ -1207,7 +1501,7 @@
       ]
     },
     {
-      "id": "DEC-0065",
+      "id": "DEC-0080",
       "revision": 1,
       "boundary": "database/test/counters-and-client.test.ts",
       "old_sha256": null,
@@ -1230,7 +1524,7 @@
       ]
     },
     {
-      "id": "DEC-0066",
+      "id": "DEC-0081",
       "revision": 1,
       "boundary": "database/test/engine/migration_engine.ts",
       "old_sha256": null,
@@ -1253,7 +1547,7 @@
       ]
     },
     {
-      "id": "DEC-0067",
+      "id": "DEC-0082",
       "revision": 1,
       "boundary": "database/test/migrations.test.ts",
       "old_sha256": null,
@@ -1276,7 +1570,7 @@
       ]
     },
     {
-      "id": "DEC-0068",
+      "id": "DEC-0083",
       "revision": 1,
       "boundary": "database/test/transport.test.ts",
       "old_sha256": null,
@@ -1299,7 +1593,7 @@
       ]
     },
     {
-      "id": "DEC-0069",
+      "id": "DEC-0084",
       "revision": 1,
       "boundary": "database/tsconfig.json",
       "old_sha256": null,
@@ -1322,7 +1616,7 @@
       ]
     },
     {
-      "id": "DEC-0051",
+      "id": "DEC-0066",
       "revision": 2,
       "boundary": "database/README.md",
       "old_sha256": "c2212ae94eb75ac3745f76da6f88fe388248895dbf584e8872b7bed236d4cd46",
@@ -1344,7 +1638,7 @@
       ]
     },
     {
-      "id": "DEC-0052",
+      "id": "DEC-0067",
       "revision": 2,
       "boundary": "database/migrations/0002_storage_and_migration_journal.sql",
       "old_sha256": null,
@@ -1366,7 +1660,7 @@
       ]
     },
     {
-      "id": "DEC-0055",
+      "id": "DEC-0070",
       "revision": 2,
       "boundary": "database/src/admission.ts",
       "old_sha256": null,
@@ -1388,7 +1682,7 @@
       ]
     },
     {
-      "id": "DEC-0056",
+      "id": "DEC-0071",
       "revision": 2,
       "boundary": "database/src/cli.ts",
       "old_sha256": null,
@@ -1410,7 +1704,7 @@
       ]
     },
     {
-      "id": "DEC-0061",
+      "id": "DEC-0076",
       "revision": 2,
       "boundary": "database/src/migrations.ts",
       "old_sha256": null,
@@ -1432,7 +1726,7 @@
       ]
     },
     {
-      "id": "DEC-0062",
+      "id": "DEC-0077",
       "revision": 2,
       "boundary": "database/src/runner.ts",
       "old_sha256": null,
@@ -1454,7 +1748,7 @@
       ]
     },
     {
-      "id": "DEC-0064",
+      "id": "DEC-0079",
       "revision": 2,
       "boundary": "database/test/admission.test.ts",
       "old_sha256": null,
@@ -1476,7 +1770,7 @@
       ]
     },
     {
-      "id": "DEC-0066",
+      "id": "DEC-0081",
       "revision": 2,
       "boundary": "database/test/engine/migration_engine.ts",
       "old_sha256": null,
@@ -1498,7 +1792,7 @@
       ]
     },
     {
-      "id": "DEC-0067",
+      "id": "DEC-0082",
       "revision": 2,
       "boundary": "database/test/migrations.test.ts",
       "old_sha256": null,
@@ -1520,7 +1814,7 @@
       ]
     },
     {
-      "id": "DEC-0055",
+      "id": "DEC-0070",
       "revision": 3,
       "boundary": "database/src/admission.ts",
       "old_sha256": null,
@@ -1542,7 +1836,7 @@
       ]
     },
     {
-      "id": "DEC-0062",
+      "id": "DEC-0077",
       "revision": 3,
       "boundary": "database/src/runner.ts",
       "old_sha256": null,
@@ -1564,7 +1858,7 @@
       ]
     },
     {
-      "id": "DEC-0064",
+      "id": "DEC-0079",
       "revision": 3,
       "boundary": "database/test/admission.test.ts",
       "old_sha256": null,
@@ -1586,7 +1880,7 @@
       ]
     },
     {
-      "id": "DEC-0067",
+      "id": "DEC-0082",
       "revision": 3,
       "boundary": "database/test/migrations.test.ts",
       "old_sha256": null,
@@ -1608,7 +1902,7 @@
       ]
     },
     {
-      "id": "DEC-0055",
+      "id": "DEC-0070",
       "revision": 4,
       "boundary": "database/src/admission.ts",
       "old_sha256": null,
@@ -1626,7 +1920,7 @@
       ]
     },
     {
-      "id": "DEC-0056",
+      "id": "DEC-0071",
       "revision": 3,
       "boundary": "database/src/cli.ts",
       "old_sha256": null,
@@ -1644,7 +1938,7 @@
       ]
     },
     {
-      "id": "DEC-0064",
+      "id": "DEC-0079",
       "revision": 4,
       "boundary": "database/test/admission.test.ts",
       "old_sha256": null,
@@ -1662,7 +1956,7 @@
       ]
     },
     {
-      "id": "DEC-0067",
+      "id": "DEC-0082",
       "revision": 4,
       "boundary": "database/test/migrations.test.ts",
       "old_sha256": null,
@@ -1680,7 +1974,7 @@
       ]
     },
     {
-      "id": "DEC-0055",
+      "id": "DEC-0070",
       "revision": 5,
       "boundary": "database/src/admission.ts",
       "old_sha256": null,
@@ -1698,7 +1992,7 @@
       ]
     },
     {
-      "id": "DEC-0062",
+      "id": "DEC-0077",
       "revision": 4,
       "boundary": "database/src/runner.ts",
       "old_sha256": null,
@@ -1720,7 +2014,7 @@
       ]
     },
     {
-      "id": "DEC-0064",
+      "id": "DEC-0079",
       "revision": 5,
       "boundary": "database/test/admission.test.ts",
       "old_sha256": null,
@@ -1738,7 +2032,7 @@
       ]
     },
     {
-      "id": "DEC-0067",
+      "id": "DEC-0082",
       "revision": 5,
       "boundary": "database/test/migrations.test.ts",
       "old_sha256": null,
@@ -1756,7 +2050,7 @@
       ]
     },
     {
-      "id": "DEC-0057",
+      "id": "DEC-0072",
       "revision": 2,
       "boundary": "database/src/client.ts",
       "old_sha256": null,
@@ -1775,7 +2069,7 @@
       ]
     },
     {
-      "id": "DEC-0062",
+      "id": "DEC-0077",
       "revision": 5,
       "boundary": "database/src/runner.ts",
       "old_sha256": null,
@@ -1794,7 +2088,7 @@
       ]
     },
     {
-      "id": "DEC-0066",
+      "id": "DEC-0081",
       "revision": 3,
       "boundary": "database/test/engine/migration_engine.ts",
       "old_sha256": null,
@@ -1812,7 +2106,7 @@
       ]
     },
     {
-      "id": "DEC-0067",
+      "id": "DEC-0082",
       "revision": 6,
       "boundary": "database/test/migrations.test.ts",
       "old_sha256": null,
@@ -1830,7 +2124,7 @@
       ]
     },
     {
-      "id": "DEC-0068",
+      "id": "DEC-0083",
       "revision": 2,
       "boundary": "database/test/transport.test.ts",
       "old_sha256": null,
@@ -1848,7 +2142,7 @@
       ]
     },
     {
-      "id": "DEC-0051",
+      "id": "DEC-0066",
       "revision": 3,
       "boundary": "database/README.md",
       "old_sha256": "c2212ae94eb75ac3745f76da6f88fe388248895dbf584e8872b7bed236d4cd46",
@@ -1867,7 +2161,7 @@
       ]
     },
     {
-      "id": "DEC-0055",
+      "id": "DEC-0070",
       "revision": 6,
       "boundary": "database/src/admission.ts",
       "old_sha256": null,
@@ -1886,7 +2180,7 @@
       ]
     },
     {
-      "id": "DEC-0062",
+      "id": "DEC-0077",
       "revision": 6,
       "boundary": "database/src/runner.ts",
       "old_sha256": null,
@@ -1905,7 +2199,7 @@
       ]
     },
     {
-      "id": "DEC-0064",
+      "id": "DEC-0079",
       "revision": 6,
       "boundary": "database/test/admission.test.ts",
       "old_sha256": null,
@@ -1923,7 +2217,7 @@
       ]
     },
     {
-      "id": "DEC-0066",
+      "id": "DEC-0081",
       "revision": 4,
       "boundary": "database/test/engine/migration_engine.ts",
       "old_sha256": null,
@@ -1941,7 +2235,7 @@
       ]
     },
     {
-      "id": "DEC-0051",
+      "id": "DEC-0066",
       "revision": 4,
       "boundary": "database/README.md",
       "old_sha256": "c2212ae94eb75ac3745f76da6f88fe388248895dbf584e8872b7bed236d4cd46",
@@ -1961,7 +2255,7 @@
       ]
     },
     {
-      "id": "DEC-0055",
+      "id": "DEC-0070",
       "revision": 7,
       "boundary": "database/src/admission.ts",
       "old_sha256": null,
@@ -1980,7 +2274,7 @@
       ]
     },
     {
-      "id": "DEC-0062",
+      "id": "DEC-0077",
       "revision": 7,
       "boundary": "database/src/runner.ts",
       "old_sha256": null,
@@ -2000,7 +2294,7 @@
       ]
     },
     {
-      "id": "DEC-0064",
+      "id": "DEC-0079",
       "revision": 7,
       "boundary": "database/test/admission.test.ts",
       "old_sha256": null,
@@ -2018,7 +2312,7 @@
       ]
     },
     {
-      "id": "DEC-0066",
+      "id": "DEC-0081",
       "revision": 5,
       "boundary": "database/test/engine/migration_engine.ts",
       "old_sha256": null,
@@ -2036,7 +2330,7 @@
       ]
     },
     {
-      "id": "DEC-0067",
+      "id": "DEC-0082",
       "revision": 7,
       "boundary": "database/test/migrations.test.ts",
       "old_sha256": null,

@@ -6,25 +6,25 @@ import unittest
 CONTROLS = Path(__file__).resolve().parents[2] / 'docs/architecture-controls'
 
 EXPECTED_DATABASE_DECISIONS = [
-    ('DEC-0051', 'database/README.md'),
-    ('DEC-0052', 'database/migrations/0002_storage_and_migration_journal.sql'),
-    ('DEC-0053', 'database/package-lock.json'),
-    ('DEC-0054', 'database/package.json'),
-    ('DEC-0055', 'database/src/admission.ts'),
-    ('DEC-0056', 'database/src/cli.ts'),
-    ('DEC-0057', 'database/src/client.ts'),
-    ('DEC-0058', 'database/src/counters.ts'),
-    ('DEC-0059', 'database/src/errors.ts'),
-    ('DEC-0060', 'database/src/index.ts'),
-    ('DEC-0061', 'database/src/migrations.ts'),
-    ('DEC-0062', 'database/src/runner.ts'),
-    ('DEC-0063', 'database/src/transport.ts'),
-    ('DEC-0064', 'database/test/admission.test.ts'),
-    ('DEC-0065', 'database/test/counters-and-client.test.ts'),
-    ('DEC-0066', 'database/test/engine/migration_engine.ts'),
-    ('DEC-0067', 'database/test/migrations.test.ts'),
-    ('DEC-0068', 'database/test/transport.test.ts'),
-    ('DEC-0069', 'database/tsconfig.json'),
+    ('DEC-0066', 'database/README.md'),
+    ('DEC-0067', 'database/migrations/0002_storage_and_migration_journal.sql'),
+    ('DEC-0068', 'database/package-lock.json'),
+    ('DEC-0069', 'database/package.json'),
+    ('DEC-0070', 'database/src/admission.ts'),
+    ('DEC-0071', 'database/src/cli.ts'),
+    ('DEC-0072', 'database/src/client.ts'),
+    ('DEC-0073', 'database/src/counters.ts'),
+    ('DEC-0074', 'database/src/errors.ts'),
+    ('DEC-0075', 'database/src/index.ts'),
+    ('DEC-0076', 'database/src/migrations.ts'),
+    ('DEC-0077', 'database/src/runner.ts'),
+    ('DEC-0078', 'database/src/transport.ts'),
+    ('DEC-0079', 'database/test/admission.test.ts'),
+    ('DEC-0080', 'database/test/counters-and-client.test.ts'),
+    ('DEC-0081', 'database/test/engine/migration_engine.ts'),
+    ('DEC-0082', 'database/test/migrations.test.ts'),
+    ('DEC-0083', 'database/test/transport.test.ts'),
+    ('DEC-0084', 'database/tsconfig.json'),
 ]
 
 
@@ -63,14 +63,25 @@ class DatabasePackageDecisionTests(unittest.TestCase):
                 boundaries = {r['boundary'] for r in records if r['id'] == identity}
                 self.assertEqual(boundaries, {f'apps/api/src/{filename}'})
 
+    def test_wiring_ids_remain_exclusive_to_canvas_and_collaboration(self):
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        for number in range(51, 66):
+            identity = f'DEC-{number:04d}'
+            package = 'canvas' if number <= 56 else 'collaboration'
+            boundaries = {r['boundary'] for r in records if r['id'] == identity}
+            with self.subTest(identity=identity):
+                self.assertEqual(len(boundaries), 1)
+                self.assertTrue(boundaries.pop().startswith(f'packages/{package}/'))
+
     def test_database_revisions_keep_their_original_boundary_and_base_digest(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
         decisions = {(r['id'], r['revision']): r for r in records}
         for identity, boundary in EXPECTED_DATABASE_DECISIONS:
             revisions = sorted(r['revision'] for r in records if r['id'] == identity)
             minimum = {
-                'DEC-0051': 2, 'DEC-0052': 2, 'DEC-0055': 4, 'DEC-0056': 3,
-                'DEC-0061': 2, 'DEC-0062': 3, 'DEC-0064': 4, 'DEC-0066': 2, 'DEC-0067': 4,
+                'DEC-0066': 4, 'DEC-0067': 2, 'DEC-0070': 7, 'DEC-0071': 3,
+                'DEC-0072': 2, 'DEC-0076': 2, 'DEC-0077': 7, 'DEC-0079': 7,
+                'DEC-0081': 5, 'DEC-0082': 7, 'DEC-0083': 2,
             }.get(identity, 1)
             self.assertGreaterEqual(len(revisions), minimum, boundary)
             self.assertEqual(revisions, list(range(1, len(revisions) + 1)), boundary)
@@ -86,7 +97,7 @@ class DatabasePackageDecisionTests(unittest.TestCase):
         updated = list(records)
         baseline = {}
         next_id = 1 + max(int(r['id'][4:]) for r in records)
-        for index, identity in enumerate(('DEC-0030', 'DEC-0051')):
+        for index, identity in enumerate(('DEC-0030', 'DEC-0066')):
             original = max((r for r in records if r['id'] == identity), key=lambda r: r['revision'])
             digest = str(index) * 64
             baseline[original['boundary']] = digest
@@ -119,7 +130,7 @@ class DatabasePackageDecisionTests(unittest.TestCase):
         for identity, boundary in EXPECTED_DATABASE_DECISIONS:
             record = decisions[identity, 1]
             self.assertEqual(record['boundary'], boundary)
-            if identity == 'DEC-0051':
+            if identity == 'DEC-0066':
                 self.assertEqual(record['old_sha256'], dec_0029['new_sha256'])
                 self.assertNotEqual(record['new_sha256'], record['old_sha256'])
             else:
