@@ -60,7 +60,10 @@ no implementation and cannot itself enforce these requirements.
 
 `cleanup` is a building block for lockdown, mode or lineage changes, recipient
 restrictions, mapped role removal and loss of membership, channel access or
-read. The owner of each authority change must apply it to every affected board
+read. Pass trusted transaction time in milliseconds as the third argument to
+`cleanup` so it revokes live grants and preserves expired records. Invalid time
+throws a RangeError and must abort the transaction.
+The owner of each authority change must apply it to every affected board
 in the same transaction as the appropriate G, B or M increase. For mapping
 changes, include every recipient for whom retained mapped read cannot be
 established. Leaving moderated mode, a new lineage and lockdown clear the whole

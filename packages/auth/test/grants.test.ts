@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  cleanup,
   transition,
   generation,
   activeGrant,
@@ -173,7 +174,7 @@ test("replacement requests, queue rate, direct grant, lockdown and generation ov
 });
 
 test("cleanup voids grants and pending requests without reviving them", async () => {
-  const { cleanup, retireMember } = await import("../src/grants.js");
+  const { retireMember } = await import("../src/grants.js");
   let s = transition(state(), ctx(), submit).state;
   s = transition(s, { ...ctx(), actor: "v" }, { ...submit, requestId: "other" }).state;
   s = transition(s, mod(), { kind: "issue", target: "w", grantId: "x" }).state;
@@ -192,14 +193,17 @@ test("cleanup voids grants and pending requests without reviving them", async ()
   );
   assert.ok(s.grants.every((g) => activeGrant(s, g.user, 1000)));
   const before = structuredClone(s);
-  const one = cleanup(s, { kind: "member", user: "u" });
+  const one = cleanup(s, { kind: "member", user: "u" }, 1000);
   assert.deepEqual(one.requests, [s.requests[1]]);
   assert.deepEqual(one.grants, s.grants);
-  const two = cleanup(one, { kind: "member", user: "w" });
+  const two = cleanup(one, { kind: "member", user: "w" }, 1000);
   assert.deepEqual(two.requests, one.requests);
   assert.deepEqual(two.grants, [{ ...s.grants[0], state: "revoked" }, s.grants[1]]);
   assert.equal(two.boardGeneration, s.boardGeneration);
-  const all = cleanup(s, { kind: "board" });
+  for (const now of [NaN, -1, 0.5]) {
+    assert.throws(() => cleanup(s, { kind: "board" }, now), RangeError);
+  }
+  const all = cleanup(s, { kind: "board" }, 1000);
   assert.deepEqual(all.requests, []);
   assert.deepEqual(
     all.grants,
@@ -230,6 +234,59 @@ test("serialized competing approvals and fresh evidence fail closed", () => {
 });
 
 const issue: Command = { kind: "issue", target: "u", grantId: "x" };
+
+test("revocation and cleanup preserve an unswept grant replaced at its deadline", () => {
+  const first = transition(state(), mod(), { ...issue, minutes: 1 });
+  assert.equal(first.outcome, "ALLOW");
+  const now = mod().now + 60000;
+  const replacement = transition(
+    first.state,
+    { ...mod(), now, expectedGeneration: 1n },
+    { ...issue, grantId: "y" },
+  );
+  assert.equal(replacement.outcome, "ALLOW");
+  const before = structuredClone(replacement.state);
+  assert.deepEqual(
+    before.grants.map((g) => g.id),
+    ["x", "y"],
+  );
+  assert.deepEqual(before.grants[0], first.state.grants[0]);
+  const expected = [before.grants[0], { ...before.grants[1], state: "revoked" }];
+  const revoked = transition(
+    replacement.state,
+    { ...mod(), now, expectedGeneration: 2n },
+    { kind: "revoke", target: "u" },
+  );
+  assert.deepEqual(revoked, {
+    outcome: "ALLOW",
+    state: { ...before, boardGeneration: 3n, grants: expected },
+  });
+  for (const scope of [{ kind: "member", user: "u" }, { kind: "board" }] as const) {
+    assert.deepEqual(cleanup(replacement.state, scope, now), { ...before, grants: expected });
+  }
+  assert.deepEqual(replacement.state, before);
+});
+
+for (const [command, actor] of [
+  [submit, ctx],
+  [issue, mod],
+] as const) {
+  test(`${command.kind} denies other modes, scope mismatches and action restrictions without effects`, () => {
+    assert.equal(transition(state(), actor(), command).outcome, "ALLOW");
+    const cases: [BoardState, Context, string][] = [
+      [{ ...state(), mode: "open" }, actor(), "FORBIDDEN"],
+      [{ ...state(), mode: "locked" }, actor(), "FORBIDDEN"],
+      [state(), { ...actor(), board: "other" }, "NOT_FOUND"],
+      [state(), { ...actor(), lineage: "other" }, "NOT_FOUND"],
+      [state(), { ...actor(), actionRestricted: true }, "FORBIDDEN"],
+    ];
+    for (const [s, c, outcome] of cases) {
+      const before = structuredClone(s);
+      assert.deepEqual(transition(s, c, command), { outcome, state: before });
+      assert.deepEqual(s, before);
+    }
+  });
+}
 
 test("promotion while pending requires a direct grant from another moderator", () => {
   const pending = transition(state(), ctx(), submit).state;

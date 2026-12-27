@@ -78,20 +78,19 @@ export function generation(g: bigint, b: bigint, m: bigint): bigint | null {
   const sum = g + b + m;
   return sum <= MAX ? sum : null;
 }
+function liveAt(g: Grant, now: number): boolean {
+  return g.state === "active" && now >= g.issuedAt && now < g.expiresAt;
+}
+function liveGrantFor(g: Grant, user: string, epoch: bigint, now: number): boolean {
+  return g.user === user && g.epoch === epoch && liveAt(g, now);
+}
 export function activeGrant(s: BoardState, user: string, now: number): boolean {
   return (
     Number.isSafeInteger(now) &&
     uint64(s.epoch) &&
     s.mode === "moderated" &&
     s.lockdown === false &&
-    s.grants.some(
-      (g) =>
-        g.user === user &&
-        g.epoch === s.epoch &&
-        g.state === "active" &&
-        now >= g.issuedAt &&
-        now < g.expiresAt,
-    )
+    s.grants.some((g) => liveGrantFor(g, user, s.epoch, now))
   );
 }
 /** The caller performs ADR 0110 D2 admission and receipt reconciliation first,
@@ -208,9 +207,7 @@ export function transition(s: BoardState, c: Context, command: Command): Result 
     });
   if (k === "revoke")
     next.grants = next.grants.map((g) =>
-      g.user === target && g.epoch === s.epoch && g.state === "active"
-        ? { ...g, state: "revoked" }
-        : g,
+      liveGrantFor(g, target, s.epoch, c.now) ? { ...g, state: "revoked" } : g,
     );
   return { outcome: "ALLOW", state: next };
 }
@@ -226,13 +223,15 @@ export interface GrantStore<Transaction> {
 export function cleanup(
   s: BoardState,
   scope: { kind: "board" } | { kind: "member"; user: string },
+  now: number,
 ): BoardState {
+  if (!Number.isSafeInteger(now) || now < 0) throw new RangeError("Invalid cleanup time");
   const matches = (user: string) => scope.kind === "board" || scope.user === user;
   return {
     ...s,
     requests: s.requests.filter((r) => !matches(r.user)),
     grants: s.grants.map((g) =>
-      matches(g.user) && g.state === "active" ? { ...g, state: "revoked" } : g,
+      matches(g.user) && liveAt(g, now) ? { ...g, state: "revoked" } : g,
     ),
   };
 }
