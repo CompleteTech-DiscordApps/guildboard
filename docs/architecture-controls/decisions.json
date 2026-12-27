@@ -1247,7 +1247,7 @@
         "planning/configuration-contract.md"
       ],
       "test_evidence": [
-        "packages/config/test/discord.test.ts",
+        "packages/config/test/service-profiles.test.ts",
         "tests/architecture-controls/test_discord_config_records.py"
       ]
     },
@@ -1266,7 +1266,7 @@
         "planning/configuration-contract.md"
       ],
       "test_evidence": [
-        "packages/config/test/discord.test.ts",
+        "packages/config/test/service-profiles.test.ts",
         "tests/architecture-controls/test_discord_config_records.py"
       ]
     },
@@ -1292,7 +1292,7 @@
     {
       "id": "DEC-0072",
       "revision": 1,
-      "boundary": "packages/config/test/discord.test.ts",
+      "boundary": "packages/config/test/service-profiles.test.ts",
       "old_sha256": null,
       "new_sha256": "f543a99c84d8ce46e7d01f50b3cf05588ecf74145c74025fadff2a4114630781",
       "rationale": "Check both profiles directly for credential isolation, input preservation and names-only failures.",
@@ -1304,7 +1304,7 @@
         "planning/configuration-contract.md"
       ],
       "test_evidence": [
-        "packages/config/test/discord.test.ts",
+        "packages/config/test/service-profiles.test.ts",
         "tests/architecture-controls/test_discord_config_records.py"
       ]
     }

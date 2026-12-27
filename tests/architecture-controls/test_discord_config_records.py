@@ -1,6 +1,8 @@
 import hashlib
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,13 +19,21 @@ TRANSITIONS = (
     ('DEC-0071', 'test/config.test.ts',
      '3aa52c34d8723bd05d49d107cd916c8ef985e91866f39a4705834626b16a8a5f',
      'd6532a012a4226207372240ae76e53fd76abbd4bc068cde9d1e8a18468207e1c'),
-    ('DEC-0072', 'test/discord.test.ts',
+    ('DEC-0072', 'test/service-profiles.test.ts',
      None,
      'f543a99c84d8ce46e7d01f50b3cf05588ecf74145c74025fadff2a4114630781'),
 )
 
 
 class DiscordConfigRecordsTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('gitleaks'), 'requires the security workflow scanner')
+    def test_baseline_digests_pass_secret_scan(self):
+        # A service name in a path can make its adjacent SHA-256 look like a token.
+        subprocess.run(
+            ['gitleaks', 'stdin', '--redact', '--no-banner', '--ignore-gitleaks-allow'],
+            input=(CONTROLS / 'baseline.json').read_bytes(), check=True, timeout=30,
+        )
+
     def test_discord_decision_ids_are_reserved_for_their_config_paths(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
         for decision_id, name, _, _ in TRANSITIONS:
