@@ -98,29 +98,40 @@ function guideCode(markdown) {
   }
   endFence();
   flushParagraph();
-  return code.join("\n");
+  return code;
 }
 
-// Keep quoted and escaped characters together. A redirect and its target
-// are shell syntax, so neither occupies an npm argument position.
-function commandWords(raw) {
-  const tokens = raw.match(/\d*[<>]+|(?:\\.|'[^']*'|"(?:\\.|[^"\\])*"|[^\s<>'"\\])+/g) ?? [];
-  const words = [];
-  for (let i = 0; i < tokens.length; i++) {
-    if (/^\d*[<>]/.test(tokens[i])) {
-      i++;
-      continue;
+// Read redirects before separators so the & in 2>&1 stays with the operator.
+// Only unquoted, unescaped separators can end a command.
+function* npmCommands(examples) {
+  const tokens =
+    /(&>>?|\d*(?:[<>]&|>\||[<>]+))|([\n;&|`()])|(?:\\.|'[^']*'|"(?:\\.|[^"\\])*"|[^\s<>'"\\;&|`()])+/g;
+  for (const example of examples) {
+    let words;
+    let redirect = false;
+    for (const [token, operator, separator] of example.matchAll(tokens)) {
+      if (separator) {
+        if (words) yield words;
+        words = undefined;
+        redirect = false;
+      } else if (operator) {
+        redirect = true;
+      } else if (redirect) {
+        // The redirect target isn't an npm argument.
+        redirect = false;
+      } else if (words) {
+        words.push(token.replace(/'([^']*)'|"((?:\\.|[^"\\])*)"|\\(.)/g, "$1$2$3"));
+      } else if (token === "npm") {
+        words = [];
+      }
     }
-    words.push(tokens[i].replace(/'([^']*)'|"((?:\\.|[^"\\])*)"|\\(.)/g, "$1$2$3"));
+    if (words) yield words;
   }
-  return words;
 }
 
 export function missingScripts(markdown, scripts) {
-  const code = guideCode(markdown);
   const missing = new Set();
-  for (const match of code.matchAll(/(?:^|[\s;&|`(])npm[ \t]+([^\n;&|`)]*)/g)) {
-    const words = commandWords(match[1]);
+  for (const words of npmCommands(guideCode(markdown))) {
     const before = consumeOptions(words, 0);
     const command = words[before.index];
     if (command === "test") {

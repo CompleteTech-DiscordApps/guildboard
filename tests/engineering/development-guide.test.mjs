@@ -205,3 +205,20 @@ test("removes fence indentation before joining a split script name", () => {
   const guide = ["  ~~~sh", "  npm run li\\", "  nt", "  ~~~"].join("\n");
   assert.deepEqual(missingScripts(guide, scripts), []);
 });
+
+test("keeps quoted and escaped separators in names before a real command separator", () => {
+  for (const word of ["'lint&build'", '"lint&build"', "lint\\&build"]) {
+    const guide = `\`npm run ${word} && npm run gone\``;
+    assert.deepEqual(missingScripts(guide, scripts), ["gone", "lint&build"]);
+    assert.deepEqual(missingScripts(guide, { "lint&build": "ok" }), ["gone"]);
+  }
+  const block = "~~~sh\nnpm run 'a; npm run ignored|b)' | npm run c\\;d; npm run end\n~~~";
+  assert.deepEqual(missingScripts(block, scripts), ["a; npm run ignored|b)", "c;d", "end"]);
+});
+
+test("skips descriptor redirects before missing and existing script names", () => {
+  for (const redirect of ["2>&1", "2>& 1", "0<&3", "2>&-", "&>log", "&>>log"]) {
+    const guide = `~~~sh\nnpm run ${redirect} gone && npm run ${redirect} lint\n~~~`;
+    assert.deepEqual(missingScripts(guide, scripts), ["gone"], redirect);
+  }
+});
