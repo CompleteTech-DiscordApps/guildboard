@@ -18,6 +18,11 @@ test("unreleased notes retain the Fastify API foundation alongside main changes 
   const changelog = readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8");
   assert.doesNotMatch(changelog, /^(<{7}|={7}|>{7})/m);
   const unreleased = changelog.split(/^## /m)[1];
+  assert.match(
+    unreleased,
+    /^- Record the remaining channel-default authorization and integration handoff\.$/m,
+  );
+  assert.match(unreleased, /^- Add a disconnected Activity shell and static production build\.$/m);
   assert.match(unreleased, /^- Add a pure ADR 0110 authorization decision and local tests\.$/m);
   assert.match(
     unreleased,
