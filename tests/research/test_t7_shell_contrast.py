@@ -75,6 +75,9 @@ def rules(markup):
             groups['dark'].extend(blocks(body))
         elif selector == '@media (forced-colors: active)':
             groups['forced colors'].extend(blocks(body))
+        elif selector.startswith('@media'):
+            # Layout queries can apply on top of any of the three palettes.
+            groups.setdefault(selector, []).extend(blocks(body))
         elif not selector.startswith('@'):
             groups['light'].append((selector, body))
     return groups
@@ -148,28 +151,34 @@ def contrast_errors(markup):
                 for theme in ('light', 'dark', 'forced colors'):
                     errors.append(f'{theme} {label}: unsupported {selector} '
                                   f'{other} override {value!r}')
-        for theme in ('dark', 'forced colors'):
+        for theme, group in groups.items():
+            if theme == 'light':
+                continue
             for overridden in related:
-                value = property_for(groups[theme], selector, overridden)
+                value = property_for(group, selector, overridden)
                 if value is not None:
                     errors.append(f'{theme} {label}: unsupported {selector} '
                                   f'{overridden} override {value!r}')
 
-    # State rules inherit the base border unless the invalid rule supplies it.
-    # Reject overrides on every state selector and fills on muted text rather
-    # than guessing at cascade order or treating an opaque fill as the panel.
+    # Save still matches #save while unavailable. Invalid fields must keep
+    # their editable or read-only fill, and muted text must show the panel.
     unsupported = [
         (selector, prop, label)
         for selector, label in (
             ('input[readonly]', 'read-only field border'),
             ('button[aria-disabled="true"]', 'unavailable button border'),
+            ('#save', 'unavailable save border'),
             ('#save[aria-disabled="true"]', 'unavailable save border'),
         )
         for prop in ('border', 'border-color')
     ] + [
         (selector, prop, label)
-        for selector, label in (('.context', 'context text'), ('.hint', 'hint text'),
-                                ('dt', 'definition term text'))
+        for selector, label in (
+            ('.context', 'context text'),
+            ('.hint', 'hint text'),
+            ('dt', 'definition term text'),
+            ('[aria-invalid="true"]', 'invalid field border against field'),
+        )
         for prop in ('background', 'background-color')
     ]
     for theme, group in groups.items():
@@ -193,6 +202,20 @@ def contrast_errors(markup):
         ('invalid read-only field border against field', '--error', '--backdrop', 3),
         ('invalid field border against panel', '--error', '--surface', 3),
     ]
+
+    def affected_pairs(token):
+        return ', '.join(label for label, fg, bg, _ in pairs if token in (fg, bg))
+
+    # The palette calculation assumes all measured tokens come from :root.
+    # A local declaration can shadow one on a control or any of its ancestors.
+    for theme, group in groups.items():
+        for selectors, body in group:
+            if selectors == ':root' and theme in ('light', 'dark', 'forced colors'):
+                continue
+            for name in sorted(declarations(body).keys() & names):
+                errors.append(f'{theme} {affected_pairs(name)}: unsupported '
+                              f'{selectors} override of {name}')
+
     for theme in ('light', 'dark'):
         palette = base.copy()
         if theme == 'dark':
@@ -214,8 +237,8 @@ def contrast_errors(markup):
     for name, expected in forced.items():
         value = property_for(groups['forced colors'], ':root', name)
         if value != expected:
-            affected = ', '.join(label for label, fg, bg, _ in pairs if name in (fg, bg))
-            errors.append(f'forced colors {affected}: {name} must be {expected}, got {value!r}')
+            errors.append(f'forced colors {affected_pairs(name)}: {name} must be {expected}, '
+                          f'got {value!r}')
     return errors
 
 
@@ -284,29 +307,56 @@ class ShellContrastTests(unittest.TestCase):
             ('#save[aria-disabled="true"]', 'border-color', 'unavailable save border'),
         )
         for selector, prop, label in cases:
-            for media, theme in (('', 'light'), ('prefers-color-scheme: dark', 'dark'),
-                                 ('forced-colors: active', 'forced colors')):
-                with self.subTest(selector=selector, prop=prop, theme=theme):
-                    rule = f'{selector} {{ {prop}: var(--surface); }}'
-                    if media:
-                        rule = f'@media ({media}) {{ {rule} }}'
-                    errors = contrast_errors(self.markup.replace('</style>', rule + '</style>'))
-                    self.assertTrue(any(theme in error and label in error
-                                        for error in errors), errors)
+            value = '1px solid var(--surface)' if prop == 'border' else 'var(--surface)'
+            self.assert_override_in_each_theme(selector, prop, value, label)
+
+    def assert_override_in_each_theme(self, selector, prop, value, label):
+        for media, theme in (('', 'light'), ('prefers-color-scheme: dark', 'dark'),
+                             ('forced-colors: active', 'forced colors')):
+            with self.subTest(selector=selector, prop=prop, theme=theme):
+                rule = f'{selector} {{ {prop}: {value}; }}'
+                if media:
+                    rule = f'@media ({media}) {{ {rule} }}'
+                self.assert_mutation('</style>', rule + '</style>', theme, label, selector, prop)
 
     def test_muted_text_fills_are_reported(self):
         for selector, label in (('.hint', 'hint text'), ('.context', 'context text'),
                                 ('dt', 'definition term text')):
             for prop in ('background', 'background-color'):
-                for media, theme in (('', 'light'), ('prefers-color-scheme: dark', 'dark'),
-                                     ('forced-colors: active', 'forced colors')):
-                    with self.subTest(selector=selector, prop=prop, theme=theme):
-                        rule = f'{selector} {{ {prop}: var(--muted); }}'
-                        if media:
-                            rule = f'@media ({media}) {{ {rule} }}'
-                        errors = contrast_errors(self.markup.replace('</style>', rule + '</style>'))
-                        self.assertTrue(any(theme in error and label in error
-                                            for error in errors), errors)
+                self.assert_override_in_each_theme(selector, prop, 'var(--muted)', label)
+
+    def test_invalid_field_fills_are_reported(self):
+        for prop in ('background', 'background-color'):
+            self.assert_override_in_each_theme('[aria-invalid="true"]', prop, 'var(--error)',
+                                               'invalid field border against field')
+
+    def test_save_border_overrides_are_reported(self):
+        for prop, value in (('border', '1px solid var(--surface)'),
+                            ('border-color', 'var(--surface)')):
+            self.assert_override_in_each_theme('#save', prop, value, 'unavailable save border')
+
+    def test_local_palette_overrides_are_reported(self):
+        for selector, token, label in (
+            ('.hint', '--muted', 'hint text'),
+            ('.panel', '--surface', 'context text'),
+            ('main', '--backdrop', 'read-only field text'),
+            ('#note-form', '--text', 'unavailable button text'),
+            ('#save', '--border', 'unavailable button border'),
+            ('input', '--error', 'invalid field border'),
+        ):
+            self.assert_override_in_each_theme(selector, token, '#ffffff', label)
+
+    def test_wide_layout_cannot_override_measured_colors(self):
+        media = '@media (min-width: 48rem)'
+        for rule, label in (
+            ('.hint { --muted: #ffffff; }', 'hint text'),
+            (':root { --border: #ffffff; }', 'read-only field border'),
+            ('#save { border-color: var(--surface); }', 'unavailable save border'),
+            ('[aria-invalid="true"] { background: var(--error); }', 'invalid field border'),
+            ('.panel { background: var(--muted); }', 'panel background'),
+        ):
+            with self.subTest(rule=rule):
+                self.assert_mutation('</style>', f'{media} {{ {rule} }}</style>', media, label)
 
     def test_contrast_is_not_rounded_before_comparison(self):
         ratio = contrast('#777777', '#ffffff')
