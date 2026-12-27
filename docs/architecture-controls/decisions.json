@@ -3137,7 +3137,7 @@
       "revision": 2,
       "boundary": "packages/collaboration/src/presence.ts",
       "old_sha256": "879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6",
-      "new_sha256": "8e2369a4bdfea1433efba44e0b086c25b568f24aa8e888893a1795125b7a2fc9",
+      "new_sha256": "171d71107bd07b0b5fcd2976fe3880e2c643e69bd18250811da2e25e8d1447ea",
       "rationale": "Count authorized arrivals per socket before checking shared budgets so rejected updates cannot bypass the rolling limit. Keep presence in memory and recheck access before delivery. Separate coalesced updates from the bounded durable queue so slow readers can resync without delaying other peers.",
       "alternatives": [
         "A shared FIFO lets stale cursor updates delay durable events."
@@ -3173,7 +3173,7 @@
       "revision": 1,
       "boundary": "packages/collaboration/test/presence.test.ts",
       "old_sha256": null,
-      "new_sha256": "aef7da9c720d6bfb2543c2bfbde78a2ff993ffca514f6a895028fc4619cb04cd",
+      "new_sha256": "9d66cefe617b8a8029d166905ff50e38195e184315e699a8d6038f7913672827",
       "rationale": "Use an injected clock, authorization fence and transport to test denied joins, revoked publishers, expiry, ownership, slow consumers and socket limits after shared budget drops deterministically.",
       "alternatives": [
         "Live socket tests alone make it difficult to revoke access between publication and release reproducibly."
