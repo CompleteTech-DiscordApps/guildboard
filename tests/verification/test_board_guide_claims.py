@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parents[2]
 GUIDE_PATH = "docs/board-user-guide.md"
 REGISTER_PATH = "docs/evidence/GB-T13-02-02-T1-guide-claims.json"
 ANCHOR = re.compile(r'<a\s+id="([a-z0-9-]+)"\s*></a>')
-LINK = re.compile(r'\[[^\]]+\]\(#([a-z0-9-]+)\)')
 LABELED_LINK = re.compile(r'\[([^\]]+)\]\(#([a-z0-9-]+)\)')
 
 # These are documentary expectations, not proof that a candidate behaves so.
@@ -82,9 +81,10 @@ def verify_claim_handoff(guide, register):
     assert header == ["Claim anchor", "Status", "Next validating owner and scope"]
     claims = {}
     for link, status, owner in rows:
-        matches = LINK.findall(link)
-        assert len(matches) == 1 and re.fullmatch(r'\[[^\]]+\]\(#[a-z0-9-]+\)', link), f"invalid claim link: {link}"
-        claim = matches[0]
+        match = LABELED_LINK.fullmatch(link)
+        assert match, f"invalid claim link: {link}"
+        label, claim = match.groups()
+        assert label == claim, f"claim label destination mismatch: {link}"
         assert claim in anchors, f"missing explicit anchor: {claim}"
         assert claim not in claims, f"duplicate claim row: {claim}"
         assert owner, f"missing owner: {claim}"
@@ -178,6 +178,12 @@ class BoardGuideClaimsTests(unittest.TestCase):
                 replacement = "| " + " | ".join(changed) + " |"
                 with self.subTest(claim=cells[0], placeholder=placeholder), self.assertRaisesRegex(AssertionError, error):
                     verify_claim_handoff(self.guide.replace(row, replacement), self.register)
+
+    def test_swapped_claim_status_destinations(self):
+        guide = self.guide.replace("[map-roles](#map-roles)", "[map-roles](#manage-boards)", 1)
+        guide = guide.replace("[manage-boards](#manage-boards)", "[manage-boards](#map-roles)", 1)
+        with self.assertRaisesRegex(AssertionError, "claim label destination mismatch"):
+            verify_claim_handoff(guide, self.register)
 
     def test_swapped_handoff_destinations(self):
         guide = self.guide.replace("[Requests and grants](#drawing-requests)", "[Requests and grants](#lock-and-modes)")
