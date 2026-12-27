@@ -8,7 +8,7 @@ The [draft #482 source evidence](research/license-source-evidence.md) records ar
 
 ## Scope
 
-The policy applies to every third-party package recorded in a lockfile the project commits, to fonts, icons and imported assets, and to notices shipped with any distribution. First-party workspace entries are excluded from license classification (see Install paths, workspaces and aliases). The gate reads `package-lock.json` and `research-fixtures/canvas/package-lock.json` by default. It does not read installed package files, so declared SPDX metadata is trusted only as far as the lockfile states it.
+The policy applies to every third-party package recorded in a lockfile the project commits, to fonts, icons and imported assets, and to notices shipped with any distribution. First-party workspace entries are excluded from license classification (see Install paths, workspaces and aliases). The gate reads `package-lock.json`, `research-fixtures/canvas/package-lock.json` and `database/package-lock.json` by default. It does not read installed package files, so declared SPDX metadata is trusted only as far as the lockfile states it.
 
 A new committed lockfile must be added to `DEFAULT_LOCKFILES` in `scripts/verification/check_licenses.py` and to the `paths` filters in `.github/workflows/license-policy.yml` in the same change. The workflow test fails if either trigger's `paths` filters name a lockfile that is not a default, or omit a default.
 

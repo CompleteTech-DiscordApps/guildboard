@@ -48,6 +48,7 @@ class DatabaseEnginesWorkflowPolicyTests(unittest.TestCase):
         self.assertRegex(self.text, r"(?m)^  push:\s*\n    branches:\s*\[main\]\s*$")
         for required_path in (
             "'database/**'",
+            "'tests/verification/fixtures/t5-show-create.json'",
             "'tests/verification/test_t5_*'",
             "'.github/workflows/database-engines.yml'",
         ):
@@ -78,6 +79,11 @@ class DatabaseEnginesWorkflowPolicyTests(unittest.TestCase):
         self.assertIn(f"version: '{SCHEMA.MYSQL}'", self.text)
         self.assertIn(f"version: '{SCHEMA.MARIADB}'", self.text)
         self.assertIn("scripts/verification/run_t5_engine_tests.py", self.text)
+        self.assertIn("actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", self.text)
+        self.assertIn("npm ci --ignore-scripts --prefix database", self.text)
+        self.assertIn("npm --prefix database run typecheck", self.text)
+        self.assertIn("npm --prefix database test", self.text)
+        self.assertIn("--run-node-engine-suite", self.text)
 
     def test_workflow_exports_the_pinned_mysql_binary_for_direct_execution(self):
         preparation = self.text.split("      - name: Prepare SQL client binary\n", 1)[1]
@@ -186,6 +192,51 @@ class ZeroSkipGateTests(unittest.TestCase):
                 buf = io.StringIO()
                 ok, _ = RUNNER.execute_zero_skip_suite(suite_dir, f"test_{label}.py", stream=buf)
                 self.assertIs(ok, expected_ok, buf.getvalue())
+
+    def test_real_node_tap_requires_the_engine_cases_and_no_nested_skips(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            suite = Path(tmp) / "suite.cjs"
+            env = {k: v for k, v in os.environ.items() if k != "MYSQL_PWD"}
+            cases = "const test = require('node:test');\n" + "".join(
+                f"test({json.dumps(name)}, () => {{}});\n" for name in RUNNER.NODE_ENGINE_CASES)
+            suite.write_text(cases)
+            RUNNER.run_node_zero_skip_suite(suite, env)
+            suite.write_text("")
+            with self.assertRaisesRegex(RUNNER.RunnerError, "expected cases"):
+                RUNNER.run_node_zero_skip_suite(suite, env)
+            for flag in ("skip", "todo"):
+                with self.subTest(flag=flag):
+                    suite.write_text(cases + f"test('parent', t => t.test('child', {{{flag}:true}}, () => {{}}));")
+                    with self.assertRaisesRegex(RUNNER.RunnerError, "skipped or marked TODO"):
+                        RUNNER.run_node_zero_skip_suite(suite, env)
+
+    def test_run_node_zero_skip_suite_enforces_zero_skips_and_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_file = Path(tmp) / "engine.js"
+            suite_file.write_text("// synthetic\n", encoding="ascii")
+            base_env = {k: v for k, v in os.environ.items() if k != "MYSQL_PWD"}
+
+            with self.assertRaisesRegex(RUNNER.RunnerError, "MYSQL_PWD"):
+                RUNNER.run_node_zero_skip_suite(suite_file, {**base_env, "MYSQL_PWD": "forbidden"})
+
+            with self.assertRaisesRegex(RUNNER.RunnerError, "missing compiled Node engine suite"):
+                RUNNER.run_node_zero_skip_suite(Path(tmp) / "missing.js", base_env)
+
+            tap_cases = (
+                ("unrelated", 0, "TAP version 13\nok 1 - real engine test\n1..1\n"),
+                ("skipped", 0, "TAP version 13\nok 1 - skipped test # SKIP no db\n1..1\n"),
+                ("todo", 0, "TAP version 13\nok 1 - todo test # TODO later\n1..1\n"),
+                ("failed_exit", 1, "TAP version 13\nnot ok 1 - failed\n1..1\n"),
+                ("empty", 0, "TAP version 13\n1..0\n"),
+            )
+            for label, code, stdout in tap_cases:
+                with self.subTest(case=label), patch.object(
+                    subprocess,
+                    "run",
+                    return_value=subprocess.CompletedProcess(["node"], code, stdout, ""),
+                ):
+                    with self.assertRaises(RUNNER.RunnerError):
+                        RUNNER.run_node_zero_skip_suite(suite_file, base_env)
 
 
 class ContainerFixtureLifecycleTests(unittest.TestCase):

@@ -98,7 +98,7 @@ def unexcepted(kind, found, exceptions, today):
     for entry in exceptions:
         if not isinstance(entry, dict) or set(entry) != {'kind', 'fingerprint', 'expires', 'reason'}:
             raise ValueError('invalid exception')
-        if entry['kind'] not in ('secret', 'static', 'audit-root', 'audit-canvas') or not isinstance(entry['fingerprint'], str) or not re.fullmatch('[0-9a-f]{64}', entry['fingerprint']) or not isinstance(entry['reason'], str) or not entry['reason'].strip():
+        if entry['kind'] not in ('secret', 'static', 'audit-root', 'audit-canvas', 'audit-database') or not isinstance(entry['fingerprint'], str) or not re.fullmatch('[0-9a-f]{64}', entry['fingerprint']) or not isinstance(entry['reason'], str) or not entry['reason'].strip():
             raise ValueError('invalid exception')
         try:
             expiry = date.fromisoformat(entry['expires'])
@@ -180,9 +180,17 @@ def main():
         else:
             print('static: checkout ignore file is forbidden or cannot be checked')
             results.append(False)
-        for kind, directory in [('audit-root', ROOT), ('audit-canvas', ROOT / 'research-fixtures/canvas')]:
+        for kind, directory in [
+            ('audit-root', ROOT),
+            ('audit-canvas', ROOT / 'research-fixtures/canvas'),
+            ('audit-database', ROOT / 'database'),
+        ]:
             # Reject project settings rather than letting a checkout alter audit coverage.
-            directories = [ROOT] if directory == ROOT else [ROOT, directory.parent, directory]
+            directories = (
+                [ROOT] if directory == ROOT
+                else [ROOT, directory] if directory.parent == ROOT
+                else [ROOT, directory.parent, directory]
+            )
             configs = [d / '.npmrc' for d in directories]
             # npm prefers shrinkwrap even with --package-lock=true.
             shrinkwrap = directory / 'npm-shrinkwrap.json'

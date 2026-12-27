@@ -22,14 +22,14 @@ TRANSITIONS = (
         '916fe165c193b0a276b87288657ff1448f70fe308bde820adf68f2e308a53c44',
     ),
     (
-        'DEC-0069',
+        'DEC-0088',
         1,
         'packages/contracts/src/version.ts',
         None,
         '2d1cc3f6635a5a206f76ca2eeac33bc6dda01bbdff63731cc16485ecb9478628',
     ),
     (
-        'DEC-0070',
+        'DEC-0089',
         1,
         'packages/contracts/test/element.test.mjs',
         None,
@@ -45,6 +45,20 @@ class ElementContractsDecisionTests(unittest.TestCase):
             with self.subTest(decision_id=decision_id):
                 boundaries = {r['boundary'] for r in records if r['id'] == decision_id}
                 self.assertEqual(boundaries, {path})
+
+    def test_element_records_preserve_database_ids_and_baseline(self):
+        baseline = json.loads((CONTROLS / 'baseline.json').read_text())['boundaries']
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        identities = [(r['id'], r['revision']) for r in records]
+        self.assertEqual(len(identities), len(set(identities)))
+        for number in range(69, 88):
+            decision_id = f'DEC-{number:04d}'
+            with self.subTest(decision_id=decision_id):
+                boundaries = {r['boundary'] for r in records if r['id'] == decision_id}
+                self.assertEqual(len(boundaries), 1)
+                boundary = boundaries.pop()
+                self.assertTrue(boundary.startswith('database/'))
+                self.assertIn(boundary, baseline)
 
     def test_index_transition_chains_from_ephemeral_record(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
