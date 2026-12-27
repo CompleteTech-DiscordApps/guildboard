@@ -8,6 +8,20 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./app": {
+      "types": "./dist/app.d.ts",
+      "import": "./dist/app.js"
     }
+  },
+  "dependencies": {
+    "@guildboard/auth": "0.0.0",
+    "@guildboard/collaboration": "0.0.0",
+    "@guildboard/config": "0.0.0",
+    "@guildboard/contracts": "0.0.0",
+    "fastify": "5.12.10"
+  },
+  "scripts": {
+    "test": "tsc -p tsconfig.json && node --test --test-concurrency=1 test/*.test.mjs"
   }
 }
