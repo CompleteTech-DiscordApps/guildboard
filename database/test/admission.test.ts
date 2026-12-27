@@ -30,6 +30,8 @@ interface AdmissionFixture {
   syncBinlog: unknown;
   mysqlRedoStatus?: { name: string; value: unknown }[] | "throw";
   installationRow?: Record<string, unknown> | null;
+  installationEpoch?: unknown;
+  bootstrap?: Record<string, unknown>;
   future?: boolean;
   migrationRows?: Record<string, unknown>[] | "throw";
 }
@@ -73,6 +75,9 @@ function makeExecutor(fixture: AdmissionFixture): SqlExecutor {
               migration_digest: MIGRATION_0001_DIGEST,
               storage_generation: GEN.toUpperCase(),
               compatible_binary_set: MIGRATION_0001_BINARY_SET,
+              owner_epoch: sql.includes("owner_epoch")
+                ? (fixture.installationEpoch ?? "1")
+                : undefined,
               completed_steps: 20,
               phase: "activated",
             },
@@ -99,6 +104,7 @@ function makeExecutor(fixture: AdmissionFixture): SqlExecutor {
               completed_steps: 20,
               total_steps: 20,
               phase: "activated",
+              ...fixture.bootstrap,
             },
             {
               migration_id: 2,
@@ -385,6 +391,32 @@ test("verifyStorageAdmission isolates on unsupported engine, wrong generation, d
   );
   assert.equal(incompatible.status, "isolated");
   assert.equal(incompatible.reason, "BINARY_INCOMPATIBLE");
+});
+
+test("startup requires an activated 0001 copy with the exact installation epoch", async () => {
+  const admit = (installationEpoch: unknown, bootstrap: Record<string, unknown>) =>
+    verifyStorageAdmission(
+      makeExecutor({
+        engineVersion: MYSQL_ENGINE_VERSION,
+        currentDb: "guildboard",
+        flushTrx: 1,
+        logBin: 1,
+        syncBinlog: 1,
+        installationEpoch,
+        bootstrap,
+      }),
+      {
+        expectedDatabase: "guildboard",
+        expectedGeneration: GEN,
+        expectedSchemaVersion: 2,
+        compatibleBinarySet: ["schema-v2"],
+      },
+    );
+  assert.equal((await admit("1", { phase: "contracted" })).status, "isolated");
+  assert.equal((await admit(1, {})).status, "isolated");
+  const epoch = 9007199254740992n;
+  assert.equal((await admit(epoch, { owner_epoch: String(epoch + 1n) })).status, "isolated");
+  assert.equal((await admit(epoch, { owner_epoch: String(epoch) })).status, "ready");
 });
 
 test("stale binaries and unknown later journal entries stay isolated", async () => {

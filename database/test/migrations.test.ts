@@ -432,6 +432,45 @@ test("fingerprintShowCreateTable normalizes CONSTRAINT order identically to veri
   assert.equal(fingerprintShowCreateTable("t", createA), fingerprintShowCreateTable("t", createB));
 });
 
+for (const invalid of [{}, { mode: "verfiy" }]) {
+  test(`runner rejects invalid mode ${JSON.stringify(invalid)} before session setup`, async (t) => {
+    const sim = new SimulatedDatabase(MYSQL_ENGINE_VERSION);
+    const query = t.mock.method(sim, "execute");
+    const statement = t.mock.method(sim, "executeStatic");
+    const options = {
+      database: sim.database,
+      generation: GEN,
+      targetVersion: 2,
+      ...invalid,
+    } as const;
+    // @ts-expect-error JavaScript callers can omit or mistype mode.
+    await assert.rejects(runMigrations(sim, options), { code: "INVALID_MODE" });
+    assert.deepEqual(sim.writeLog, []);
+    assert.equal(query.mock.callCount(), 0);
+    assert.equal(statement.mock.callCount(), 0);
+  });
+}
+
+test("0001 epoch drift fences retry and verification before writes", async () => {
+  const sim = new SimulatedDatabase(MYSQL_ENGINE_VERSION);
+  const run = (mode: "apply" | "verify") =>
+    runMigrations(sim, { database: sim.database, generation: GEN, mode, targetVersion: 2 });
+  sim.installation0001.owner_epoch = "9007199254740992";
+  sim.failFenceAtStep = 2;
+  await assert.rejects(run("apply"), { code: "OWNER_FENCE_LOST" });
+  sim.failFenceAtStep = null;
+  const copy = sim.migrations.get(1)!;
+  assert.equal(copy.owner_epoch, sim.installation0001.owner_epoch);
+  for (const mode of ["apply", "verify"] as const) {
+    copy.owner_epoch = "9007199254740993";
+    const writes = sim.writeLog.length;
+    await assert.rejects(run(mode), { code: "JOURNAL_BOOTSTRAP_MISMATCH" });
+    assert.equal(sim.writeLog.length, writes);
+    copy.owner_epoch = sim.installation0001.owner_epoch;
+    assert.equal((await run(mode)).status, mode === "apply" ? "applied" : "verified");
+  }
+});
+
 test("clean 0002 upgrade bootstraps row 1 from verified 0001, preserves schema_installation, and retries idempotently", async () => {
   const sim = new SimulatedDatabase(MYSQL_ENGINE_VERSION);
   // Start right after step 1 created schema_migrations (empty) to test bootstrap + full upgrade

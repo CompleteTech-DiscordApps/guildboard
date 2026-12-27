@@ -555,6 +555,30 @@ async function verify0001InstallationRow(
   return { ownerEpoch };
 }
 
+export function verify0001Bootstrap(
+  row: SqlRow,
+  generation: string,
+  installationEpoch: bigint,
+): void {
+  if (
+    readInt(row, "migration_id") !== 1 ||
+    parseUint64(row.owner_epoch, "schema_migrations.owner_epoch") !== installationEpoch ||
+    readInt(row, "source_version") !== 0 ||
+    readInt(row, "target_version") !== 1 ||
+    readString(row, "migration_digest")?.toUpperCase() !== MIGRATION_0001_DIGEST ||
+    readString(row, "storage_generation")?.toUpperCase() !== generation ||
+    readString(row, "compatible_binary_set") !== MIGRATION_0001_BINARY_SET ||
+    readInt(row, "completed_steps") !== 20 ||
+    readInt(row, "total_steps") !== 20 ||
+    readString(row, "phase") !== "activated"
+  ) {
+    throw new MigrationFencedError(
+      "JOURNAL_BOOTSTRAP_MISMATCH",
+      "bootstrapped migration 0001 row in schema_migrations differs from verified 0001 identity",
+    );
+  }
+}
+
 async function captureAllTableDigests(
   executor: SqlExecutor,
 ): Promise<Readonly<Record<string, string>>> {
@@ -585,9 +609,12 @@ export async function runMigrations(
     );
   }
   const generation = options.generation.toUpperCase();
-  const loaded = loadMigrations(options.migrationsDir);
-  if (options.targetVersion !== 1 && options.targetVersion !== 2)
+  const { mode, targetVersion } = options;
+  if (mode !== "apply" && mode !== "verify")
+    throw new MigrationFencedError("INVALID_MODE", "migration mode must be apply or verify");
+  if (targetVersion !== 1 && targetVersion !== 2)
     throw new MigrationFencedError("UNSUPPORTED_VERSION", "unsupported migration target");
+  const loaded = loadMigrations(options.migrationsDir);
   const migration0002 = loaded[1]!;
 
   const { engine, engineVersion } = await preflightSession(executor, options.database);
@@ -611,7 +638,7 @@ export async function runMigrations(
     }
     const installation0001 = await verify0001InstallationRow(executor, generation);
 
-    if (options.targetVersion === 1) {
+    if (targetVersion === 1) {
       await verifyExactCatalog(executor, engineVersion, loaded, 0);
       return {
         status: "verified",
@@ -687,7 +714,7 @@ export async function runMigrations(
     if (!tablesBefore.has("schema_migrations")) {
       // Pure 0001 catalog must match exact 0001 manifest before any upgrade begins.
       await verifyExactCatalog(executor, engineVersion, loaded, 0);
-      if (options.mode === "verify") {
+      if (mode === "verify") {
         throw new MigrationFencedError(
           "MIGRATION_NOT_ACTIVATED",
           "migration 0002 is not activated",
@@ -728,7 +755,7 @@ export async function runMigrations(
           );
         }
         await verifyPrefix(1);
-        if (options.mode === "verify") {
+        if (mode === "verify") {
           throw new MigrationFencedError(
             "MIGRATION_NOT_ACTIVATED",
             "migration 0002 journal bootstrap is incomplete",
@@ -752,23 +779,7 @@ export async function runMigrations(
             "expected exactly migrations 0001 and 0002 in order",
           );
         }
-        // Validate bootstrapped migration 1 row against schema_installation.
-        const row1 = existingRows.rows[0]!;
-        if (
-          readInt(row1, "source_version") !== 0 ||
-          readInt(row1, "target_version") !== 1 ||
-          readString(row1, "migration_digest")?.toUpperCase() !== MIGRATION_0001_DIGEST ||
-          readString(row1, "storage_generation")?.toUpperCase() !== generation ||
-          readString(row1, "compatible_binary_set") !== MIGRATION_0001_BINARY_SET ||
-          readInt(row1, "completed_steps") !== 20 ||
-          readInt(row1, "total_steps") !== 20 ||
-          readString(row1, "phase") !== "activated"
-        ) {
-          throw new MigrationFencedError(
-            "JOURNAL_BOOTSTRAP_MISMATCH",
-            "bootstrapped migration 0001 row in schema_migrations differs from verified 0001 identity",
-          );
-        }
+        verify0001Bootstrap(existingRows.rows[0]!, generation, installation0001.ownerEpoch);
 
         const row2 = existingRows.rows[1]!;
         if (
@@ -813,7 +824,7 @@ export async function runMigrations(
           }
           await verifyPrefix(migration0002.definition.totalSteps);
           return {
-            status: options.mode === "verify" ? "verified" : "already_activated",
+            status: mode === "verify" ? "verified" : "already_activated",
             engine,
             engineVersion,
             targetVersion: 2,
@@ -828,7 +839,7 @@ export async function runMigrations(
           };
         }
 
-        if (options.mode === "verify") {
+        if (mode === "verify") {
           throw new MigrationFencedError(
             "MIGRATION_NOT_ACTIVATED",
             `migration 0002 is in phase ${phase} (${recordedCompleted}/${migration0002.definition.totalSteps})`,

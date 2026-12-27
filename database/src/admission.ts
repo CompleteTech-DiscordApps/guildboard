@@ -1,4 +1,4 @@
-import { verifyExactCatalog } from "./runner.js";
+import { verify0001Bootstrap, verifyExactCatalog } from "./runner.js";
 import { parseUint64 } from "./counters.js";
 import type { SqlExecutor, SqlRow } from "./client.js";
 import {
@@ -195,7 +195,7 @@ export async function verifyStorageAdmission(
   try {
     const res = await executor.execute(
       "SELECT migration_id, source_version, target_version, HEX(migration_digest) AS migration_digest, " +
-        "HEX(storage_generation) AS storage_generation, compatible_binary_set, completed_steps, phase " +
+        "HEX(storage_generation) AS storage_generation, compatible_binary_set, owner_epoch, completed_steps, phase " +
         "FROM schema_installation WHERE singleton = ?",
       [1],
     );
@@ -207,6 +207,12 @@ export async function verifyStorageAdmission(
     return isolate("SCHEMA_INSTALLATION_INVALID", "schema_installation record is missing");
   }
   const inst = installationRows[0]!;
+  let installationEpoch: bigint;
+  try {
+    installationEpoch = parseUint64(inst.owner_epoch, "schema_installation.owner_epoch");
+  } catch {
+    return isolate("SCHEMA_INSTALLATION_INVALID", "installation owner_epoch is invalid");
+  }
   if (
     parseExactIntegerSetting(inst.migration_id) !== 1 ||
     parseExactIntegerSetting(inst.source_version) !== 0 ||
@@ -280,8 +286,14 @@ export async function verifyStorageAdmission(
     );
   }
 
-  let activeBinarySet = "";
-  for (let i = 0; i < expectedDefs.length; i++) {
+  try {
+    verify0001Bootstrap(journalRows[0]!, expectedGeneration, installationEpoch);
+  } catch {
+    return isolate("SCHEMA_MIGRATIONS_INVALID", "migration 0001 differs from the installation");
+  }
+
+  let activeBinarySet = instBinarySet;
+  for (let i = 1; i < expectedDefs.length; i++) {
     const expected = expectedDefs[i]!;
     const row = journalRows[i]!;
     try {

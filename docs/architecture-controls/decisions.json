@@ -1272,6 +1272,94 @@
         "tests/verification/test_database_engines_ci.py",
         "tests/verification/fixtures/t5-show-create.json"
       ]
+    },
+    {
+      "id": "DEC-0041",
+      "revision": 3,
+      "boundary": "database/src/admission.ts",
+      "old_sha256": null,
+      "new_sha256": "c241733df4a867041326c2c60641bdcbc140c4110b2adcd940fcb0f226ae87e4",
+      "rationale": "Read the installation owner epoch and require an exact activated 0001 copy before serving v2.",
+      "alternatives": [
+        "Check the copy independently in admission and the runner."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py",
+        "tests/verification/fixtures/t5-show-create.json"
+      ]
+    },
+    {
+      "id": "DEC-0048",
+      "revision": 3,
+      "boundary": "database/src/runner.ts",
+      "old_sha256": null,
+      "new_sha256": "703015cf7977f034773d3e11943c4bfa58b0b0a5ee34d6a113b5a27f5b26b44b",
+      "rationale": "Reject unspecified migration modes before session setup and compare the copied 0001 epoch before retry or verification.",
+      "alternatives": [
+        "Expose separate apply and verify entry points."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py",
+        "tests/verification/fixtures/t5-show-create.json"
+      ]
+    },
+    {
+      "id": "DEC-0050",
+      "revision": 3,
+      "boundary": "database/test/admission.test.ts",
+      "old_sha256": null,
+      "new_sha256": "057339d3aeeac138a162a2f8ff6ee6475fee1ab7648de0d94ff1b6ac623cbc9f",
+      "rationale": "Exercise startup isolation for phase and epoch drift with adjacent counters above the safe integer range.",
+      "alternatives": [
+        "Exercise drift only in hosted engine tests."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py",
+        "tests/verification/fixtures/t5-show-create.json"
+      ]
+    },
+    {
+      "id": "DEC-0053",
+      "revision": 3,
+      "boundary": "database/test/migrations.test.ts",
+      "old_sha256": null,
+      "new_sha256": "3f31f2049434941574754c896832bf4756ae880ab2af18fed5567321c51579ec",
+      "rationale": "Assert invalid modes never start a session and copied epoch drift stops recovery and verification without writes.",
+      "alternatives": [
+        "Check only the final catalog after failed calls."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py",
+        "tests/verification/fixtures/t5-show-create.json"
+      ]
     }
   ]
 }
