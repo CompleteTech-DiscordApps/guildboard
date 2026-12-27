@@ -17,25 +17,28 @@ function consumeOptions(words, start) {
 
 // A list marker becomes indentation on subsequent lines. Quotes repeat their marker.
 function stripContainers(line, containers) {
+  let depth = 0;
   for (const width of containers) {
     if (width === 0) {
       const quote = line.match(/^[ \t]*> ?/);
-      if (!quote) return undefined;
+      if (!quote) break;
       line = line.slice(quote[0].length);
     } else {
-      if (line.trim() && line.search(/\S/) < width) return undefined;
+      if (line.trim() && line.search(/\S/) < width) break;
       line = line.slice(width);
     }
+    depth++;
   }
-  return line;
+  return { line, depth };
 }
 
-function guideLine(line) {
-  const containers = [];
+function guideLine(line, containers) {
   for (;;) {
-    const marker = line.match(/^[ \t]*(?:(>)[ \t]?|(?:[-+*]|\d{1,9}[.)])[ \t]+)/);
-    if (!marker) return { line, containers };
-    containers.push(marker[1] ? 0 : marker[0].length);
+    const marker = line.match(/^[ \t]*(?:(>)[ \t]?|(?:[-+*]|\d{1,9}[.)])([ \t]+|$))/);
+    if (!marker) return line;
+    // An empty list marker still requires one column of padding.
+    const width = marker[0].length + (marker[2] === "" ? 1 : 0);
+    containers.push(marker[1] ? 0 : width);
     line = line.slice(marker[0].length);
   }
 }
@@ -44,13 +47,13 @@ function guideLine(line) {
 function guideCode(markdown) {
   const code = [];
   const paragraph = [];
+  const containers = [];
   let fence;
   const shellLines = [];
 
   function endFence() {
-    // Remove backslash-newline pairs before tokenizing, preserving escaped backslashes.
     if (shellLines.length) {
-      code.push(shellLines.join("\n").replace(/(?<!\\)((?:\\\\)*)\\\n/g, "$1"));
+      code.push(shellLines.join("\n"));
       shellLines.length = 0;
     }
     fence = undefined;
@@ -64,9 +67,9 @@ function guideCode(markdown) {
   }
 
   for (const raw of markdown.split(/\r\n?|\n/)) {
+    const { line: content, depth } = stripContainers(raw, containers);
     if (fence) {
-      const content = stripContainers(raw, fence.containers);
-      if (content !== undefined) {
+      if (depth === containers.length) {
         const close = content.trim();
         if (close.startsWith(fence.marker) && /^(`+|~+)$/.test(close)) {
           endFence();
@@ -80,14 +83,15 @@ function guideCode(markdown) {
       endFence();
     }
 
-    const { line, containers } = guideLine(raw);
+    // Keep the enclosing items even when a nested item or quote ends.
+    containers.length = depth;
+    const line = guideLine(content, containers);
     const open = line.match(/^[ \t]*(`{3,}|~{3,})(.*)$/);
     if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
       flushParagraph();
       fence = {
         marker: open[1],
         indent: line.indexOf(open[1]),
-        containers,
         shell: shellFences.has(open[2].trim().split(/\s+/)[0].toLowerCase()),
       };
     } else if (!line.trim()) {
@@ -104,12 +108,15 @@ function guideCode(markdown) {
 // Read redirects before separators so the & in 2>&1 stays with the operator.
 // Only unquoted, unescaped separators can end a command.
 function* npmCommands(examples) {
+  // A comment can only start between words. Consume it before joining continued lines.
   const tokens =
-    /(&>>?|\d*(?:[<>]&|>\||[<>]+))|([\n;&|`()])|(?:\\.|'[^']*'|"(?:\\.|[^"\\])*"|[^\s<>'"\\;&|`()])+/g;
+    /#[^\n]*|\\\n|(&>>?|\d*(?:[<>]&|>\||[<>]+))|([\n;&|`()])|(?:\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|[^\s<>'"\\;&|`()])+/g;
   for (const example of examples) {
     let words;
     let redirect = false;
-    for (const [token, operator, separator] of example.matchAll(tokens)) {
+    for (const [raw, operator, separator] of example.matchAll(tokens)) {
+      if (raw.startsWith("#") || raw === "\\\n") continue;
+      const token = raw.replace(/(?<!\\)((?:\\\\)*)\\\n/g, "$1");
       if (separator) {
         if (words) yield words;
         words = undefined;

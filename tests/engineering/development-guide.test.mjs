@@ -222,3 +222,63 @@ test("skips descriptor redirects before missing and existing script names", () =
     assert.deepEqual(missingScripts(guide, scripts), ["gone"], redirect);
   }
 });
+
+test("ignores quotes and continuations in shell comments", () => {
+  const guide = [
+    "~~~sh",
+    "# Don't skip this",
+    "npm run absent",
+    "# It's required",
+    "npm run # list scripts",
+    "npm run lint;# npm run ignored \\",
+    "npm run visible",
+    "~~~",
+  ].join("\n");
+  assert.deepEqual(missingScripts(guide, scripts), ["absent", "visible"]);
+  assert.deepEqual(missingScripts("`npm run # list scripts`", {}), []);
+});
+
+test("keeps hashes inside shell words and after quotes and escapes", () => {
+  for (const word of ["a#b", "'#quoted'", '"#quoted"', "\\#escaped", "''#suffix"]) {
+    const name = word.replace(/['"\\]/g, "");
+    assert.deepEqual(missingScripts(`\`npm run ${word} # ; npm run ignored\``, {}), [name]);
+  }
+});
+
+test("ends fences opened below list markers when leaving the item", () => {
+  for (const [marker, indent, outside] of [
+    ["- ", "  ", ""],
+    ["10) ", "    ", ""],
+    ["> + ", ">   ", "> "],
+    ["- Outer\n  * ", "    ", "  "],
+    ["* > ", "  > ", ""],
+  ]) {
+    const guide = [
+      marker + "Example",
+      indent.trimEnd(),
+      indent + "~~~text",
+      indent + "output",
+      indent.trimEnd(),
+      outside + "Use `npm run gone`.",
+    ].join("\n");
+    assert.deepEqual(missingScripts(guide, {}), ["gone"], marker);
+  }
+});
+
+test("resumes scanning sibling items after a list continuation fence", () => {
+  const guide = [
+    "- Example",
+    "  ~~~sh",
+    "  npm run inside",
+    "- Next",
+    "  ~~~text",
+    "  npm run ignored",
+    "- Use `npm run sibling`.",
+  ].join("\n");
+  assert.deepEqual(missingScripts(guide, {}), ["inside", "sibling"]);
+});
+
+test("tracks a list item whose first content is a fence on the next line", () => {
+  const guide = "1.\n   ~~~text\n   output\n\nUse `npm run outside`.";
+  assert.deepEqual(missingScripts(guide, {}), ["outside"]);
+});
