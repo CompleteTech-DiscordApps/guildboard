@@ -136,7 +136,7 @@ test("all missing or empty required values produce sorted names only", () => {
 });
 
 test("facade rejects invalid fields with no coercion, defaults or normalization", () => {
-  const invalid: Readonly<Record<ConfigKey, readonly (string | undefined)[]>> = {
+  const invalid: Readonly<Record<keyof typeof validEnv, readonly (string | undefined)[]>> = {
     PORT: [undefined, "", "0", "65536", "-1", "+1", "1.5", "1e3", " 80", "80\n", "9".repeat(10000)],
     DATABASE_URL: [
       undefined,
@@ -170,7 +170,7 @@ test("facade rejects invalid fields with no coercion, defaults or normalization"
       "\u00a0".repeat(32),
     ],
   };
-  for (const key of Object.keys(invalid) as ConfigKey[]) {
+  for (const key of Object.keys(invalid) as (keyof typeof validEnv)[]) {
     for (const [index, value] of invalid[key].entries()) {
       assert.deepEqual(
         parseConfig({ ...validEnv, [key]: value }),
@@ -231,7 +231,8 @@ test("parser does not mutate input, enumerate unrelated keys or retain the input
   Object.freeze(input);
   const result = parseConfig(input);
   assert.equal(result.ok, true);
-  for (const key of Object.keys(validEnv) as ConfigKey[]) assert.equal(input[key], validEnv[key]);
+  for (const key of Object.keys(validEnv) as (keyof typeof validEnv)[])
+    assert.equal(input[key], validEnv[key]);
   if (result.ok) {
     assert.deepEqual(Object.keys(result.value).sort(), [
       "databaseUrl",

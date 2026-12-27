@@ -2439,6 +2439,82 @@
         "packages/contracts/test/modes.test.mjs",
         "tests/architecture-controls/test_modes_records.py"
       ]
+    },
+    {
+      "id": "DEC-0090",
+      "revision": 1,
+      "boundary": "packages/config/README.md",
+      "old_sha256": "de077535d8f5899a3bc084384d999f8c95c6f634935bccd5beef86431bb2caf8",
+      "new_sha256": "19fcd17bd1d866c397e23a2c826b74a87f950bb5f911e186408eda58aecd98bb",
+      "rationale": "Document which Discord credentials each service reads and when startup must stop.",
+      "alternatives": [
+        "Leave service owners to infer the startup checks from the parser."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md",
+        "planning/configuration-contract.md"
+      ],
+      "test_evidence": [
+        "packages/config/test/service-profiles.test.ts",
+        "tests/architecture-controls/test_discord_config_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0091",
+      "revision": 1,
+      "boundary": "packages/config/src/index.ts",
+      "old_sha256": "29a16bd7446b6157b9b3098c28a0314ee770db6ecf06b5a5df308cfde190a63c",
+      "new_sha256": "c9b3929d0f8e15842769127bc050135a17ad0b58c8c93e627547fd7f04f3a113",
+      "rationale": "Validate Discord inputs separately by service so each profile reads only its own credentials and failures expose only key names.",
+      "alternatives": [
+        "Require all Discord credentials in one shared configuration result."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md",
+        "planning/configuration-contract.md"
+      ],
+      "test_evidence": [
+        "packages/config/test/service-profiles.test.ts",
+        "tests/architecture-controls/test_discord_config_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0092",
+      "revision": 1,
+      "boundary": "packages/config/test/config.test.ts",
+      "old_sha256": "3aa52c34d8723bd05d49d107cd916c8ef985e91866f39a4705834626b16a8a5f",
+      "new_sha256": "d6532a012a4226207372240ae76e53fd76abbd4bc068cde9d1e8a18468207e1c",
+      "rationale": "Keep the original five-field parser checks scoped to its fixture as the diagnostic key set grows.",
+      "alternatives": [
+        "Maintain a separate explicit union of the five original keys."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md",
+        "planning/configuration-contract.md"
+      ],
+      "test_evidence": [
+        "packages/config/test/config.test.ts",
+        "tests/architecture-controls/test_discord_config_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0093",
+      "revision": 1,
+      "boundary": "packages/config/test/service-profiles.test.ts",
+      "old_sha256": null,
+      "new_sha256": "f543a99c84d8ce46e7d01f50b3cf05588ecf74145c74025fadff2a4114630781",
+      "rationale": "Check both profiles directly for credential isolation, input preservation and names-only failures.",
+      "alternatives": [
+        "Rely on later service startup tests for Discord validation coverage."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md",
+        "planning/configuration-contract.md"
+      ],
+      "test_evidence": [
+        "packages/config/test/service-profiles.test.ts",
+        "tests/architecture-controls/test_discord_config_records.py"
+      ]
     }
   ]
 }
