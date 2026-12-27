@@ -48,10 +48,10 @@ These Python runs used only local fixtures. They establish the candidate baselin
 ### Related decisions
 
 - [ADR 0100](0100-identity-membership-sessions.md) governs current identity, session and membership evidence for D2, D3 and D8.
+- [ADR 0120](0120-api-and-bot.md) governs API routes, Discord interaction admission and receipt reconciliation for D2–D4.
 - [ADR 0200](0200-realtime-protocol-and-contracts.md) defines element revisions, tombstones and atomic compounds for D2.
 - [ADR 0202](0202-modes-and-presentation.md) supplies the mode, presentation, request eligibility, cleanup and `presentationEpoch` rules for D2, D5, D6 and D7. Apply both its transition guards and the action permissions below.
 - [ADR 0301](0301-limits-retention-and-audit.md) defines the installation lifecycle, uninstall fence and purge rules used below.
-- ADR 0120 (API and bot) is pending and not yet merged. D2 defines when a bot interaction may leave a private anti-replay admission row and what it records.
 
 ## Alternatives and decision
 
@@ -104,6 +104,8 @@ Throughout this ADR, guild scope means the verified pair `(guildId, installation
 
 Each decision is evaluated once, inside the transaction at the commit fence (or at the protected read release), using facts read under the documented lock order. Any earlier check outside the fence is only an early rejection and never grants anything. Deny is the result of every missing, unknown, stale or unavailable fact.
 
+Step 1 validates closed Guildboard commands. ADR 0120 handles the extensible Discord envelope separately and ignores unknown additive Discord fields. At the transport boundary conceal step 6 board read denials as `NOT_FOUND` for HTTP and bound sockets and use the same generic ephemeral denial as for missing boards on Discord. The table and abuse cases give policy outcomes before transport mapping.
+
 Board-scoped actions run the applicable steps in order and stop at the first failure or settled outcome. For every board command, apply GB-T0.S1 §5 and GB-T5.S1 §§3 and 5 under the shared board and policy fence after current read authorization. No early rejection may skip receipt reconciliation on the basis of a new-write rule.
 
 | # | Check | Outcome |
@@ -134,17 +136,21 @@ For an `edit`, the server derives the entire compound from the command and curre
 
 Recheck current read authority at the serialized release fence for every protected result, including both outcomes of 7a, absence results and new acknowledgements. For board reads that require an additional capability (such as `policy.inspect` requiring `moderate`), recheck that capability alongside current read authority at the serialized release fence. If read access fails, return the same denial regardless of receipt existence or digest match. A historical receipt proves acceptance only in its original lineage. Release a new acknowledgement only after durable commit. On a uniqueness or serialization race, roll back and retry from step 1 within T5 bounds using the original identity, digest and preconditions.
 
-Guild-scoped control actions (mapping changes, guild lockdown, recovery cancel) use the same order with these changes: step 3 checks the verified guild installation without a board selector, step 5 needs a current guild member and no board, skip the board read and lineage checks in steps 6–7c and retain the applicable registry and interaction rules, and the generation in step 12 has no board component.
+Guild-scoped control actions (mapping changes, guild lockdown, recovery cancellation and withdrawal, setup and recovery) use the same order with these changes: step 3 checks the verified guild installation without a board selector, step 5 needs a current guild member and no board, skip the board read and lineage checks in steps 6–7c and retain the applicable registry and interaction rules, and the generation in step 12 has no board component.
 
 Guild-scoped reads run steps 1–5 with the same guild-only scope and membership checks as guild controls. Skip step 6 and enforce step 7 before resolving any protected data. For `recovery.inspect`, use strict evidence (D8) and recheck `configure` in the verified guild at the serialized release fence, even for an empty result. If the member lacks `configure` at step 7, return `FORBIDDEN` without revealing whether a proposal exists. Reads stop here without running command steps.
 
-`recovery.cancel` checks either form of eligibility at step 9 before resolving the proposal. For a caller who relies on Discord eligibility, it checks the proposer at step 11. Initial setup creates policy and generation as specified in D3.
+For guild mutations, including `board.create`, replace board reconciliation with ADR 0120 §3 after step 5. Within the verified installation, use `(guildId, actorUserId, kind, operationId)` with distinct action kinds. For the original actor's own board-free outcome, check current membership and action-specific visibility before receipt lookup and again at serialized release. Use strict evidence. For HTTP, mapping set, mapping remove and recovery cancel require `configure`. Recovery withdrawal and `/setup` require current D3 item 3 eligibility. Visibility is independent of the current proposal or mapping targeted by the command and of the original write preconditions. Deny without revealing receipt state on loss of authority. Under the guild fence, apply the inventory, digest and coverage checks of steps 7a–7b before testing new-write rules. Only a proven miss proceeds. Freeze the setup stage and proposal identity at admission so a retry cannot become a different action.
+
+For `board.create`, freeze the new board ID before receipt access. Under ADR 0120 §3 require current board read on the frozen target before lookup or release of any creation outcome. Only independent lifecycle and recovery proof that the target has never existed and the operation has never committed permits a fresh creation under `configure`. Conceal deleted or unreadable targets and fail closed on uncertainty.
+
+`recovery.withdraw` checks Discord eligibility at step 9 before resolving the proposal and checks the proposer at step 11. Initial setup creates policy and generation as specified in D3.
 
 Callers use a server session or a verified signed bot interaction. For an interaction, steps 2 and 3 use the verified interaction. The guild is the signed `guild_id`. Before admission, require the signed guild invocation and installation checks of D3 item 2 for every bot command. When verified evidence shows loss of guild membership or access to the session channel, end the session and return `UNAUTHENTICATED` at step 2. Step 5 still returns `NOT_FOUND` for a hidden board and for an interaction from a caller who is no longer a member. If the fence transaction finds stale evidence, roll it back, refresh evidence outside the transaction and rerun the fence once.
 
 Public outcomes use only the codes already in GB-T0.S1 §4. Denials carry no protected data, tenant detail, rank, receipt or raw claim. A refusal makes no command or broadcast change, advances no counter and creates no command audit event. Bounded denial telemetry follows T9.
 
-For a bot interaction, preserve the original command context in a private anti-replay admission row. After verifying the signature, envelope and provenance, record first admission before the current-read check. Bind it to the verified interaction's scoped operation identity, request digest, expected policy generation and board lineage where applicable. Retries keep the original binding. Failed authentication or provenance creates no admission row. This private anti-replay row is the only durable write a refused interaction may leave. It grants no authority and creates no command receipt, audit event or board or policy change. Current read authority is required to disclose a protected receipt or digest conflict.
+ADR 0120 §3 supersedes the earlier T8 read-denied admission order. For a bot interaction, preserve the original command context in a private anti-replay admission row. Verify signature, envelope, provenance and interaction age under ADR 0120 §§2–3. For board targets require current scoped read before first admission, including both the invocation and current targets for implicit selectors. For setup and creation use their respective gates above. Under the scope fence prove continuity from invocation and check recovery coverage before recording a new binding. Failed scope or continuity checks leave no new admission row. Recheck authority before receipt access and release even when admission succeeded. Bind it to the verified interaction's scoped operation identity, request digest, expected policy generation and board lineage where applicable. Retries keep the original binding. Failed authentication or provenance creates no admission row. A later denial may retain the private binding and ADR 0120 reply delivery metadata only within their retention limits. The binding grants no authority and creates no command receipt, audit event or board or policy change. Current read authority is required to disclose a protected receipt or digest conflict.
 
 Action registry (anything not listed is denied):
 
@@ -166,14 +172,15 @@ Action registry (anything not listed is denied):
 | `policy.inspect` (active grants, pending draw requests, restrictions) | board | `moderate` | none |
 | `policy.mapping.set`, `policy.mapping.remove` | guild | `configure` | D4 rules |
 | `recovery.inspect` | guild | `configure` | pending proposal in this guild |
-| `recovery.cancel` | guild | `configure`, or fresh Discord owner or Administrator evidence (D3 items 1 to 3) | pending proposal in this guild. The Discord eligibility path is limited to its proposer |
+| `recovery.cancel` | guild | `configure` | pending proposal in this guild |
+| `recovery.withdraw` | guild | fresh Discord owner or Administrator evidence (D3 item 3) | the actor's pending proposal in this guild |
 | `board.create` | guild | `configure` | none |
 | `board.default.set` | board | `configure` | board of this guild |
 | `audit.read` | guild or board | `configure`, and T9 audit access rules | none |
 | `setup`, `recovery.propose` | guild | fresh Discord owner or Administrator evidence (D3 items 1 to 3) | none |
 | `recovery.confirm` | guild | fresh Discord owner or Administrator evidence (D3 items 1 to 3) | the actor's pending proposal in this guild (D4) |
 
-`moderate` or `configure` suffices only for engaging a board lockdown (`lockdown.engage`). Mode, lock, presenter and board policy-inspection actions require `moderate` (`canModerateBoard` in ADR 0202 Matrix B); `configure` alone is denied (`FORBIDDEN`). The Discord eligibility alternative for `recovery.cancel` confers authority only for cancelling the proposer's own pending proposal.
+`moderate` or `configure` suffices only for engaging a board lockdown (`lockdown.engage`). Mode, lock, presenter and board policy-inspection actions require `moderate` (`canModerateBoard` in ADR 0202 Matrix B); `configure` alone is denied (`FORBIDDEN`). The Discord eligibility for `recovery.withdraw` confers authority only for cancelling the proposer's own pending proposal.
 
 ### D3. The first administrator and `/setup`
 
@@ -185,8 +192,8 @@ Uninstall fences the installation. Preserve mappings for use only on verified re
 
 1. The interaction is authentic by the T8 rules: Ed25519 signature over timestamp plus raw body, expected application, timestamp inside the accepted window, and a stable operation identity (T8-D4). Use D2 admission and receipt rules on replay. A replay of an accepted setup makes no second change and returns the original outcome when current authority permits its release.
 2. Require a signed guild invocation (`context == 0`) with a valid `guild_id` and invoking `member`. Separately verify the authorizing guild installation (T8-D3, D5). The signed `authorizing_integration_owners["0"]` must equal the signed `guild_id`. Reject direct messages and missing or mismatched guild installations before admission, even when a user installation supplies guild context. Before admission, bind the invocation to the current installation using trusted server lifecycle evidence. Command options cannot override this binding.
-3. The invoker is the guild owner or holds Discord's Administrator permission. Manage Guild, Manage Roles and every other permission are not enough. Evidence is one of these, taken from trusted data only:
-   - the signed payload's `member.permissions` (T8-D5) contains the Administrator bit at issuance and the server obtains strict evidence of current Administrator permission under D8, or
+3. The invoker is the guild owner or holds Discord's Administrator permission. Manage Guild, Manage Roles and every other permission are not enough. Use only fresh, strict, compatible server-side ADR 0100 evidence at admission and commit for eligibility and target roles. Ignore interaction `member.permissions` and `data.resolved.roles`. Require one of the following.
+   - The server obtains strict evidence of current Administrator permission under D8 from current guild membership and roles. Parse validated decimal permission strings from server-fetched role definitions as `BigInt` and test the Administrator bit, or
    - the invoker's user ID equals the guild owner ID obtained by the server from Discord.
    The numeric value of the Administrator bit is not asserted in this ADR. The implementer pins it from the official permissions page (T2-D1) in a test. Bitsets are strings and need big-integer handling (T2-D1, T8-D6). If no evidence source can be shown to work against real Discord (U1, U2), setup stays disabled. It fails closed, and no other way in is added.
 4. The command names a bounded set of role mappings, with at least one role mapped to administrator. A malformed role ID gives `INVALID_MESSAGE` at D2 step 1. After checking eligibility, verify each role using a strict server-side lookup scoped to this guild (U6). If trusted evidence shows a well-formed role ID is absent from the verified guild, return `NOT_FOUND` whether the role is unknown or belongs to another guild. Unavailable evidence gives `DEPENDENCY_UNAVAILABLE`. Any failure rejects the whole set without command effects.
@@ -231,7 +238,7 @@ Bind the proposal to its originating installation. Callers may inspect, cancel o
 
 During the delay and until confirmation, cancellation or expiry, a current administrator can use `recovery.inspect` to see the proposed administrator role IDs, proposer, proposal time, due time and expiry. Return an empty result to an authorized caller if no proposal is pending at release. Discord eligibility or proposer status alone never grants this read.
 
-Any current administrator (`configure`) can use `recovery.cancel` on a pending proposal in their guild. The proposer can use `recovery.cancel` without `configure` by satisfying D3 items 1 to 3 again in a fresh signed interaction. With that evidence, a different eligible Discord user still needs `configure` to cancel. Cancellation clears the proposal at the fence, allowing a new proposal. The original proposal can no longer be confirmed. Every proposal, cancellation and confirmation is audited.
+Any current administrator (`configure`) can use `recovery.cancel` through `POST /v1/guild/recovery/cancel` on a pending proposal in their guild. The proposer can use `recovery.withdraw` without `configure` through `POST /v1/guild/recovery/withdraw` by satisfying D3 item 3 again. Both routes require a current server session and bind the specific proposal so a retry cannot clear a replacement. With that evidence, a different eligible Discord user still needs `configure` to cancel. Either action clears the proposal at the fence, allowing a new proposal. The original proposal can no longer be confirmed. Every proposal, cancellation, withdrawal and confirmation is audited.
 
 Recovery replaces only administrator mappings. An administrator replacement that would overwrite a mapping at another level conflicts. The replacement grants the D1 capabilities for administrator mappings. Existing lockdowns stay in force and recovery issues no temporary grants. After recovery, routine mapping changes follow the self-effect rule again.
 
@@ -409,7 +416,7 @@ Each must become a test (see "Consumer handoffs and acceptance"). Refused cases 
 
 ### Failure behaviour
 
-Unknown action, unknown level, unknown field, missing or stale evidence, missing time, missing generation, unavailable audit path and unverifiable interaction all deny without command effects. Apply the D2 admission rule only after verifying the interaction. After a timeout or interruption with an unknown commit outcome, rerun D2 with the original identity, digest and preconditions. A committed write stays durable when its acknowledgement is denied.
+Unknown action, unknown level, unknown Guildboard command field, missing or stale evidence, missing time, missing generation, unavailable audit path and unverifiable interaction all deny without command effects. Apply the D2 admission rule only after verifying the interaction. After a timeout or interruption with an unknown commit outcome, rerun D2 with the original identity, digest and preconditions. A committed write stays durable when its acknowledgement is denied.
 
 ### Security effects
 
@@ -435,8 +442,8 @@ The dated observation below provides limited evidence for U2 and U5. All Discord
 
 | ID | Unproven statement | Test that would prove it |
 | --- | --- | --- |
-| U1 | The signed `member.permissions` of a Discord Administrator contains the Administrator bit at issuance | Invoke a test command as an Administrator-role member, an owner, a Manage-Guild-only member and an ordinary member. Record the permission strings, with IDs removed. |
-| U2 | The guild owner can be identified, either through U1 or through an owner ID that the bot can read with no extra permission | Same guilds. Record both the payload and the lookup result. |
+| U1 | The server can establish current Administrator permission from compatible member and role lookups | Compare an Administrator-role member, a Manage-Guild-only member and an ordinary member. Revoke the role between invocation and commit and verify denial despite the original interaction hints. |
+| U2 | The bot can read the current guild owner ID with no extra permission | In both guilds compare the server lookup with known owner and non-owner invocations. |
 | U3 | `/setup` with default member permission `"0"` is hidden from ordinary members and the backend check still holds when a guild enables it for them | Registration and invocation test, including a guild override. |
 | U4 | Replays follow D2. Late commands, direct messages and commands without a matching guild installation fail before admission | Probe real T8 delivery. Compare a matching guild installation with a user-only installation with `guild_id` and `member`. Check rejection of missing or mismatched guild installation IDs in `authorizing_integration_owners` and absence of admission rows for failed provenance. |
 | U5 | How a member's role list represents an implicit "everyone" role | Fetch member objects in the test guilds. |
@@ -476,11 +483,11 @@ No reviewer or consumer has approved this ADR. Fresh independent review, consume
 - For every row of the D2 registry: allow and deny at each authorization boundary, with the capability levels and combinations from D1 (including unions, and no-capability members).
 - Each abuse case above, with assertions that a refused request changes no revision, receipt, event, outbox, counter, grant, audit row or broadcast.
 - With fresh evidence of guild departure or loss of session-channel access, verify session termination and `UNAUTHENTICATED`. For strict evidence, exercise a lookup already in flight when the action arrives. For bounded evidence, check expiration at the default deadline and a shorter configured deadline, and enforce the 60-second ceiling. Verify that user OAuth requests only `identify` and the bot supplies authorization evidence.
-- For private interaction admission, verify no row on failed authentication or provenance. A first authenticated, provenance-valid invocation denied read may leave only the private row. Exercise retries with identical and changed bytes, including after restore. Verify that they keep the original binding and that current-read denial hides receipts and digest conflicts.
+- For private interaction admission, verify no row on failed authentication or provenance. Verify no new row on initial read denial or missing continuity proof. Revoke read after admission and verify no command effects. Exercise retries with identical and changed bytes, including after restore. Verify that they keep the original binding and that current-read denial hides receipts and digest conflicts.
 - Delete a subject with M above F, then one below the new floor. Verify removal of both links, race rejoin against retirement, and restore a backup taken before deletion. Verify no erased link returns from backup. After fresh rejoin, both sums must exceed all prior values and pre-deletion commands reaching step 7c or 12 must fail with `POLICY_STALE`. Repeat at counter exhaustion and verify erasure without reuse.
 - Fence races: revoke versus edit, grant expiry versus edit, role removal versus edit, lockdown versus edit, two setups, mapping change versus mapping change. The fence must hold with several workers.
 - Failure cases: Discord unavailable, evidence expired, missing time, audit unavailable, restore from backup with missing high-water marks (stay isolated), crash between evidence update and write.
-- Setup and recovery: all of D3 and D4, including replay, early and late confirm, cancel and lost eligibility. Test the step 13 guard separately with a proposed mapping set lacking an administrator and expect `CONFLICT`.
+- Setup and recovery: all of D3 and D4, including replay, early and late confirm, cancel, proposer withdrawal and lost eligibility. Retry each guild action after its preconditions change, then revoke outcome visibility before lookup and before release. Verify action isolation, no duplicate effects and no disclosure after revocation. Test the step 13 guard separately with a proposed mapping set lacking an administrator and expect `CONFLICT`.
 - Cross-tenant: forged and guessed guild, board, grant, role and mapping IDs return the same `NOT_FOUND` as unknown IDs. For otherwise authorized approval, denial and withdrawal in verified scope, compare foreign and unknown `requestId` values with no local match. Both give `CONFLICT` without probing other scopes. Verify a matching local request succeeds even if another scope uses the same ID.
 
 ## Consequences and follow-up

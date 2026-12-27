@@ -235,13 +235,17 @@ class RolesDecisionGuards(unittest.TestCase):
         order = section('### D2. Order of checks and public outcomes')
         recovery = section('### D4. Changing and recovering mappings')
         self.assertEqual(row(order, '`recovery.cancel`')[1:], [
-            'guild',
-            '`configure`, or fresh Discord owner or Administrator evidence (D3 items 1 to 3)',
-            'pending proposal in this guild. The Discord eligibility path is limited to its proposer',
+            'guild', '`configure`', 'pending proposal in this guild',
         ])
-        self.assertIn('checks either form of eligibility at step 9 before resolving the proposal', order)
+        self.assertEqual(row(order, '`recovery.withdraw`')[1:], [
+            'guild', 'fresh Discord owner or Administrator evidence (D3 item 3)',
+            "the actor's pending proposal in this guild",
+        ])
+        self.assertIn('checks Discord eligibility at step 9 before resolving the proposal', order)
         self.assertIn('checks the proposer at step 11', order)
-        self.assertIn('The proposer can use `recovery.cancel` without `configure`', recovery)
+        self.assertIn('The proposer can use `recovery.withdraw` without `configure`', recovery)
+        for route in ('cancel', 'withdraw'):
+            self.assertIn(f'POST /v1/guild/recovery/{route}', recovery)
         case = row(section('### Abuse cases and expected outcomes'), '39')
         self.assertIn('The pending proposal is cleared', case[-1])
         self.assertIn('a new proposal can be made', case[-1])
@@ -353,11 +357,11 @@ class RolesDecisionGuards(unittest.TestCase):
 
     def test_related_decisions_match_the_adr_index(self):
         related = section('### Related decisions')
-        for number in ('0100', '0200', '0202', '0301'):
+        for number in ('0100', '0120', '0200', '0202', '0301'):
             link = row(INDEX, f'`{number}`')[1].split('](')[1]
             self.assertIn(f'[ADR {number}]({link}', related)
             self.assertNotIn(f'ADR {number} (', related)
-        self.assertIn('ADR 0120 (API and bot) is pending and not yet merged.', related)
+        self.assertNotIn('pending and not yet merged', related)
         self.assertNotRegex(INDEX, r'(?m)^(<<<<<<<|=======|>>>>>>>)')
 
     def test_identity_fence_covers_delayed_losses_and_signed_commands(self):
@@ -425,14 +429,39 @@ class RolesDecisionGuards(unittest.TestCase):
         self.assertIn('Request only the `identify` user OAuth scope. '
                       'The server uses the bot to obtain membership, role and channel-access evidence.', evidence)
 
+    def test_transport_distinguishes_commands_from_discord_envelopes(self):
+        order = section('### D2. Order of checks and public outcomes')
+        self.assertIn('Reject unknown fields', row(order, '1')[1])
+        self.assertIn('ignores unknown additive Discord fields', order)
+        self.assertIn('conceal step 6 board read denials as `NOT_FOUND`', order)
+        self.assertIn('same generic ephemeral denial as for missing boards', order)
+
+    def test_setup_uses_only_server_role_evidence(self):
+        setup = section('### D3. The first administrator and `/setup`')
+        self.assertIn('at admission and commit', setup)
+        self.assertIn('Ignore interaction `member.permissions` and `data.resolved.roles`', setup)
+        self.assertIn('server-fetched role definitions as `BigInt`', setup)
+        self.assertNotIn('at issuance', setup)
+
+    def test_guild_outcome_visibility_and_creation_follow_0120(self):
+        order = section('### D2. Order of checks and public outcomes')
+        for rule in ('(guildId, actorUserId, kind, operationId)',
+                     'before receipt lookup and again at serialized release',
+                     'mapping set, mapping remove and recovery cancel require `configure`',
+                     'withdrawal and `/setup` require current D3 item 3 eligibility',
+                     'independent of the current proposal or mapping',
+                     'require current board read on the frozen target'):
+            self.assertIn(rule, order)
+
     def test_denied_interaction_admission_is_private_and_frozen(self):
         order = ' '.join(section('### D2. Order of checks and public outcomes').split())
-        self.assertIn('After verifying the signature, envelope and provenance, '
-                      'record first admission before the current-read check.', order)
+        self.assertIn('require current scoped read before first admission', order)
+        self.assertIn('Failed scope or continuity checks leave no new admission row', order)
+        self.assertNotIn('record first admission before the current-read check', order)
         self.assertIn('Retries keep the original binding.', order)
         self.assertIn('Failed authentication or provenance creates no admission row.', order)
         self.assertIn('Current read authority is required to disclose a protected receipt or digest conflict.', order)
-        self.assertIn('This private anti-replay row is the only durable write a refused interaction may leave.', order)
+        self.assertIn('A later denial may retain the private binding and ADR 0120 reply delivery metadata only within their retention limits.', order)
         for heading in ('### Abuse cases and expected outcomes', '### Failure behaviour',
                         '### Acceptance tests the consumers must add (before the behaviour)'):
             with self.subTest(heading=heading):

@@ -38,7 +38,12 @@
     "docs/specifications/fixtures/GB-T0-S1-scenarios.json": "d28f682ad3bcd0d82dc6c00a9595e0d7e5d5c87763a61cffbadb882c5ed1a470",
     "infra/godaddy/README.md": "5ca15c3f8873bc1cfd317d362fc159c6feefbc5f7ecd29d8af6ed42f99e3e750",
     "infra/godaddy/nginx/README.md": "1dcedadea8c5529bcc5dcd327e800494dd0ebf66b6a96bc3b3dc746eb4c52309",
+    "infra/godaddy/release/README.md": "5da51fd03dded1df12efae1084bc73bec0547c5c4257b06bee8a8c4f15e0ecb7",
+    "infra/godaddy/release/release.py": "78e00911a0665ee170e8775455ae0dafc974b7e53e760fbd86b962f739d723a2",
     "infra/godaddy/services/README.md": "9e3251638fa6ffd7f009c6c80b592ff2aa8c0dc164a4652c072aee2c3900fe4f",
+    "infra/godaddy/services/guildboard-api@.service": "6a6061325ef04996730abca78b02df8c85557beb39542ae3fc8680c728c8c21b",
+    "infra/godaddy/services/guildboard-backup@.service": "33b3808ec5ff28e07aba1740cea165d682ded3b278081e6e7a6812909e2529ec",
+    "infra/godaddy/services/guildboard-migrate@.service": "c99c8b496fb9cdee933e12294d84906ef90d13ff6478033b727f6530848db2d6",
     "packages/auth/README.md": "47fe83bc4d21274a0a7221d7e1baba3b59010abca489b6c68bb963135eb99f54",
     "packages/auth/package.json": "6231e40c27900f9c77ba9faaf1a9a351c15464bb506bd79cce77c8e87044f3c3",
     "packages/auth/src/index.ts": "9bc09c5598267291cd1ee9db2c66e83c50d173f82cd3ae08753478ad1f68e67d",
@@ -64,9 +69,6 @@
     "packages/contracts/README.md": "ef7d521bc7d7789c60824b1caecf0a63a20b28db0237493f15ab3e4a4b8af1c8",
     "packages/contracts/package.json": "d71f6d03b66ca82470aa423562fa05c9d9ccff0287a206e7632f8ec87b3eb2da",
     "packages/contracts/src/index.ts": "4dfcc050c092af72f214f083b59f40c4e540c802d7a1598a86e82511a6d8c192",
-    "packages/contracts/tsconfig.json": "af814ce87fe9582d3bec5140eab3576e3e58bd9530f8e1b537e229c530c3438d",
-    "infra/godaddy/services/guildboard-api@.service": "6a6061325ef04996730abca78b02df8c85557beb39542ae3fc8680c728c8c21b",
-    "infra/godaddy/services/guildboard-backup@.service": "33b3808ec5ff28e07aba1740cea165d682ded3b278081e6e7a6812909e2529ec",
-    "infra/godaddy/services/guildboard-migrate@.service": "c99c8b496fb9cdee933e12294d84906ef90d13ff6478033b727f6530848db2d6"
+    "packages/contracts/tsconfig.json": "af814ce87fe9582d3bec5140eab3576e3e58bd9530f8e1b537e229c530c3438d"
   }
 }
