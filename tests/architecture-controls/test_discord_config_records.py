@@ -8,16 +8,16 @@ CONTROLS = ROOT / 'docs/architecture-controls'
 
 # Preserve the initial transitions even as later revisions advance the baseline.
 TRANSITIONS = (
-    ('DEC-0066', 'README.md',
+    ('DEC-0069', 'README.md',
      'de077535d8f5899a3bc084384d999f8c95c6f634935bccd5beef86431bb2caf8',
      '19fcd17bd1d866c397e23a2c826b74a87f950bb5f911e186408eda58aecd98bb'),
-    ('DEC-0067', 'src/index.ts',
+    ('DEC-0070', 'src/index.ts',
      '29a16bd7446b6157b9b3098c28a0314ee770db6ecf06b5a5df308cfde190a63c',
      'c9b3929d0f8e15842769127bc050135a17ad0b58c8c93e627547fd7f04f3a113'),
-    ('DEC-0068', 'test/config.test.ts',
+    ('DEC-0071', 'test/config.test.ts',
      '3aa52c34d8723bd05d49d107cd916c8ef985e91866f39a4705834626b16a8a5f',
      'd6532a012a4226207372240ae76e53fd76abbd4bc068cde9d1e8a18468207e1c'),
-    ('DEC-0069', 'test/discord.test.ts',
+    ('DEC-0072', 'test/discord.test.ts',
      None,
      'f543a99c84d8ce46e7d01f50b3cf05588ecf74145c74025fadff2a4114630781'),
 )
@@ -30,6 +30,11 @@ class DiscordConfigRecordsTests(unittest.TestCase):
             with self.subTest(decision_id=decision_id):
                 paths = {r['boundary'] for r in records if r['id'] == decision_id}
                 self.assertEqual(paths, {'packages/config/' + name})
+
+    def test_initial_decision_ids_are_unique_across_packages(self):
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        ids = [r['id'] for r in records if r['revision'] == 1]
+        self.assertEqual(len(ids), len(set(ids)))
 
     def test_service_profile_transitions(self):
         baseline = json.loads((CONTROLS / 'baseline.json').read_text())['boundaries']

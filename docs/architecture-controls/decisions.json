@@ -1181,6 +1181,60 @@
     {
       "id": "DEC-0066",
       "revision": 1,
+      "boundary": "packages/contracts/README.md",
+      "old_sha256": "92993d4801ec3a090a73a255c2d435135e846c2385093e5c93753b09bba09dc4",
+      "new_sha256": "11417dcc3b47c2fcd4312db2b41f09629db0ce84f78b7ff3eff9ffbc9b8018f7",
+      "rationale": "Document which viewport and presence checks the shared validators perform so consumers still enforce session, stream ordering and delivery rules.",
+      "alternatives": [
+        "Leave the caller obligations only in ADR 0200."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/ephemeral.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0067",
+      "revision": 1,
+      "boundary": "packages/contracts/src/index.ts",
+      "old_sha256": "e2878cb2b12b2a1544bd3d6a60f5a4b9fdbfe3a8991e8e15db03d7523f98d891",
+      "new_sha256": "b906c92ddcaee5df994ddda57a79aa7db55ec9c4aa9186a5776c919c22301cf1",
+      "rationale": "Share closed viewport and server presence frame checks across consumers. Check raw viewport decimals before JSON rounding can hide an invalid sequence or out-of-range sample.",
+      "alternatives": [
+        "Validate parsed numbers alone, which loses precision near the protocol limits."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/ephemeral.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0068",
+      "revision": 1,
+      "boundary": "packages/contracts/test/ephemeral.test.mjs",
+      "old_sha256": null,
+      "new_sha256": "d97460a125ac6ab7218eb02666d9dc39e1a628188dc1396fcdac5979a3434113",
+      "rationale": "Exercise valid and invalid ephemeral frames, including duplicate keys and decimal bounds, independently of socket handling.",
+      "alternatives": [
+        "Cover these cases only through transport tests, coupling pure contract checks to server setup."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/ephemeral.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0069",
+      "revision": 1,
       "boundary": "packages/config/README.md",
       "old_sha256": "de077535d8f5899a3bc084384d999f8c95c6f634935bccd5beef86431bb2caf8",
       "new_sha256": "19fcd17bd1d866c397e23a2c826b74a87f950bb5f911e186408eda58aecd98bb",
@@ -1198,7 +1252,7 @@
       ]
     },
     {
-      "id": "DEC-0067",
+      "id": "DEC-0070",
       "revision": 1,
       "boundary": "packages/config/src/index.ts",
       "old_sha256": "29a16bd7446b6157b9b3098c28a0314ee770db6ecf06b5a5df308cfde190a63c",
@@ -1217,7 +1271,7 @@
       ]
     },
     {
-      "id": "DEC-0068",
+      "id": "DEC-0071",
       "revision": 1,
       "boundary": "packages/config/test/config.test.ts",
       "old_sha256": "3aa52c34d8723bd05d49d107cd916c8ef985e91866f39a4705834626b16a8a5f",
@@ -1236,7 +1290,7 @@
       ]
     },
     {
-      "id": "DEC-0069",
+      "id": "DEC-0072",
       "revision": 1,
       "boundary": "packages/config/test/discord.test.ts",
       "old_sha256": null,
