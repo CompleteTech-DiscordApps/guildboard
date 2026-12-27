@@ -603,6 +603,40 @@
       "test_evidence": [
         "tests/verification/test_t10_service_units.py"
       ]
+    },
+    {
+      "id": "DEC-0035",
+      "revision": 1,
+      "boundary": "infra/godaddy/release/README.md",
+      "old_sha256": null,
+      "new_sha256": "5da51fd03dded1df12efae1084bc73bec0547c5c4257b06bee8a8c4f15e0ecb7",
+      "rationale": "Add an offline temporary-directory rehearsal of the T10 release contract; live deployment remains gated on verified adapters and review.",
+      "alternatives": [
+        "Defer the rehearsal until live deployment integration."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t10_release.py"
+      ]
+    },
+    {
+      "id": "DEC-0036",
+      "revision": 1,
+      "boundary": "infra/godaddy/release/release.py",
+      "old_sha256": null,
+      "new_sha256": "78e00911a0665ee170e8775455ae0dafc974b7e53e760fbd86b962f739d723a2",
+      "rationale": "Add an offline temporary-directory rehearsal of the T10 release contract; live deployment remains gated on verified adapters and review.",
+      "alternatives": [
+        "Defer the rehearsal until live deployment integration."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/verification/test_t10_release.py"
+      ]
     }
   ]
 }
