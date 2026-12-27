@@ -1177,6 +1177,84 @@
         "tests/engineering/build.test.mjs",
         "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
       ]
+    },
+    {
+      "id": "DEC-0047",
+      "revision": 2,
+      "boundary": "packages/contracts/src/element.ts",
+      "old_sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+      "new_sha256": "4903d44e51a8163ba62dbbe899765925404833e151dff46c00d4b9ce24992aef",
+      "rationale": "Implement the closed v1 canonical element schema, reciprocal sticky-note scene validator, and duplicate-key-rejecting element JSON parser under ADR 0201 with strict own enumerable data-descriptor, prototype, and indexed-iteration checks.",
+      "alternatives": [
+        "Keep element validation out of @guildboard/contracts and duplicate schema checks across canvas and server consumers."
+      ],
+      "controls": [
+        "docs/adr/0201-canvas-schema-adapter-undo.md",
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/element.test.mjs",
+        "tests/architecture-controls/test_element_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0048",
+      "revision": 2,
+      "boundary": "packages/contracts/src/index.ts",
+      "old_sha256": "e2878cb2b12b2a1544bd3d6a60f5a4b9fdbfe3a8991e8e15db03d7523f98d891",
+      "new_sha256": "458dfccf089ccec674fa9e9b39074349516473a93917576119f3f258534eda64",
+      "rationale": "Share the exact numeric version token classifier from packages/contracts/src/version.ts between envelope parsing and canonical element parsing without changing envelope validation behavior.",
+      "alternatives": [
+        "Duplicate classifyVersion in packages/contracts/src/element.ts."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md",
+        "docs/adr/0201-canvas-schema-adapter-undo.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "packages/contracts/test/element.test.mjs",
+        "tests/architecture-controls/test_element_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0066",
+      "revision": 1,
+      "boundary": "packages/contracts/src/version.ts",
+      "old_sha256": null,
+      "new_sha256": "2d1cc3f6635a5a206f76ca2eeac33bc6dda01bbdff63731cc16485ecb9478628",
+      "rationale": "Extract the exact decimal version token classifier into an internal shared contracts module so both envelope and element JSON parsers reject rounded non-integer versions before JSON.parse.",
+      "alternatives": [
+        "Export classifyVersion from index.ts as part of the public contracts surface or duplicate it in element.ts."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md",
+        "docs/adr/0201-canvas-schema-adapter-undo.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "packages/contracts/test/element.test.mjs",
+        "tests/architecture-controls/test_element_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0067",
+      "revision": 1,
+      "boundary": "packages/contracts/test/element.test.mjs",
+      "old_sha256": null,
+      "new_sha256": "1bd6e31a7f43fb0d1a3ed41b527da05da2b66feec3c6bf0486ea13eeda6e2b90",
+      "rationale": "Test v1 canonical element validation, scene sticky-note reciprocity, raw JSON parsing, fractional indexes, dense array invariants, and accessor/enumerability defenses directly against emitted JavaScript.",
+      "alternatives": [
+        "Append element validator tests to packages/contracts/test/core.test.mjs."
+      ],
+      "controls": [
+        "docs/adr/0201-canvas-schema-adapter-undo.md",
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/element.test.mjs",
+        "tests/architecture-controls/test_element_records.py"
+      ]
     }
   ]
 }

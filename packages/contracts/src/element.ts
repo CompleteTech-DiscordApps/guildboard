@@ -69,14 +69,14 @@ const object = (v: unknown): v is Obj =>
   v !== null &&
   !Array.isArray(v) &&
   (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
-const closed = (v: Obj, keys: string[]): boolean =>
-  Reflect.ownKeys(v).length === keys.length &&
-  keys.every(
-    (k) =>
-      Object.hasOwn(v, k) &&
-      !!Object.getOwnPropertyDescriptor(v, k) &&
-      "value" in Object.getOwnPropertyDescriptor(v, k)!,
-  );
+const closed = (v: Obj, keys: readonly string[]): boolean => {
+  if (Reflect.ownKeys(v).length !== keys.length) return false;
+  for (let i = 0; i < keys.length; i++) {
+    const d = Object.getOwnPropertyDescriptor(v, keys[i]!);
+    if (!d || !d.enumerable || !("value" in d)) return false;
+  }
+  return true;
+};
 const number = (v: unknown, min: number, max: number): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
 const idOrNull = (v: unknown): boolean => v === null || isUuid(v);
@@ -86,14 +86,39 @@ const string = (v: unknown, max: number): v is string =>
   v.length <= max &&
   !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(v);
 const dense = (v: unknown, max: number): v is unknown[] => {
-  if (!Array.isArray(v) || v.length > max || Object.keys(v).length !== v.length) return false;
+  if (
+    !Array.isArray(v) ||
+    Object.getPrototypeOf(v) !== Array.prototype ||
+    v.length > max ||
+    Reflect.ownKeys(v).length !== v.length + 1
+  )
+    return false;
   for (let i = 0; i < v.length; i++) {
-    if (!Object.hasOwn(v, i)) return false;
+    const d = Object.getOwnPropertyDescriptor(v, i);
+    if (!d || !d.enumerable || !("value" in d)) return false;
   }
   return true;
 };
 const coord = (v: unknown): boolean =>
   number(v, -ELEMENT_LIMITS_V1.coordinate, ELEMENT_LIMITS_V1.coordinate);
+const validGroupIds = (v: unknown): boolean => {
+  if (!dense(v, ELEMENT_LIMITS_V1.groups)) return false;
+  const seen = new Set<string>();
+  for (let i = 0; i < v.length; i++) {
+    const id = v[i];
+    if (!isUuid(id) || seen.has(id)) return false;
+    seen.add(id);
+  }
+  return true;
+};
+const validPoints = (v: unknown): boolean => {
+  if (!dense(v, ELEMENT_LIMITS_V1.points) || v.length < 2) return false;
+  for (let i = 0; i < v.length; i++) {
+    const p = v[i];
+    if (!dense(p, 2) || p.length !== 2 || !coord(p[0]) || !coord(p[1])) return false;
+  }
+  return true;
+};
 
 // The leading letter encodes the length of the base-62 integer part.
 const fractionalIndex = (v: unknown): boolean => {
@@ -107,21 +132,36 @@ const fractionalIndex = (v: unknown): boolean => {
   return v.length === integerLength || !v.endsWith("0");
 };
 
+const ELEMENT_TYPES = [
+  "freedraw",
+  "rectangle",
+  "ellipse",
+  "diamond",
+  "line",
+  "arrow",
+  "text",
+] as const;
+
 /** Validates one decoded element. Call the scene validator for reciprocal bindings. */
 export function validateElementV1(value: unknown): value is CanonicalElementV1 {
   try {
     if (!object(value)) return false;
     const v = value;
+    const typeDesc = Object.getOwnPropertyDescriptor(v, "type");
     if (
-      typeof v.type !== "string" ||
-      !["freedraw", "rectangle", "ellipse", "diamond", "line", "arrow", "text"].includes(v.type)
+      !typeDesc ||
+      !typeDesc.enumerable ||
+      !("value" in typeDesc) ||
+      typeof typeDesc.value !== "string" ||
+      !ELEMENT_TYPES.includes(typeDesc.value as ElementTypeV1)
     )
       return false;
+    const type = typeDesc.value as ElementTypeV1;
     const keys = [
       ...common,
-      ...(["line", "arrow", "freedraw"].includes(v.type) ? ["points"] : []),
-      ...(v.type === "text" ? ["text", "containerId"] : []),
-      ...(v.type === "arrow" ? ["startBinding", "endBinding", "elbowed"] : []),
+      ...(type === "line" || type === "arrow" || type === "freedraw" ? ["points"] : []),
+      ...(type === "text" ? ["text", "containerId"] : []),
+      ...(type === "arrow" ? ["startBinding", "endBinding", "elbowed"] : []),
     ];
     if (
       !closed(v, keys) ||
@@ -139,27 +179,20 @@ export function validateElementV1(value: unknown): value is CanonicalElementV1 {
       !number(v.strokeWidth, 0.1, ELEMENT_LIMITS_V1.strokeWidth) ||
       !number(v.opacity, 0, 100) ||
       !fractionalIndex(v.index) ||
-      !dense(v.groupIds, ELEMENT_LIMITS_V1.groups) ||
-      !v.groupIds.every(isUuid) ||
-      new Set(v.groupIds).size !== v.groupIds.length ||
+      !validGroupIds(v.groupIds) ||
       typeof v.isDeleted !== "boolean" ||
       v.link !== null ||
       v.locked !== false ||
       !idOrNull(v.boundTextId) ||
-      (v.type !== "rectangle" && v.boundTextId !== null)
+      (type !== "rectangle" && v.boundTextId !== null)
     )
       return false;
-    if (v.type === "text" && (!string(v.text, ELEMENT_LIMITS_V1.text) || !idOrNull(v.containerId)))
+    if (type === "text" && (!string(v.text, ELEMENT_LIMITS_V1.text) || !idOrNull(v.containerId)))
+      return false;
+    if ((type === "line" || type === "arrow" || type === "freedraw") && !validPoints(v.points))
       return false;
     if (
-      ["line", "arrow", "freedraw"].includes(v.type) &&
-      (!dense(v.points, ELEMENT_LIMITS_V1.points) ||
-        v.points.length < 2 ||
-        !v.points.every((p) => dense(p, 2) && p.length === 2 && p.every(coord)))
-    )
-      return false;
-    if (
-      v.type === "arrow" &&
+      type === "arrow" &&
       (v.startBinding !== null || v.endBinding !== null || v.elbowed !== false)
     )
       return false;
@@ -174,7 +207,8 @@ export function validateElementSceneV1(value: unknown): value is CanonicalElemen
   try {
     if (!dense(value, ELEMENT_LIMITS_V1.sceneElements)) return false;
     const byId = new Map<string, CanonicalElementV1>();
-    for (const v of value) {
+    for (let i = 0; i < value.length; i++) {
+      const v = value[i];
       if (!validateElementV1(v) || byId.has(v.id)) return false;
       byId.set(v.id, v);
     }

@@ -103,3 +103,135 @@ test('arrays reject holes even when named properties restore the key count', () 
  scene.label = 'element';
  assert.equal(validateElementSceneV1(scene), false);
 });
+
+test('arrays reject custom prototypes, symbol or non-enumerable keys, and index getters', () => {
+ class SubArray extends Array {}
+
+ const hiddenScene = [{ type: 'image', link: 'javascript:alert(1)' }];
+ Object.defineProperty(hiddenScene, Symbol.iterator, { value: () => [][Symbol.iterator]() });
+ assert.equal(validateElementSceneV1(hiddenScene), false);
+
+ const badPoints = ['NOT-A-POINT', 'STILL-BAD'];
+ Object.defineProperty(badPoints, 'every', { value: () => true });
+ assert.equal(validateElementV1({ ...element('line'), points: badPoints }), false);
+
+ const badGroups = ['NOT-A-UUID'];
+ Object.defineProperty(badGroups, 'every', { value: () => true });
+ Object.defineProperty(badGroups, Symbol.iterator, { value: () => [id][Symbol.iterator]() });
+ assert.equal(validateElementV1({ ...element('rectangle'), groupIds: badGroups }), false);
+
+ let groupReads = 0;
+ const getterGroups = [];
+ Object.defineProperty(getterGroups, 0, {
+  enumerable: true,
+  configurable: true,
+  get() {
+   groupReads += 1;
+   return groupReads === 1 ? id : 'NOT-A-UUID';
+  },
+ });
+ assert.equal(validateElementV1({ ...element('rectangle'), groupIds: getterGroups }), false);
+ assert.equal(groupReads, 0);
+
+ let pointReads = 0;
+ const getterPoint = [0, 0];
+ Object.defineProperty(getterPoint, 0, {
+  enumerable: true,
+  configurable: true,
+  get() {
+   pointReads += 1;
+   return 0;
+  },
+ });
+ assert.equal(validateElementV1({ ...element('line'), points: [getterPoint, [1, 1]] }), false);
+ assert.equal(pointReads, 0);
+
+ let sceneReads = 0;
+ const getterScene = [];
+ Object.defineProperty(getterScene, 0, {
+  enumerable: true,
+  configurable: true,
+  get() {
+   sceneReads += 1;
+   return element('rectangle');
+  },
+ });
+ assert.equal(validateElementSceneV1(getterScene), false);
+ assert.equal(sceneReads, 0);
+
+ const nonEnumPoint = [0, 0];
+ Object.defineProperty(nonEnumPoint, 0, { value: 0, enumerable: false });
+ nonEnumPoint.extra = 'evil';
+ assert.equal(validateElementV1({ ...element('line'), points: [nonEnumPoint, [1, 1]] }), false);
+
+ const nonEnumPointOnly = [0, 0];
+ Object.defineProperty(nonEnumPointOnly, 0, { value: 0, enumerable: false });
+ assert.equal(validateElementV1({ ...element('line'), points: [nonEnumPointOnly, [1, 1]] }), false);
+
+ const symGroups = [id];
+ symGroups[Symbol('extra')] = 1;
+ assert.equal(validateElementV1({ ...element('rectangle'), groupIds: symGroups }), false);
+
+ const subScene = SubArray.from([element('rectangle')]);
+ assert.equal(validateElementSceneV1(subScene), false);
+ const nullProtoScene = Object.setPrototypeOf([element('rectangle')], null);
+ assert.equal(validateElementSceneV1(nullProtoScene), false);
+ const subGroups = SubArray.from([id]);
+ assert.equal(validateElementV1({ ...element('rectangle'), groupIds: subGroups }), false);
+ const subPoints = SubArray.from([[0, 0], [1, 1]]);
+ assert.equal(validateElementV1({ ...element('line'), points: subPoints }), false);
+ const subTuple = SubArray.from([0, 0]);
+ assert.equal(validateElementV1({ ...element('line'), points: [subTuple, [1, 1]] }), false);
+});
+
+test('objects reject type getters without side effects and reject non-enumerable fields', () => {
+ let typeReads = 0;
+ const mutating = { ...element('rectangle'), extra: 1 };
+ Object.defineProperty(mutating, 'type', {
+  enumerable: true,
+  configurable: true,
+  get() {
+   typeReads += 1;
+   delete mutating.extra;
+   Object.defineProperty(mutating, 'type', { value: 'rectangle', enumerable: true, writable: true, configurable: true });
+   return 'rectangle';
+  },
+ });
+ assert.equal(validateElementV1(mutating), false);
+ assert.equal(typeReads, 0);
+ assert.equal(Object.hasOwn(mutating, 'extra'), true);
+ assert.equal(typeof Object.getOwnPropertyDescriptor(mutating, 'type').get, 'function');
+
+ let plainTypeReads = 0;
+ const getterType = { ...element('rectangle') };
+ Object.defineProperty(getterType, 'type', {
+  enumerable: true,
+  configurable: true,
+  get() {
+   plainTypeReads += 1;
+   return 'rectangle';
+  },
+ });
+ assert.equal(validateElementV1(getterType), false);
+ assert.equal(plainTypeReads, 0);
+
+ const nonEnumType = { ...element('rectangle') };
+ Object.defineProperty(nonEnumType, 'type', { value: 'rectangle', enumerable: false });
+ assert.equal(validateElementV1(nonEnumType), false);
+
+ for (const field of ['x', 'id', 'boundTextId']) {
+  const nonEnum = { ...element('rectangle') };
+  Object.defineProperty(nonEnum, field, { value: nonEnum[field], enumerable: false });
+  assert.equal(validateElementV1(nonEnum), false, field);
+ }
+ const nonEnumText = { ...element('text') };
+ Object.defineProperty(nonEnumText, 'text', { value: 'hello', enumerable: false });
+ assert.equal(validateElementV1(nonEnumText), false);
+
+ const symElement = { ...element('rectangle'), [Symbol('extra')]: 1 };
+ assert.equal(validateElementV1(symElement), false);
+
+ const nonEnumExtra = { ...element('rectangle') };
+ Object.defineProperty(nonEnumExtra, 'extra', { value: 1, enumerable: false });
+ assert.equal(validateElementV1(nonEnumExtra), false);
+});

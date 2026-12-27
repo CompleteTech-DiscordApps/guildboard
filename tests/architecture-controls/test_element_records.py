@@ -1,0 +1,74 @@
+import hashlib
+import json
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+CONTROLS = ROOT / 'docs/architecture-controls'
+
+TRANSITIONS = (
+    (
+        'DEC-0047',
+        2,
+        'packages/contracts/src/element.ts',
+        '8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881',
+        '4903d44e51a8163ba62dbbe899765925404833e151dff46c00d4b9ce24992aef',
+    ),
+    (
+        'DEC-0048',
+        2,
+        'packages/contracts/src/index.ts',
+        'e2878cb2b12b2a1544bd3d6a60f5a4b9fdbfe3a8991e8e15db03d7523f98d891',
+        '458dfccf089ccec674fa9e9b39074349516473a93917576119f3f258534eda64',
+    ),
+    (
+        'DEC-0066',
+        1,
+        'packages/contracts/src/version.ts',
+        None,
+        '2d1cc3f6635a5a206f76ca2eeac33bc6dda01bbdff63731cc16485ecb9478628',
+    ),
+    (
+        'DEC-0067',
+        1,
+        'packages/contracts/test/element.test.mjs',
+        None,
+        '1bd6e31a7f43fb0d1a3ed41b527da05da2b66feec3c6bf0486ea13eeda6e2b90',
+    ),
+)
+
+
+class ElementContractsDecisionTests(unittest.TestCase):
+    def test_element_decision_ids_are_reserved_for_their_boundaries(self):
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        for decision_id, _, path, _, _ in TRANSITIONS:
+            with self.subTest(decision_id=decision_id):
+                boundaries = {r['boundary'] for r in records if r['id'] == decision_id}
+                self.assertEqual(boundaries, {path})
+
+    def test_element_v1_boundary_transitions(self):
+        baseline = json.loads((CONTROLS / 'baseline.json').read_text())['boundaries']
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        for decision_id, revision, path, old, new in TRANSITIONS:
+            with self.subTest(path=path):
+                current = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+                self.assertEqual(baseline.get(path), current)
+                matches = [
+                    r
+                    for r in records
+                    if r['boundary'] == path
+                    and r['old_sha256'] == old
+                    and r['new_sha256'] == new
+                ]
+                self.assertEqual(len(matches), 1)
+                self.assertEqual((matches[0]['id'], matches[0]['revision']), (decision_id, revision))
+                self.assertIn('docs/adr/0201-canvas-schema-adapter-undo.md', matches[0]['controls'])
+                self.assertIn('packages/contracts/test/element.test.mjs', matches[0]['test_evidence'])
+                self.assertIn(
+                    'tests/architecture-controls/test_element_records.py',
+                    matches[0]['test_evidence'],
+                )
+
+
+if __name__ == '__main__':
+    unittest.main()
