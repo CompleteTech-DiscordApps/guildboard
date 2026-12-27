@@ -4,9 +4,9 @@
 **Status: mixed; actual GoDaddy runtime evidence unresolved.** The mandatory
 production target is a GoDaddy Linux VPS with Nginx HTTPS/WSS, private SQL and persistent private assets.
 The [repository foundation](../README.md#foundation-status) has a workspace
-build and pure configuration parser. Activity, API and bot entry points,
-production Nginx and service definitions, and deployable Guildboard artifacts
-still require implementation and verification. The bounded initial-schema
+build and pure configuration parser. Activity, API and bot serving entry points,
+production Nginx configuration, operational service integration and deployable
+Guildboard artifacts still require implementation and verification. The bounded initial-schema
 installer has accepted local evidence, described [below](#initial-schema-local);
 that evidence does not verify deployment or runtime migration integration.
 Record documentation work in [#431](https://github.com/CompleteTech-DiscordApps/guildboard/issues/431)
@@ -19,9 +19,34 @@ See the [T10 infrastructure](workstreams/T10.md), [T11 operations](workstreams/T
 The provider references below were checked read-only on 2026-11-17.
 They describe published behavior. Account availability, compatibility, capacity,
 networking, recovery and release approval require their own evidence.
-All operator commands in this guide are illustrative and unexecuted. Fill in
+The external and VPS-only operator diagnostics in this guide are illustrative and unexecuted. Fill in
 environment-specific values in the restricted change record and run checks
 only under approved staging or production authority.
+
+## What exists and what blocks deployment
+
+The accepted [deployment decision](adr/0402-deployment.md) selects systemd,
+separate staging and production hosts, Nginx ingress and private SQL. Its
+provider-dependent choices still need actual host verification. The following
+files are the current handoff; none is a production deployment procedure:
+
+| Area | Repository file and present capability | Remaining work |
+| --- | --- | --- |
+| Edge | [Nginx fixture and instructions](../infra/godaddy/nginx/README.md); [empty-edge template](../infra/godaddy/nginx/empty-edge.conf.template) | Local loopback fixture returns an empty route. Production TLS, API and WSS routing, access controls and telemetry are not implemented; do not install the fixture on the VPS. |
+| Services | [systemd profiles](../infra/godaddy/services/README.md): [API](../infra/godaddy/services/guildboard-api@.service), [migration](../infra/godaddy/services/guildboard-migrate@.service), [backup](../infra/godaddy/services/guildboard-backup@.service) | Offline profiles reference absent application entry points. Credential loading, readiness, admission, drain and backup integration are not implemented. Do not enable the units. |
+| Release | [offline release model](../infra/godaddy/release/README.md) and [release.py](../infra/godaddy/release/release.py) | Synthetic decisions in temporary directories only; no host deployment, actual route switch or recovery. Protected operational adapters and evidence remain to be built. |
+| Database | [database instructions](../database/README.md), [installer](../database/verify_initial_schema.py), [initial SQL](../database/migrations/0001_initial_innodb.sql) | Empty isolated v0 to v1 only on the specified engines; serving integration, nonempty upgrades and restore are not established. |
+| Configuration | [parser](../packages/config/README.md) and [contract](../planning/configuration-contract.md) | Parser expects environment values; systemd credential-file loading and SQL socket authentication need T1/T5 reconciliation before deployment. Never put secrets in the non-secret unit environment files. |
+| Monitoring and recovery | [operations decision](adr/0302-observability-backup-and-recovery.md), [T11 contract](specifications/GB-T11-S1-sre-operations-contract.md) | The profiles discard stdout and stderr; no operational alerts, backup implementation or verified restore is supplied by them. |
+
+The procedures below are **VPS-only planned operator actions**, except the
+explicitly external DNS/TLS and Discord client checks and the local schema
+evidence. They are acceptance requirements, not commands that the existing
+fixtures can execute. Stop when a prerequisite or operational implementation
+is absent. Platform, data and SRE owners must deliver and review those missing
+parts before staging; the same artifact and approved evidence are required
+before production. For exact release fencing, credential and route reconciliation,
+TLS activation and rollback ordering, use [ADR 0402](adr/0402-deployment.md).
 
 ## Claim status and evidence handoff
 
@@ -47,7 +72,7 @@ review and Maintainer & Documentation coordination.
 | [verification-unresolved](#verification-unresolved) | `unresolved`: the real-environment acceptance scenarios below lack results | Named verifiers under GB-T13.02.01.V1 (#432) |
 
 <a id="preflight-planned"></a>
-## Preflight and stage ownership
+## Preflight and stage ownership (VPS only)
 
 | Responsible role | Required inputs before deployment |
 | --- | --- |
@@ -60,11 +85,11 @@ Missing rights, unsupported versions, unavailable monitoring or backup
 verification, and insufficient measured headroom block rollout. Keep staging
 separate from production by hostname, Discord application and credentials, SQL
 and asset storage. Prove the full sequence on staging before requesting a
-production change window. The [infrastructure scaffold](../infra/godaddy/README.md)
-leaves service supervisor selection to T10.
+production change window. The [service profiles](../infra/godaddy/services/README.md) implement offline
+syntax profiles for the systemd decision, not a runnable service.
 
 <a id="dns-tls-wss-planned"></a>
-## DNS, HTTPS and Activity WSS
+## DNS, HTTPS and Activity WSS (VPS and external verification)
 
 1. Publish the approved A record at the authoritative DNS provider. Publish an
    AAAA record only when the IPv6 ingress, TLS, and firewall path are verified.
@@ -103,6 +128,7 @@ leaves service supervisor selection to T10.
 Illustrative diagnostics for an approved environment. Replace
 `guildboard.example` with the authorized host before use. The DNS and TLS
 checks run from an external verifier. Listener and Nginx checks run on the VPS.
+These are host diagnostics, not repository scripts or evidence of a deployment.
 
 ```sh
 dig guildboard.example A
@@ -118,7 +144,7 @@ listener scope with authorized external reachability checks, and verify
 HTTP redirect behavior and mapped WSS separately.
 
 <a id="private-state-planned"></a>
-## Private SQL, assets and secrets
+## Private SQL, assets and secrets (VPS only)
 
 - Use a local socket, loopback or a restricted private database interface.
   Verify SQL and service ports are inaccessible from public ingress over IPv4
@@ -133,8 +159,10 @@ HTTP redirect behavior and mapped WSS separately.
   so startup cannot create empty replacement data on the root disk. Keep
   assets behind server-side tenant authorization. Verify state and asset
   retrieval across restarts and deploys.
-- Inject secrets through the selected supervisor's protected secret files
-  or approved runtime environment. Use separate service identities and
+- Deliver secrets as root-owned files through systemd `LoadCredential=` as
+  specified in [ADR 0402 D4](adr/0402-deployment.md). The current parser does
+  not load credential files; deployment is blocked until that integration is
+  reconciled and verified. Use separate service identities and
   access per environment. Keep secrets outside Git, images and deploy logs.
   Follow the [configuration contract](../planning/configuration-contract.md)
   and preserve names-only `CONFIG_INVALID` diagnostics. Verify a future service
@@ -171,7 +199,7 @@ operation. The planned release procedure below still requires integrated and
 real-environment verification.
 
 <a id="staged-release-planned"></a>
-## Staged release and migrations
+## Staged release and migrations (VPS only)
 
 1. Verify artifact identity and compatibility with the running build, protocol,
    SQL migration state and asset layout. Hold a single release lock and gate
@@ -199,7 +227,7 @@ real-environment verification.
    Stop rollout if a smoke check, error budget or integrity check fails.
 
 <a id="recovery-planned"></a>
-## Backups, recovery and rollback
+## Backups, recovery and rollback (VPS only)
 
 - Capture a consistent SQL recovery point together with required log ranges,
   matching private assets and their hashes, and the deployment and schema
@@ -229,7 +257,7 @@ real-environment verification.
   reopening traffic, and record the selected procedure and outcome.
 
 <a id="monitoring-planned"></a>
-## Monitoring and failure handling
+## Monitoring and failure handling (VPS only)
 
 Assign owners, alert thresholds and response windows using measured staging
 baselines and approved objectives. Monitor external HTTPS and certificate
