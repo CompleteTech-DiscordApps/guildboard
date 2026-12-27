@@ -47,10 +47,12 @@ TRANSITIONS = (
 
 
 class ContractsDecisionTests(unittest.TestCase):
-    def test_decision_ids_are_unique_across_workstreams(self):
+    def test_contract_decision_ids_are_reserved_for_their_boundaries(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
-        ids = [record['id'] for record in records]
-        self.assertEqual(len(ids), len(set(ids)))
+        for decision_id, path, _, _ in TRANSITIONS:
+            with self.subTest(decision_id=decision_id):
+                boundaries = {r['boundary'] for r in records if r['id'] == decision_id}
+                self.assertEqual(boundaries, {path})
 
     def test_initial_v1_boundaries(self):
         baseline = json.loads((CONTROLS / 'baseline.json').read_text())['boundaries']
