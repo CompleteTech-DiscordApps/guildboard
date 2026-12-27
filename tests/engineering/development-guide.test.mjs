@@ -327,3 +327,62 @@ test("retains partial tab indentation when joining shell lines in a list", () =>
   const guide = "- Example\n\n   ~~~sh\n   npm run split\\\n  \tword\n   ~~~";
   assert.deepEqual(missingScripts(guide, {}), ["split"]);
 });
+
+test("limits fence indentation to three columns inside each container", () => {
+  for (const [prefix, indent] of [
+    ["", ""],
+    ["- ", "  "],
+    ["> ", "> "],
+    ["> - ", ">   "],
+  ]) {
+    for (const marker of ["~~~", "```"]) {
+      const guide = [
+        prefix + marker + "text",
+        indent + "    " + marker,
+        indent + "   " + marker + "\t",
+        "",
+        "Use `npm run missing`.",
+      ].join("\n");
+      assert.deepEqual(missingScripts(guide, scripts), ["missing"], prefix + marker);
+    }
+  }
+});
+
+test("indented code cannot open a fence that hides later examples", () => {
+  for (const prefix of ["    ", "\t", "    > ", "-     ", ">     "]) {
+    const guide = prefix + "~~~text\n\nUse `npm run visible`.";
+    assert.deepEqual(missingScripts(guide, scripts), ["visible"], prefix);
+  }
+  assert.deepEqual(missingScripts("    ~~~sh\n    npm run literal\n    ~~~", {}), []);
+});
+
+test("keeps inline delimiters within their Markdown blocks", () => {
+  for (const [before, after] of [
+    ["- Literal `", "- "],
+    ["1. Literal `", "2. "],
+    ["> - Literal `", "> - "],
+    ["- Literal `", "  * "],
+    ["Literal `", "> "],
+    ["# Literal `", ""],
+    ["Literal `", "## "],
+    ["Literal `\n---", ""],
+    ["Literal `\n***", ""],
+  ]) {
+    const guide = before + "\n" + after + "Use `npm run missing`.";
+    assert.deepEqual(missingScripts(guide, scripts), ["missing"], guide);
+  }
+});
+
+test("folds inline spans across continuation lines in a single item or quote", () => {
+  const guide = "- Use `npm run\n  item`.\n- Try `npm run\nlazy`.\n> Use `npm run\n> quoted`.";
+  assert.deepEqual(missingScripts(guide, scripts), ["item", "lazy", "quoted"]);
+});
+
+test("decodes quoted and escaped npm executables like other shell words", () => {
+  for (const word of ['"npm"', "'npm'", 'n"p"m', "n\\pm"]) {
+    const guide =
+      "`" + word + " run missing`\n~~~sh\n" + word + " run lint && " + word + " test\n~~~";
+    assert.deepEqual(missingScripts(guide, scripts), ["missing"], word);
+    assert.deepEqual(missingScripts(guide, {}), ["lint", "missing", "test"], word);
+  }
+});

@@ -32,7 +32,7 @@ function stripContainers(line, containers) {
   let depth = 0;
   for (const width of containers) {
     if (width === 0) {
-      const quote = line.match(/^[ \t]*> ?/);
+      const quote = line.match(/^ {0,3}> ?/);
       if (!quote) break;
       line = line.slice(quote[0].length);
     } else {
@@ -44,15 +44,29 @@ function stripContainers(line, containers) {
   return { line, depth };
 }
 
-function guideLine(line, containers) {
-  for (;;) {
-    const marker = line.match(/^[ \t]*(?:(>)[ \t]?|(?:[-+*]|\d{1,9}[.)])([ \t]+|$))/);
-    if (!marker) return line;
-    // An empty list marker still requires one column of padding.
-    const width = marker[0].length + (marker[2] === "" ? 1 : 0);
-    containers.push(marker[1] ? 0 : width);
-    line = line.slice(marker[0].length);
+const thematicBreak = /^ {0,3}(?:(?:\* *){3,}|(?:- *){3,}|(?:_ *){3,})$/;
+
+function guideLine(line, containers, inParagraph) {
+  while (!thematicBreak.test(line)) {
+    const marker = line.match(/^ {0,3}(?:(>) ?|(?:[-+*]|(\d{1,9})[.)])( +|$))/);
+    if (!marker) break;
+    const [, quote, number, padding] = marker;
+    if (quote) {
+      containers.push(0);
+      line = line.slice(marker[0].length);
+    } else {
+      // Empty items cannot interrupt prose. Ordered lists must start at one to do so.
+      const empty = line.length === marker[0].length;
+      if (inParagraph && (empty || (number && Number(number) !== 1))) break;
+      // Five or more spaces start indented code after one column of padding.
+      const width =
+        marker[0].length - padding.length + (empty || padding.length > 4 ? 1 : padding.length);
+      containers.push(width);
+      line = line.slice(width);
+    }
+    inParagraph = false;
   }
+  return line;
 }
 
 // Match fences before inline spans so backticks inside other languages stay literal.
@@ -86,8 +100,8 @@ function guideCode(markdown) {
     const { line: content, depth } = stripContainers(expandIndent(raw), containers);
     if (fence) {
       if (depth === containers.length) {
-        const close = content.trim();
-        if (close.startsWith(fence.marker) && /^(`+|~+)$/.test(close)) {
+        const close = content.match(/^ {0,3}(`+|~+)[ \t]*$/);
+        if (close?.[1].startsWith(fence.marker)) {
           endFence();
         } else if (fence.shell) {
           const indent = Math.min(fence.indent, content.length - content.trimStart().length);
@@ -100,9 +114,14 @@ function guideCode(markdown) {
     }
 
     // Keep the enclosing items even when a nested item or quote ends.
+    const continuing = depth === containers.length && paragraph.length > 0;
     containers.length = depth;
-    const line = guideLine(content, containers);
-    const open = line.match(/^[ \t]*(`{3,}|~{3,})(.*)$/);
+    const line = guideLine(content, containers, continuing);
+    // A new container starts a block, even at the same depth as its sibling.
+    // Without a new marker, lazy continuation lines can still belong to the paragraph.
+    if (containers.length > depth) flushParagraph();
+    if (!paragraph.length && line.startsWith("    ")) continue;
+    const open = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
     if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
       flushParagraph();
       fence = {
@@ -110,7 +129,11 @@ function guideCode(markdown) {
         indent: line.indexOf(open[1]),
         shell: shellFences.has(open[2].trim().split(/\s+/)[0].toLowerCase()),
       };
-    } else if (!line.trim()) {
+    } else if (!line.trim() || thematicBreak.test(line) || /^ {0,3}(?:=+|-+) *$/.test(line)) {
+      flushParagraph();
+    } else if (/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line)) {
+      flushParagraph();
+      paragraph.push(line);
       flushParagraph();
     } else {
       paragraph.push(line);
@@ -142,10 +165,10 @@ function* npmCommands(examples) {
       } else if (redirect) {
         // The redirect target isn't an npm argument.
         redirect = false;
-      } else if (words) {
-        words.push(token.replace(/'([^']*)'|"((?:\\.|[^"\\])*)"|\\(.)/g, "$1$2$3"));
-      } else if (token === "npm") {
-        words = [];
+      } else {
+        const word = token.replace(/'([^']*)'|"((?:\\.|[^"\\])*)"|\\(.)/g, "$1$2$3");
+        if (words) words.push(word);
+        else if (word === "npm") words = [];
       }
     }
     if (words) yield words;
