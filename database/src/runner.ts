@@ -108,6 +108,21 @@ function advisoryLockName(database: string): string {
   return `gb.migrate:${digest}`;
 }
 
+export async function isIdleAutocommit(executor: SqlExecutor): Promise<boolean> {
+  // START TRANSACTION leaves @@autocommit enabled. A no-op returns the current
+  // protocol status on both engines without committing or rolling back caller work.
+  const { serverStatus } = await executor.executeStatic("DO 0");
+  const transactionFlags =
+    SERVER_STATUS_IN_TRANS | SERVER_STATUS_IN_TRANS_READONLY | SERVER_STATUS_AUTOCOMMIT;
+  return (
+    serverStatus !== undefined &&
+    Number.isInteger(serverStatus) &&
+    serverStatus >= 0 &&
+    serverStatus <= 0xffff &&
+    (serverStatus & transactionFlags) === SERVER_STATUS_AUTOCOMMIT
+  );
+}
+
 async function preflightSession(
   executor: SqlExecutor,
   expectedDatabase: string,
@@ -134,18 +149,7 @@ async function preflightSession(
       "unsupported engine version, database mismatch, or non-autocommit session",
     );
   }
-  // START TRANSACTION leaves @@autocommit enabled. A no-op returns the current
-  // protocol status on both engines without committing or rolling back caller work.
-  const { serverStatus } = await executor.executeStatic("DO 0");
-  const transactionFlags =
-    SERVER_STATUS_IN_TRANS | SERVER_STATUS_IN_TRANS_READONLY | SERVER_STATUS_AUTOCOMMIT;
-  if (
-    serverStatus === undefined ||
-    !Number.isInteger(serverStatus) ||
-    serverStatus < 0 ||
-    serverStatus > 0xffff ||
-    (serverStatus & transactionFlags) !== SERVER_STATUS_AUTOCOMMIT
-  ) {
+  if (!(await isIdleAutocommit(executor))) {
     throw new MigrationFencedError(
       "PREFLIGHT_FAILED",
       "migration requires an idle autocommit session",

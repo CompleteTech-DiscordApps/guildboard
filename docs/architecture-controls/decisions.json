@@ -1846,6 +1846,99 @@
       "test_evidence": [
         "database/test/transport.test.ts"
       ]
+    },
+    {
+      "id": "DEC-0051",
+      "revision": 3,
+      "boundary": "database/README.md",
+      "old_sha256": "c2212ae94eb75ac3745f76da6f88fe388248895dbf584e8872b7bed236d4cd46",
+      "new_sha256": "56088935c3a23fcccbe49d1d473155220e338809faf4b94e2cb0732121db59fe",
+      "rationale": "Document exclusive session use so no concurrent work can start a transaction during admission.",
+      "alternatives": [
+        "Leave connection ownership implicit."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/engine/migration_engine.ts"
+      ]
+    },
+    {
+      "id": "DEC-0055",
+      "revision": 6,
+      "boundary": "database/src/admission.ts",
+      "old_sha256": null,
+      "new_sha256": "7ab29de4d02b58d3eb68e06c1a6c9e41b23b4b40b5cf433778965fab0a78c63b",
+      "rationale": "Reject unsafe or unknown transaction state before a stale snapshot can conceal journal entries.",
+      "alternatives": [
+        "Rely on reading every row in the current snapshot."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/engine/migration_engine.ts"
+      ]
+    },
+    {
+      "id": "DEC-0062",
+      "revision": 6,
+      "boundary": "database/src/runner.ts",
+      "old_sha256": null,
+      "new_sha256": "d5e4c273f5e74cf714c457b6f92f8e5e3a21e58cc9b3063e65ec4b34784b4070",
+      "rationale": "Share the protocol status check so admission and migration require the same idle session flags.",
+      "alternatives": [
+        "Duplicate the transaction flag checks."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts"
+      ]
+    },
+    {
+      "id": "DEC-0064",
+      "revision": 6,
+      "boundary": "database/test/admission.test.ts",
+      "old_sha256": null,
+      "new_sha256": "6a0321197a94717d7ac34b96bf269383073cd805956cca2aeba49b4fa7c20ddf",
+      "rationale": "Check that both schema versions isolate before reading from unsafe sessions.",
+      "alternatives": [
+        "Test only schema v2."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts"
+      ]
+    },
+    {
+      "id": "DEC-0066",
+      "revision": 4,
+      "boundary": "database/test/engine/migration_engine.ts",
+      "old_sha256": null,
+      "new_sha256": "d21825ff57e6fec8fff9c8983065bf8fa5b9429c0584e4e818245b8c1d706824",
+      "rationale": "Verify isolation on a stale snapshot and confirm the transaction survives until caller rollback.",
+      "alternatives": [
+        "Check only a fresh read after the successor commits."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/engine/migration_engine.ts"
+      ]
     }
   ]
 }

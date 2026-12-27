@@ -1,4 +1,4 @@
-import { verify0001Bootstrap, verifyExactCatalog } from "./runner.js";
+import { isIdleAutocommit, verify0001Bootstrap, verifyExactCatalog } from "./runner.js";
 import { parseUint64 } from "./counters.js";
 import type { SqlExecutor, SqlRow } from "./client.js";
 import {
@@ -21,6 +21,7 @@ export interface StorageAdmissionRequest {
 
 export type AdmissionIsolationReason =
   | "INVALID_REQUEST"
+  | "UNSAFE_SESSION"
   | "QUERY_FAILED"
   | "UNSUPPORTED_ENGINE"
   | "DATABASE_MISMATCH"
@@ -94,6 +95,7 @@ function parseBooleanSetting(value: unknown): boolean | null {
 }
 
 /**
+ * Reserve one dedicated session for the entire check.
  * Verify storage startup/promotion admission per ADR 0300 D1 and D2:
  * - Supported exact engine patch version and expected database
  * - Effective global durability settings: innodb_flush_log_at_trx_commit=1 always,
@@ -132,6 +134,15 @@ export async function verifyStorageAdmission(
     compatibleBinaries.add(binary);
   }
   const expectedGeneration = generation.toUpperCase();
+
+  // A caller's repeatable-read snapshot can hide a committed successor migration.
+  try {
+    if (!(await isIdleAutocommit(executor))) {
+      return isolate("UNSAFE_SESSION", "admission requires an idle autocommit session");
+    }
+  } catch {
+    return isolate("UNSAFE_SESSION", "could not verify transaction status");
+  }
 
   let preflightRow: SqlRow | undefined;
   try {

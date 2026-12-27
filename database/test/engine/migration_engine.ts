@@ -399,11 +399,34 @@ test("clean 0001 -> 0002 upgrade, startup admission, and 0002 schema constraints
           [objectRef, "snapshot", "1", board, proof, digest32, 1024n, null, "installed"],
         ),
       );
-      await session.execute(
-        "INSERT INTO schema_migrations VALUES (3,2,3,UNHEX(?),UNHEX(?),'schema-v3',1,0,1,'planned',UTC_TIMESTAMP(6))",
-        [MIGRATION_0002_DIGEST, GENERATION],
-      );
-      assert.equal((await verifyStorageAdmission(session, request(db, 2))).status, "isolated");
+      const snapshot = await openDatabaseConnection({
+        mode: "socket",
+        socketPath: fixture.socket,
+        database: db,
+        user: fixture.user,
+      });
+      try {
+        await snapshot.executeStatic("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+        await snapshot.executeStatic("START TRANSACTION");
+        const readJournal = () => snapshot.execute("SELECT migration_id FROM schema_migrations");
+        assert.equal((await readJournal()).rows.length, 2);
+        await session.execute(
+          "INSERT INTO schema_migrations VALUES (3,2,3,UNHEX(?),UNHEX(?),'schema-v3',1,0,1,'planned',UTC_TIMESTAMP(6))",
+          [MIGRATION_0002_DIGEST, GENERATION],
+        );
+        const stale = await verifyStorageAdmission(snapshot, request(db, 2));
+        assert.equal(stale.status, "isolated");
+        assert.equal(stale.reason, "UNSAFE_SESSION");
+        // Admission must leave the caller's original snapshot intact.
+        assert.equal((await readJournal()).rows.length, 2);
+        await snapshot.executeStatic("ROLLBACK");
+        assert.equal((await readJournal()).rows.length, 3);
+        const fresh = await verifyStorageAdmission(snapshot, request(db, 2));
+        assert.equal(fresh.status, "isolated");
+        assert.equal(fresh.reason, "MIGRATION_INCOMPLETE");
+      } finally {
+        await snapshot.close();
+      }
       await assert.rejects(
         runMigrations(session, {
           database: db,

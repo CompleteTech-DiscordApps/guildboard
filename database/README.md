@@ -95,7 +95,10 @@ The `@guildboard/database` TypeScript package (`database/package.json`) pins
   (`src/counters.ts`). The generic `DATABASE_URL` parser in `packages/config`
   remains unchanged.
 - **Startup and promotion admission** (`src/admission.ts`):
-  verifies the exact supported engine version, database name, effective global
+  reserve a dedicated connection for the entire check. Admission requires
+  idle autocommit and isolates on active or unknown transaction status without
+  ending caller transactions. It verifies the exact supported engine version,
+  database name, effective global
   durability (`innodb_flush_log_at_trx_commit=1`, `sync_binlog=1` whenever
   `log_bin` is enabled, and MySQL `Innodb_redo_log_enabled=ON`), schema
   identity, storage generation, activated phase, and compatible binary set.

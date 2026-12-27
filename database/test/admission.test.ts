@@ -126,6 +126,7 @@ function makeExecutor(fixture: AdmissionFixture): SqlExecutor {
       throw new Error(`unexpected SQL in admission fixture: ${sql}`);
     },
     async executeStatic(sql: string): Promise<ExecuteResult> {
+      if (sql === "DO 0") return { rows: [], affectedRows: 0, serverStatus: 2 };
       if (sql === "SHOW GLOBAL STATUS LIKE 'Innodb_redo_log_enabled'") {
         if (fixture.mysqlRedoStatus === "throw") {
           throw new Error("access denied");
@@ -483,6 +484,26 @@ function snapshotFixture() {
     compatibleBinarySet: [MIGRATION_0001_BINARY_SET, MIGRATION_0002_BINARY_SET],
   };
   return { executor, request };
+}
+
+for (const version of [1, 2] as const) {
+  test(`schema v${version} requires idle autocommit before any admission reads`, async () => {
+    for (const status of [0, 3, 0x2002, -1, 2.5, 0x10002, undefined, "error"] as const) {
+      const { executor, request } = snapshotFixture();
+      request.expectedSchemaVersion = version;
+      const statements: string[] = [];
+      executor.execute = executor.executeStatic = async (sql) => {
+        statements.push(sql);
+        if (status === "error") throw new Error("probe failed");
+        const result = { rows: [], affectedRows: 0 };
+        return status === undefined ? result : { ...result, serverStatus: status };
+      };
+      const result = await verifyStorageAdmission(executor, request);
+      assert.equal(result.status, "isolated");
+      assert.equal(result.reason, "UNSAFE_SESSION");
+      assert.deepEqual(statements, ["DO 0"]);
+    }
+  });
 }
 
 test("admission snapshots the database before preflight", async () => {
