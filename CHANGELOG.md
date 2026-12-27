@@ -20,3 +20,8 @@
   backoff in research public-input fetch scripts while failing immediately on
   unapproved URLs, redirects, size mismatches and changed digests.
 - No application release or deployment is available.
+
+### Authorization policy
+
+- Add pure request-to-draw and temporary-grant transitions, server-time expiry,
+  cleanup hooks and policy-generation helpers for transaction integrations.

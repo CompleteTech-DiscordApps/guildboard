@@ -33,3 +33,43 @@ restriction kind is checked here; restriction target privilege and mapping
 self-effect require trusted target facts in the consumer. Unknown commands deny.
 Wire schemas, SQL, validation, mode implementation, audit storage and release
 fencing belong to their respective packages and remain to be integrated.
+
+## Temporary grants and requests
+
+`transition` and `activeGrant` are pure internal policy helpers, not command
+handlers. They must only run inside the serialized board/policy transaction,
+with trusted transaction time in milliseconds and fresh server-derived facts.
+The caller must first perform ADR 0110 D2 steps 1–7b, including session,
+installation, visibility, receipt reconciliation and coverage; then derive
+all fields from current trusted evidence. Never take these facts from a client.
+The helper does not implement wire validation, receipt lookup or protected
+release. The caller must authorize each result again at the release fence.
+
+The adapter must atomically commit the returned state with the receipt,
+registered audit record and outbox, or roll all of them back on failure. It
+must serialize concurrent requests with policy changes and edits, allocate
+unique IDs for each lineage, and persist request ID history and rate limits.
+It must supply evidence of recipient eligibility and effective moderation,
+including action restrictions, and fail closed when any evidence is unknown.
+The `GrantStore` interface is only a transaction integration boundary; it has
+no implementation and cannot itself enforce these requirements.
+
+`cleanup` is a building block for lockdown, mode or lineage changes, recipient
+restrictions, mapped role removal and loss of membership, channel access or
+read. The owner of each authority change must apply it to every affected board
+in the same transaction as the appropriate G, B or M increase. For mapping
+changes, include every recipient for whom retained mapped read cannot be
+established. Leaving moderated mode, a new lineage and lockdown clear the whole
+board. `cleanup` deliberately does not increment a counter: the owning change
+must do so exactly once. Removing an unmapped role alone advances M without
+voiding grants. Lifting a restriction or lockdown never restores a grant.
+
+`generation` checks G+B+M for unsigned 64-bit overflow; callers use B=0 for
+guild actions. `retireMember` computes the deletion floor, returning null on
+exhaustion; deletion must still proceed while the affected scope is fenced.
+Restore high-water reconciliation, evidence update processing, expirations
+sweeping, and transaction-wide generation advancement remain integration work.
+Expiry is enforced by `activeGrant` without requiring a sweep. Mode, lineage,
+restrictions, receipt handling, object checks, write and release fences must
+also be enforced by consumers. No Discord, database or socket behavior is
+proven by these functions.
