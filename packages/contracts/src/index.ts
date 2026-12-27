@@ -185,8 +185,8 @@ export function validatePresenceUpdateV1(v: unknown): v is PresenceUpdateV1 {
 }
 
 // Scan JSON before object mapping, comparing decoded member names at every depth.
-function scanVersion(text: string): string | undefined {
-  let token: string | undefined;
+function scanNumbers(text: string): { version?: string; sequence?: string } {
+  const tokens: { version?: string; sequence?: string } = {};
   let i = 0;
   let depth = 0;
   const ws = () => {
@@ -201,7 +201,7 @@ function scanVersion(text: string): string | undefined {
     }
     throw Error("string");
   };
-  const val = (isVersion = false): void => {
+  const val = (field?: "version" | "sequence"): void => {
     ws();
     if (++depth > 128) throw Error("depth");
     const c = text[i];
@@ -218,7 +218,7 @@ function scanVersion(text: string): string | undefined {
           keys.add(k);
           ws();
           if (text[i++] !== ":") throw Error("colon");
-          val(depth === 1 && k === "version");
+          val(depth === 1 && (k === "version" || k === "sequence") ? k : undefined);
           ws();
           if (text[i] !== ",") break;
           i++;
@@ -243,14 +243,15 @@ function scanVersion(text: string): string | undefined {
           text.slice(i),
         );
       if (!match) throw Error("value");
-      if (isVersion) token = match[0];
+      if (field) tokens[field] = match[0];
       i += match[0].length;
     }
     depth--;
   };
   val();
   ws();
-  return i === text.length ? token : undefined;
+  if (i !== text.length) throw Error("trailing data");
+  return tokens;
 }
 
 // Compare the decimal point with the last nonzero digit before JSON.parse rounds.
@@ -267,12 +268,22 @@ function classifyVersion(token: string): "v1" | "unsupported" | "invalid" {
   if (point < end) return "invalid";
   return !sign && point === 1 && digits[0] === "1" ? "v1" : "unsupported";
 }
-function parse<T>(text: string, limit: number, validator: (v: unknown) => v is T): Result<T> {
+function parse<T>(
+  text: string,
+  limit: number,
+  validator: (v: unknown) => v is T,
+  checkSequence = false,
+): Result<T> {
   if (new TextEncoder().encode(text).length > limit)
     return { ok: false, code: "PAYLOAD_TOO_LARGE" };
   try {
-    const token = scanVersion(text);
-    const kind = token === undefined ? "invalid" : classifyVersion(token);
+    const tokens = scanNumbers(text);
+    const kind = tokens.version === undefined ? "invalid" : classifyVersion(tokens.version);
+    if (
+      checkSequence &&
+      (tokens.sequence === undefined || classifyVersion(tokens.sequence) === "invalid")
+    )
+      return { ok: false, code: "INVALID_MESSAGE" };
     if (kind === "invalid") return { ok: false, code: "INVALID_MESSAGE" };
     const v: unknown = JSON.parse(text);
     if (kind === "v1" && validator(v)) return { ok: true, value: v };
@@ -467,7 +478,7 @@ export const validateViewportUpdateV1 = (v: unknown): v is ViewportUpdateV1 =>
 export const validateViewportBroadcastV1 = (v: unknown): v is ViewportBroadcastV1 =>
   viewportFrame(v, "viewport.state");
 export const parseViewportUpdateV1 = (text: string): Result<ViewportUpdateV1> =>
-  parse(text, DEFAULT_SMALL_MESSAGE_BYTES, validateViewportUpdateV1);
+  parse(text, DEFAULT_SMALL_MESSAGE_BYTES, validateViewportUpdateV1, true);
 
 export interface PresenceBroadcastV1 {
   version: 1;
