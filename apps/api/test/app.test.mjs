@@ -139,6 +139,23 @@ test("unknown POST routes return NOT_FOUND before parsing", async (t) => {
   }
 });
 
+test("only exact top-level integer versions get UNSUPPORTED_VERSION", async (t) => {
+  const { app, send, effects } = setup();
+  t.after(() => app.close());
+  for (const token of ["1e400", "9007199254740993", "-1e400", "90071992547409930e-1", "0e-999"])
+    rejection(await send(`{"version":${token},"value":2}`), 400, "UNSUPPORTED_VERSION");
+  rejection(await send('{"value":1e400,"vers\\u0069on":2}'), 400, "UNSUPPORTED_VERSION");
+  for (const payload of [
+    '{"version":9007199254740993.1,"value":2}',
+    '{"version":1e-400,"value":2}',
+    '{"version":1,"value":{"version":1e400}}',
+    '{"version":1,"value":1e400}',
+    '{"version":1e400,"version":1,"value":2}',
+  ])
+    rejection(await send(payload), 400, "INVALID_MESSAGE");
+  assert.equal(effects(), 0);
+});
+
 test("integer validation rejects rounding, overflow and underflow without effects", async (t) => {
   const { app, send, effects } = setup();
   t.after(() => app.close());

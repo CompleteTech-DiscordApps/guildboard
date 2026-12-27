@@ -2657,7 +2657,7 @@
       "revision": 1,
       "boundary": "apps/api/src/app.ts",
       "old_sha256": null,
-      "new_sha256": "2ebb5811922b355b607a5ac91de38bb1b7dcb66ac81f9e86f6d1cc0a1957133b",
+      "new_sha256": "9a2aff38d39669b4f5a3d29500697e8e565dd16733c59dea88e28e16631c7169",
       "rationale": "Provide a non-listening Fastify 5.12.10 factory with bounded JSON parsing, strict non-coercive validation, safe RejectionV1 envelopes, and fail-closed authentication and authorization hooks with no product routes enabled.",
       "alternatives": [
         "Defer the Fastify transport foundation until all product routes, canonical schemas, and identity/policy implementations are complete."
@@ -2675,7 +2675,7 @@
       "revision": 1,
       "boundary": "apps/api/test/app.test.mjs",
       "old_sha256": null,
-      "new_sha256": "bd7a0c9f2767fa29ef07be0f586bb345c91743600811b9d0c83da86c5952a85f",
+      "new_sha256": "cfcf827c2a1fe147bb196543ecd86d92e1dc544c4d94cef7a381c75172c35e7d",
       "rationale": "Exercise the Fastify foundation directly for bounded JSON parsing, fail-closed auth and authorization hooks, routing and parser error envelopes, and zero side effects on rejection.",
       "alternatives": [
         "Defer direct Fastify factory tests until end-to-end product routes exist."

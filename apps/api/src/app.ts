@@ -50,20 +50,14 @@ async function callProvider<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-// Node 24 supplies the original token to the reviver. For numbers that
-// parsed as integers, check that the decimal point leaves only zeroes
-// to its right, without expanding potentially enormous exponents.
-function checkNumber(_key: string, value: unknown, context?: { source?: string }): unknown {
-  if (typeof value !== "number") return value;
-  if (!Number.isFinite(value)) throw invalid();
-  if (!Number.isInteger(value)) return value;
-  if (!Number.isSafeInteger(value) || !context?.source) throw invalid();
-  const [mantissa = "", exponent = "0"] = context.source.split(/[eE]/u);
+// JSON.parse supplies the original numeric token on Node 24. Compare the
+// decimal point with the digits without expanding even overflowing exponents.
+function isExactInteger(source: string): boolean {
+  const [mantissa = "", exponent = "0"] = source.split(/[eE]/u);
   const [whole = "", fraction = ""] = mantissa.split(".");
   const digits = whole + fraction;
   const point = whole.length + Number(exponent);
-  if (/[1-9]/u.test(digits.slice(Math.max(0, point)))) throw invalid();
-  return value;
+  return !/[1-9]/u.test(digits.slice(Math.max(0, point)));
 }
 
 // Check member names before JSON.parse collapses them. Bounds here are local
@@ -99,7 +93,26 @@ function parseJson(bytes: Buffer): unknown {
     }
   }
   if (scopes.length) throw invalid();
-  return JSON.parse(text, checkNumber) as unknown;
+  // The reviver visits children first. Remember the holder so only the root
+  // version takes precedence over payload limits, regardless of member order.
+  const unsupported = new WeakSet<object>();
+  let invalidNumber = false;
+  const body: unknown = JSON.parse(
+    text,
+    function (this: object, key: string, value: unknown, context?: { source?: string }) {
+      if (typeof value !== "number") return value;
+      if (Number.isInteger(value) || !Number.isFinite(value)) {
+        const integer = context?.source && isExactInteger(context.source);
+        if (key === "version" && integer && value !== 1) unsupported.add(this);
+        if (!integer || !Number.isSafeInteger(value)) invalidNumber = true;
+      }
+      return value;
+    },
+  );
+  if (typeof body === "object" && body !== null && unsupported.has(body))
+    throw new Rejection(400, "UNSUPPORTED_VERSION");
+  if (invalidNumber) throw invalid();
+  return body;
 }
 
 export function createApp(options: FoundationOptions): FastifyInstance {
@@ -160,8 +173,8 @@ export function createApp(options: FoundationOptions): FastifyInstance {
     (_request, body, done) => {
       try {
         done(null, parseJson(body as Buffer));
-      } catch {
-        done(invalid(), undefined);
+      } catch (error) {
+        done(error instanceof Rejection ? error : invalid(), undefined);
       }
     },
   );

@@ -36,14 +36,14 @@ TRANSITIONS = (
         'DEC-0099',
         'apps/api/src/app.ts',
         None,
-        '2ebb5811922b355b607a5ac91de38bb1b7dcb66ac81f9e86f6d1cc0a1957133b',
+        '9a2aff38d39669b4f5a3d29500697e8e565dd16733c59dea88e28e16631c7169',
         ('docs/adr/0120-api-and-bot.md',),
     ),
     (
         'DEC-0100',
         'apps/api/test/app.test.mjs',
         None,
-        'bd7a0c9f2767fa29ef07be0f586bb345c91743600811b9d0c83da86c5952a85f',
+        'cfcf827c2a1fe147bb196543ecd86d92e1dc544c4d94cef7a381c75172c35e7d',
         ('docs/adr/0120-api-and-bot.md',),
     ),
 )
