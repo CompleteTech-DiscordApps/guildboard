@@ -1,6 +1,10 @@
 import contextlib
 import importlib.util
 import io
+import re
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 import unittest
 
@@ -31,6 +35,39 @@ class WorksheetTests(unittest.TestCase):
         self.assertIn("Observed focus, name, exact announcement and accepted state:", template)
         self.assertIn("Defect link, severity, owner and reproduction evidence (redacted):", template)
         self.assertEqual(output, worksheet.render(SOURCE))
+
+    def test_indented_rows_keep_all_trials(self):
+        source = SOURCE.replace("| K2 / SR2:", "  | K2 / SR2:", 1)
+        self.assertEqual(worksheet.parse_document(source)[0],
+                         worksheet.parse_document(SOURCE)[0])
+
+    def test_cli_rejects_interrupted_and_malformed_tables_without_output(self):
+        cases = [
+            SOURCE.replace("| K2 / SR2:", "  | K1 / SR2:", 1),
+            SOURCE.replace("| K2 / SR2:", "\nInterruption\n| K2 / SR2:", 1),
+            SOURCE.replace("| K2 / SR2:", "K2 / SR2:", 1),
+            SOURCE.replace("| K2 / SR2:", "\n| K2 / SR2:", 1),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            source_path = Path(directory) / "scenario.md"
+            for source in cases:
+                with self.subTest(source=source):
+                    source_path.write_text(source, encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, str(ROOT / "scripts/verification/t7_case_worksheet.py"),
+                         str(source_path)], capture_output=True, text=True, check=False)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("Cannot generate worksheets:", result.stderr)
+
+    def test_documented_output_location_resolves_fixture_link(self):
+        command = worksheet.__doc__.split("From the repository root: ")[1].splitlines()[0]
+        output_path = ROOT / command.split("> ")[1]
+        output = worksheet.render(SOURCE)
+        link = re.search(r"\[shell index.html\]\(([^)]+)\)", output).group(1)
+        self.assertEqual((output_path.parent / link).resolve(),
+                         (ROOT / "research-fixtures/t7-shell/index.html").resolve())
+        self.assertTrue((output_path.parent / link).is_file())
 
     def test_bad_documents_fail_before_stdout(self):
         cases = [

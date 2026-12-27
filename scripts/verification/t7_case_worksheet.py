@@ -1,6 +1,6 @@
 """Print blank local-fixture observation forms from the T7 scenarios.
 
-From the repository root: python3 scripts/verification/t7_case_worksheet.py > forms.md
+From the repository root: python3 scripts/verification/t7_case_worksheet.py > docs/verification/forms.md
 Optionally supply a scenario document path as the sole argument. No browser or
 external service is contacted; output is written only after validation succeeds.
 """
@@ -52,10 +52,19 @@ def parse_document(document):
         raise ValueError("Malformed task table header")
     trials = []
     seen = set()
+    table_ended = False
     for line in lines[header + 2:]:
-        if not line.startswith("|"):
-            break
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        row = line.strip()
+        if not row.startswith("|"):
+            table_ended = True
+            # A pipe or task label after the table signals a broken row or an
+            # interrupted table, rather than prose following a complete table.
+            if "|" in row or re.match(r"(?:K|SR|P)[0-9]+\s*(?:/|:)", row):
+                raise ValueError("Malformed or interrupted task table")
+            continue
+        if table_ended or not row.endswith("|"):
+            raise ValueError("Malformed or interrupted task table")
+        cells = [cell.strip() for cell in row[1:-1].split("|")]
         if len(cells) != 3 or not all(cells):
             raise ValueError("Malformed task row or missing instructions")
         label, instructions, _source = cells
