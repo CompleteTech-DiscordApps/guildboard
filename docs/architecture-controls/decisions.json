@@ -637,6 +637,144 @@
       "test_evidence": [
         "tests/verification/test_t10_release.py"
       ]
+    },
+    {
+      "id": "DEC-0037",
+      "revision": 1,
+      "boundary": "infra/godaddy/nginx/README.md",
+      "old_sha256": "1dcedadea8c5529bcc5dcd327e800494dd0ebf66b6a96bc3b3dc746eb4c52309",
+      "new_sha256": "81cbb563d50daccbad301540b90ff3f566759142720e6fd7f58a93bfef253af7",
+      "rationale": "Document and exercise the local ADR 0402 empty edge without exposing application routes or claiming deployment readiness.",
+      "alternatives": [
+        "Defer the local empty-edge experiment until host integration."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/infra/test_nginx_empty_edge.py"
+      ]
+    },
+    {
+      "id": "DEC-0038",
+      "revision": 1,
+      "boundary": "infra/godaddy/nginx/empty-edge.conf.template",
+      "old_sha256": null,
+      "new_sha256": "d212d0f3716ad53028aada3df9c5fc84a7c99c4a3707caf2b839218ebc843f6a",
+      "rationale": "Document and exercise the local ADR 0402 empty edge without exposing application routes or claiming deployment readiness.",
+      "alternatives": [
+        "Defer the local empty-edge experiment until host integration."
+      ],
+      "controls": [
+        "docs/adr/0402-deployment.md"
+      ],
+      "test_evidence": [
+        "tests/infra/test_nginx_empty_edge.py"
+      ]
+    },
+    {
+      "id": "DEC-0039",
+      "revision": 1,
+      "boundary": "apps/bot/README.md",
+      "old_sha256": "b0f54638dad3d615fd72f012024921b3348b5c981130cf841e87c38055256bd0",
+      "new_sha256": "96bbbf1b793319809c3a9ce7e7c7f4778a8c4e11f177d92aa9999e069733949f",
+      "rationale": "Record signed interaction intake under ADR 0120; commands remain fail closed pending durable admission.",
+      "alternatives": [
+        "Defer interaction intake until full command admission is integrated."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/bot/test/intake.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0040",
+      "revision": 1,
+      "boundary": "apps/bot/package.json",
+      "old_sha256": "970cb9fcd1984d7d69b2a3c4af00242e54b4762e018f707b427c9a9e479edea3",
+      "new_sha256": "b2f8df79c2c610f98f791f75cafefe7eb10d6099e4a178972fafacd40a659a75",
+      "rationale": "Record signed interaction intake under ADR 0120; commands remain fail closed pending durable admission.",
+      "alternatives": [
+        "Defer interaction intake until full command admission is integrated."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/bot/test/intake.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0041",
+      "revision": 1,
+      "boundary": "apps/bot/src/index.ts",
+      "old_sha256": "9bc09c5598267291cd1ee9db2c66e83c50d173f82cd3ae08753478ad1f68e67d",
+      "new_sha256": "944958943cbe4de7d7a768b6e26803ad311ea1ed584dac4349572e1861eec46b",
+      "rationale": "Record signed interaction intake under ADR 0120; commands remain fail closed pending durable admission.",
+      "alternatives": [
+        "Defer interaction intake until full command admission is integrated."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/bot/test/intake.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0042",
+      "revision": 1,
+      "boundary": "apps/bot/test/intake.test.mjs",
+      "old_sha256": null,
+      "new_sha256": "d78c44ea891f3d21839c73f966d6acd7a5def5aa02e32229efe1ed5029403cbf",
+      "rationale": "Record signed interaction intake under ADR 0120; commands remain fail closed pending durable admission.",
+      "alternatives": [
+        "Defer interaction intake until full command admission is integrated."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/bot/test/intake.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0043",
+      "revision": 1,
+      "boundary": "apps/api/src/limits-profile.ts",
+      "old_sha256": null,
+      "new_sha256": "4efdcd8385460ada0b77c6189d1a24bc5f3d2a31ddded705b1e4527fb0edc646",
+      "rationale": "Represent provisional ADR 0301 limits and fail closed until trusted integration and missing limits are available.",
+      "alternatives": [
+        "Defer all reusable decisions until runtime integration is available."
+      ],
+      "controls": [
+        "docs/adr/0301-limits-retention-and-audit.md",
+        "docs/specifications/GB-T9-S1-security-privacy-contract.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/t9-limits-profile.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0044",
+      "revision": 1,
+      "boundary": "apps/api/src/operation-rate-limit.ts",
+      "old_sha256": null,
+      "new_sha256": "a1b2766114b54aa2372cf7d48a0695c2637206dba01768f30262464b999031ed",
+      "rationale": "Represent provisional ADR 0301 limits and fail closed until trusted integration and missing limits are available.",
+      "alternatives": [
+        "Defer all reusable decisions until runtime integration is available."
+      ],
+      "controls": [
+        "docs/adr/0301-limits-retention-and-audit.md",
+        "docs/specifications/GB-T9-S1-security-privacy-contract.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/t9-limits-profile.test.mjs"
+      ]
     }
   ]
 }
