@@ -89,8 +89,9 @@ export async function sequence(store: Store, command: Command): Promise<Result> 
   // JSON tuple encoding prevents ambiguity between independently verified scopes.
   const key = JSON.stringify([command.scope, command.lineage, command.operation]);
   try {
-    const result = await store.transact(async (tx): Promise<Result> => {
-      if (!(await tx.authorizeRead())) return { status: "denied" };
+    const readDenied = Symbol("read denied");
+    const result = await store.transact(async (tx): Promise<Result | typeof readDenied> => {
+      if (!(await tx.authorizeRead())) return readDenied;
       const receipt = await tx.receipt(key);
       if (receipt)
         return receipt.digest === command.digest
@@ -124,7 +125,7 @@ export async function sequence(store: Store, command: Command): Promise<Result> 
       await tx.commit(key, command.digest, revision, changes);
       return { status: "accepted", revision };
     });
-    if (result.status === "denied") return result;
+    if (result === readDenied) return { status: "denied" };
     return await store.releaseResult(result);
   } catch {
     return { status: "unavailable" };

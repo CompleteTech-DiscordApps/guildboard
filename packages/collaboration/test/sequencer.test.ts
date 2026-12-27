@@ -99,6 +99,21 @@ test("denial precedes receipt lookup, writes and release; retry only needs read"
   assert.equal((await sequence(db, c)).status, "unavailable");
   assert.equal(db.state.revision, 1n);
 });
+test("release failure conceals receipt misses and hits when writes are denied", async () => {
+  const db = new Fake();
+  const saved = command("saved", [create("a")]);
+  await sequence(db, saved);
+  db.write = false;
+  db.release = false;
+  const before = structuredClone(db.state);
+  for (const c of [command("missing", [create("b")]), saved, { ...saved, digest: "other" }]) {
+    assert.deepEqual(await sequence(db, c), { status: "unavailable" });
+    assert.deepEqual(db.state, before);
+  }
+  db.read = false;
+  assert.deepEqual(await sequence(db, saved), { status: "denied" });
+  assert.deepEqual(db.state, before);
+});
 test("conflicts reject the entire compound including tombstone and future base", async () => {
   const db = new Fake();
   await sequence(db, command("a", [create("a"), create("b")]));
