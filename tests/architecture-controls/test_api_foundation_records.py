@@ -12,35 +12,35 @@ ROOT = Path(__file__).resolve().parents[2]
 # Preserve the initial API foundation transitions even when later changes advance the baseline.
 TRANSITIONS = (
     (
-        'DEC-0051',
+        'DEC-0066',
         'apps/api/FASTIFY-LICENSE.txt',
         None,
         '23c91863859171455a536380991b4160fee4e19e2d8dc353ecf7143cc4e53ca2',
         ('docs/adr/0120-api-and-bot.md', 'docs/license-supply-chain-policy.md'),
     ),
     (
-        'DEC-0052',
+        'DEC-0067',
         'apps/api/README.md',
         'cf9cc97a56565e2bf39b01d69b13f85bb6610a248d61400527724df26eef1769',
         '48310e258af114591d899c5da802e31df9b9ef4edc5be5d637ecc0c9fd4e6acd',
         ('docs/adr/0120-api-and-bot.md',),
     ),
     (
-        'DEC-0053',
+        'DEC-0068',
         'apps/api/package.json',
         'eaac38a764a8df617c19d355d35ac3c73cd0c2d529beaea0774e8f01cf6e8029',
         '86c4ede59ab0236625b7c531e1e10fb136b9ba8520030e92379a7f1c515a89eb',
         ('docs/adr/0120-api-and-bot.md',),
     ),
     (
-        'DEC-0054',
+        'DEC-0069',
         'apps/api/src/app.ts',
         None,
         '2ebb5811922b355b607a5ac91de38bb1b7dcb66ac81f9e86f6d1cc0a1957133b',
         ('docs/adr/0120-api-and-bot.md',),
     ),
     (
-        'DEC-0055',
+        'DEC-0070',
         'apps/api/test/app.test.mjs',
         None,
         'bd7a0c9f2767fa29ef07be0f586bb345c91743600811b9d0c83da86c5952a85f',
@@ -52,9 +52,19 @@ TRANSITIONS = (
 class ApiFoundationRecordsTests(unittest.TestCase):
     def test_api_foundation_ids_are_reserved_and_unique(self):
         controls = ROOT / 'docs/architecture-controls'
-        records = json.loads((controls / 'decisions.json').read_text())['records']
+        raw = (controls / 'decisions.json').read_text()
+        for marker in ('<<<<<<<', '=======', '>>>>>>>'):
+            self.assertNotIn(marker, raw)
+        records = json.loads(raw)['records']
         identities = [(r['id'], r['revision']) for r in records]
         self.assertEqual(len(identities), len(set(identities)))
+        for index in range(51, 66):
+            wiring_id = f'DEC-{index:04d}'
+            with self.subTest(wiring_id=wiring_id):
+                boundaries = {r['boundary'] for r in records if r['id'] == wiring_id}
+                self.assertTrue(boundaries)
+                for boundary in boundaries:
+                    self.assertFalse(boundary.startswith('apps/api/'))
         for decision_id, path, _, _, _ in TRANSITIONS:
             with self.subTest(decision_id=decision_id):
                 boundaries = {r['boundary'] for r in records if r['id'] == decision_id}
