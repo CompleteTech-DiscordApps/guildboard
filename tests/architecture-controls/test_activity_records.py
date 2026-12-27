@@ -59,6 +59,10 @@ class ActivityDecisionTests(unittest.TestCase):
             'database/test/transport.test.ts',
             'database/tsconfig.json',
         ]
+        modes = [
+            'packages/contracts/src/modes.ts',
+            'packages/contracts/test/modes.test.mjs',
+        ]
         activity = [
             'apps/activity/README.md',
             'apps/activity/package.json',
@@ -72,7 +76,8 @@ class ActivityDecisionTests(unittest.TestCase):
         for number, boundary in chain(
             enumerate(expected, start=29),
             enumerate(database, start=69),
-            enumerate(activity, start=88),
+            enumerate(modes, start=88),
+            enumerate(activity, start=90),
         ):
             decision = f'DEC-{number:04d}'
             with self.subTest(decision=decision):
@@ -84,8 +89,10 @@ class ActivityDecisionTests(unittest.TestCase):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
         for decision, boundary in (
             ('DEC-0042', 'apps/bot/test/intake.test.mjs'),
+            ('DEC-0046', 'packages/contracts/package.json'),
             ('DEC-0050', 'packages/contracts/test/core.test.mjs'),
             ('DEC-0068', 'packages/contracts/test/ephemeral.test.mjs'),
+            ('DEC-0089', 'packages/contracts/test/modes.test.mjs'),
         ):
             with self.subTest(decision=decision):
                 revisions = [r for r in records if r['id'] == decision and r['revision'] in (1, 2)]
@@ -95,7 +102,7 @@ class ActivityDecisionTests(unittest.TestCase):
 
     def test_scaffold_ids_stay_on_the_same_boundary_across_revisions(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
-        for number in range(88, 96):
+        for number in range(90, 98):
             decision = f'DEC-{number:04d}'
             with self.subTest(decision=decision):
                 boundaries = {r['boundary'] for r in records if r['id'] == decision}
