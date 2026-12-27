@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Validate service-specific Discord configuration with names-only diagnostics.
-
+- Update the GoDaddy guide to map offline infrastructure files and deployment gaps.
 - Add fail-closed signed Discord interaction intake and verified PING handling.
 - Add a local Nginx empty-edge syntax and route experiment for ADR 0402.
 - Add offline systemd service profiles and validation for the planned VPS deployment.
