@@ -11,7 +11,10 @@ const update = (x = 1) =>
     cursor: { x, y: 0 },
     selectedElementIds: [],
   });
-function setup(beforeSend?: (frame: string) => void) {
+function setup(
+  beforeSend?: (frame: string) => void,
+  budgets: { userBytes?: number; boardBytes?: number } = {},
+) {
   let now = 0;
   const denied = new Set<string>();
   const sent: string[] = [];
@@ -25,6 +28,7 @@ function setup(beforeSend?: (frame: string) => void) {
       userBytes: 10000,
       boardMessages: 30,
       boardBytes: 20000,
+      ...budgets,
     },
     () => now,
     (peer, frame, send) => {
@@ -113,6 +117,27 @@ test("validated admission, fresh authorization, scope and refusals have no effec
   assert.match(sent[0]!, /"x":2/);
   assert.equal(room.join({ ...b, id: "foreign", guildId: "2" }), false);
 });
+
+for (const budget of ["userBytes", "boardBytes"]) {
+  test(`updates dropped by ${budget} still count toward the socket limit`, () => {
+    const { room, sent, time } = setup(undefined, { [budget]: 2 * Buffer.byteLength(update()) });
+    assert.equal(room.publish("a", update(1)), true);
+    // Only one more single-digit cursor fits in the shared budget.
+    for (let i = 0; i < 14; i++) assert.equal(room.publish("a", update(10)), false);
+    time(999);
+    assert.equal(room.publish("a", update(2)), false);
+    room.flush("b");
+    assert.equal(sent.length, 1);
+    assert.match(sent[0]!, /"x":1,/);
+
+    // A second socket for the same user can still spend the remaining bytes.
+    assert.equal(room.publish("c", update(3)), true);
+    time(1000);
+    assert.equal(room.publish("a", update(4)), true);
+    room.flush("b");
+    assert.match(sent[1]!, /"x":4,/);
+  });
+}
 
 test("rolling limit, ownership, coalescing and expiry", () => {
   const { room, sent, time } = setup();

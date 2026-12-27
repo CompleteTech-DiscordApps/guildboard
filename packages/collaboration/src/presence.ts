@@ -149,18 +149,20 @@ export class PresenceRoom {
       return false;
     const now = this.now();
     const times = state.times.filter((t) => now - t < 1000);
+    if (times.length >= 15) return false;
+    // Count socket arrivals even when a shared budget rejects the update.
+    state.times = [...times, now];
+
     const charges = this.charges.filter((c) => now - c.at < 1000);
     const bytes = size(raw);
     const user = charges.filter((c) => c.user === state.peer.userId);
     if (
-      times.length >= 15 ||
       user.length >= this.limits.userMessages ||
       user.reduce((n, c) => n + c.bytes, 0) + bytes > this.limits.userBytes ||
       charges.length >= this.limits.boardMessages ||
       charges.reduce((n, c) => n + c.bytes, 0) + bytes > this.limits.boardBytes
     )
       return false;
-    state.times = [...times, now];
     this.charges = [...charges, { at: now, user: state.peer.userId, bytes }];
     const frame = JSON.stringify({
       ...parsed.value,
