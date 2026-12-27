@@ -256,9 +256,9 @@ test("clean package consumers typecheck through fresh transitive declarations", 
   const dir = copy();
   try {
     linkDependencies(dir);
-    fs.writeFileSync(
+    fs.appendFileSync(
       path.join(dir, "packages/canvas/src/index.ts"),
-      "import { CONTRACT_VERSION } from '@guildboard/contracts';\nexport const version: typeof CONTRACT_VERSION = CONTRACT_VERSION;\n",
+      "\nimport { CONTRACT_VERSION } from '@guildboard/contracts';\nexport const version: typeof CONTRACT_VERSION = CONTRACT_VERSION;\n",
     );
     fs.writeFileSync(
       path.join(dir, "apps/activity/src/index.ts"),
@@ -271,6 +271,11 @@ test("clean package consumers typecheck through fresh transitive declarations", 
     assert.ok(fs.existsSync(path.join(dir, "packages/canvas/dist/index.d.ts")));
     const build = run(dir);
     assert.equal(build.status, 0, build.stderr + build.stdout);
+    const canvas = spawnSync(process.execPath, ["packages/canvas/test/serialize.test.mjs"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    assert.equal(canvas.status, 0, canvas.stderr + canvas.stdout);
     const api = spawnSync(
       process.execPath,
       ["--input-type=module", "-e", "import { createApp } from '@guildboard/api/app';"],
