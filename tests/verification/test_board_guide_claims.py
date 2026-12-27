@@ -17,6 +17,34 @@ GUIDE_PATH = "docs/board-user-guide.md"
 REGISTER_PATH = "docs/evidence/GB-T13-02-02-T1-guide-claims.json"
 ANCHOR = re.compile(r'<a\s+id="([a-z0-9-]+)"\s*></a>')
 LINK = re.compile(r'\[[^\]]+\]\(#([a-z0-9-]+)\)')
+LABELED_LINK = re.compile(r'\[([^\]]+)\]\(#([a-z0-9-]+)\)')
+
+# These are documentary expectations, not proof that a candidate behaves so.
+HANDOFF_LABELS = {
+    'Role mapping': 'map-roles', 'board management': 'manage-boards',
+    'Requests and grants': 'drawing-requests', 'Lockdown and modes': 'lock-and-modes',
+    'Drawing': 'join-and-draw', 'save/history': 'save-and-history',
+    'Accessible alternatives': 'accessible-options', 'recovery': 'permission-recovery',
+}
+HANDOFF_GROUPS = {
+    ('map-roles', 'manage-boards'), ('drawing-requests',), ('lock-and-modes',),
+    ('join-and-draw', 'save-and-history'), ('accessible-options', 'permission-recovery'),
+}
+# Each cell must retain scenario-specific actions and observations. This is a
+# deliberately bounded text check; substantive adequacy still needs human review.
+SCENARIOS = {
+    'map-roles': ((r'configures? a valid mapping', r'verif\w* separate accounts', r'creates?, selects? and manages?', r'archive and permitted recovery'),
+                  (r'(?:invalid mapping|unavailable membership)', r'fails closed', r'(?:cross-board|cross-tenant)', r'no protected data', r'no accepted change')),
+    'drawing-requests': ((r'request', r'approval or denial', r'expiry and revocation', r'participant feedback'),
+                         (r'(?:self-approval|wrong board|expired authority)', r'(?:cannot|can no longer) commit after revocation', r'(?:retry|retries) does not grant twice')),
+    'lock-and-modes': ((r'roles across modes', r'lock/unlock', r'presenter designation', r'follow/unfollow and reconnect'),
+                       (r'write with lockdown', r'preserves accepted prior edits', r'fences later writes')),
+    'join-and-draw': ((r'drawing', r'pending-to-saved feedback', r'history', r'undo', r'checkpoint restore', r'accepted state and receipts'),
+                      (r'viewer writes', r'without a committed side effect', r'disconnect', r'no false save or duplicate edit')),
+    'accessible-options': ((r'keyboard', r'screen reader', r'permission/save feedback', r'focus'),
+                           (r'revoked access and reconnect', r'inaccessible tasks', r'without expanding access or exposing content')),
+}
+
 
 
 def table_after(text, heading):
@@ -75,14 +103,24 @@ def verify_claim_handoff(guide, register):
     assert header == ["Claim", "Observe on the candidate", "Denial, interruption or abuse check"]
     covered = []
     for links, positive, negative in rows:
-        targets = LINK.findall(links)
-        assert targets, "handoff row without claim links"
-        assert all(target in workflows for target in targets), "handoff link outside workflow sections"
-        assert re.search(r'\b(?:confirm|verif\w*|observ\w*|exercis\w*|use|check|compare)\b', positive, re.I), "missing observable positive check"
-        assert re.search(r'\b(?:deny|denial|unauthorized|invalid|wrong|interrupt\w*|revok\w*|disconnect\w*|stale|lost|conflict\w*|fail\w*)\b', negative, re.I), "missing denial or interruption check"
-        covered.extend(targets)
+        labeled = LABELED_LINK.findall(links)
+        assert labeled, "handoff row without claim links"
+        assert links == " and ".join(f"[{label}](#{target})" for label, target in labeled), "invalid handoff links"
+        for label, target in labeled:
+            assert label in HANDOFF_LABELS and HANDOFF_LABELS[label] == target, f"handoff label destination mismatch: {label}"
+        covered.extend(target for _, target in labeled)
     assert len(covered) == len(set(covered)), "duplicate handoff link"
     assert set(covered) == set(workflows), "missing workflow handoff link"
+    for links, positive, negative in rows:
+        targets = [target for _, target in LABELED_LINK.findall(links)]
+        # Combined rows have one shared scenario contract, keyed by their first link.
+        assert tuple(targets) in HANDOFF_GROUPS, "unexpected handoff row"
+        for cell, patterns, message in (
+            (positive, SCENARIOS[targets[0]][0], "missing observable positive check"),
+            (negative, SCENARIOS[targets[0]][1], "missing denial or interruption check"),
+        ):
+            assert all(re.search(pattern, cell, re.I) for pattern in patterns), message
+
 
 
 class BoardGuideClaimsTests(unittest.TestCase):
@@ -97,7 +135,7 @@ class BoardGuideClaimsTests(unittest.TestCase):
     def test_missing_second_link_in_combined_row(self):
         guide = self.guide.replace(" and [board management](#manage-boards)", " and board management", 1)
         self.assertNotEqual(guide, self.guide)
-        with self.assertRaisesRegex(AssertionError, "missing workflow handoff link"):
+        with self.assertRaisesRegex(AssertionError, "invalid handoff links"):
             verify_claim_handoff(guide, self.register)
 
     def test_duplicate_explicit_anchor(self):
@@ -125,6 +163,33 @@ class BoardGuideClaimsTests(unittest.TestCase):
             verify_claim_handoff(guide, self.register)
         guide = self.guide.replace("Invalid mapping or unavailable membership evidence fails closed. Wrong guild, unauthorized mapping and cross-board or cross-tenant access reveal no protected data and cause no accepted change. Interrupt a lifecycle action and inspect authoritative state before retrying.", "Scenario pending.", 1)
         with self.assertRaisesRegex(AssertionError, "missing denial or interruption"):
+            verify_claim_handoff(guide, self.register)
+
+    def test_keyword_placeholders_are_not_scenarios(self):
+        _, rows = table_after(self.guide, "## Verification handoff to GB-T13.02.02.V1")
+        for cells in rows:
+            row = "| " + " | ".join(cells) + " |"
+            for index, placeholder, error in (
+                (1, "Verification pending.", "missing observable positive"),
+                (2, "Denial check pending.", "missing denial or interruption"),
+            ):
+                changed = cells.copy()
+                changed[index] = placeholder
+                replacement = "| " + " | ".join(changed) + " |"
+                with self.subTest(claim=cells[0], placeholder=placeholder), self.assertRaisesRegex(AssertionError, error):
+                    verify_claim_handoff(self.guide.replace(row, replacement), self.register)
+
+    def test_swapped_handoff_destinations(self):
+        guide = self.guide.replace("[Requests and grants](#drawing-requests)", "[Requests and grants](#lock-and-modes)")
+        guide = guide.replace("[Lockdown and modes](#lock-and-modes)", "[Lockdown and modes](#drawing-requests)")
+        with self.assertRaisesRegex(AssertionError, "handoff label destination mismatch"):
+            verify_claim_handoff(guide, self.register)
+
+    def test_moved_combined_claim_does_not_share_unrelated_scenario(self):
+        guide = self.guide.replace(" and [board management](#manage-boards)", "", 1)
+        guide = guide.replace("[Requests and grants](#drawing-requests)",
+                              "[Requests and grants](#drawing-requests) and [board management](#manage-boards)", 1)
+        with self.assertRaisesRegex(AssertionError, "unexpected handoff row"):
             verify_claim_handoff(guide, self.register)
 
     def test_mismatched_path(self):
