@@ -55,14 +55,18 @@ def blocks(css):
         pos = end
 
 
-def declarations(body):
-    result = {}
+def declaration_list(body):
+    result = []
     for declaration in body.split(';'):
         if declaration.strip():
             name, value = declaration.split(':', 1)
             name = name.strip()
-            result[name if name.startswith('--') else name.lower()] = value.strip()
+            result.append((name if name.startswith('--') else name.lower(), value.strip()))
     return result
+
+
+def declarations(body):
+    return dict(declaration_list(body))
 
 
 def rules(markup):
@@ -130,7 +134,7 @@ def contrast_errors(markup):
     }
     for theme, group in groups.items():
         for selectors, body in group:
-            for prop, value in declarations(body).items():
+            for prop, value in declaration_list(body):
                 tracked = prop in ('all', 'color', 'background', 'background-color',
                                    'border', 'border-color') or prop.startswith('border-')
                 # Radius does not change the existence or color of a border.
@@ -394,6 +398,7 @@ class ShellContrastTests(unittest.TestCase):
             '.panel .hint { color: var(--surface); }',
             'p.hint { color: var(--surface); }',
             '* { background-color: var(--muted); }',
+            '.hint { color: var(--surface) !important; color: var(--muted); }',
             '@supports (display: grid) { .hint { color: var(--surface); } }',
             '@media (min-width: 1px) { @supports (display: grid) { .hint { color: var(--surface); } } }',
         ):
