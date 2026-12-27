@@ -10,16 +10,16 @@ CONTROLS = ROOT / 'docs/architecture-controls'
 
 # Preserve the initial transitions even as later revisions advance the baseline.
 TRANSITIONS = (
-    ('DEC-0069', 'README.md',
+    ('DEC-0088', 'README.md',
      'de077535d8f5899a3bc084384d999f8c95c6f634935bccd5beef86431bb2caf8',
      '19fcd17bd1d866c397e23a2c826b74a87f950bb5f911e186408eda58aecd98bb'),
-    ('DEC-0070', 'src/index.ts',
+    ('DEC-0089', 'src/index.ts',
      '29a16bd7446b6157b9b3098c28a0314ee770db6ecf06b5a5df308cfde190a63c',
      'c9b3929d0f8e15842769127bc050135a17ad0b58c8c93e627547fd7f04f3a113'),
-    ('DEC-0071', 'test/config.test.ts',
+    ('DEC-0090', 'test/config.test.ts',
      '3aa52c34d8723bd05d49d107cd916c8ef985e91866f39a4705834626b16a8a5f',
      'd6532a012a4226207372240ae76e53fd76abbd4bc068cde9d1e8a18468207e1c'),
-    ('DEC-0072', 'test/service-profiles.test.ts',
+    ('DEC-0091', 'test/service-profiles.test.ts',
      None,
      'f543a99c84d8ce46e7d01f50b3cf05588ecf74145c74025fadff2a4114630781'),
 )
@@ -45,6 +45,22 @@ class DiscordConfigRecordsTests(unittest.TestCase):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
         ids = [r['id'] for r in records if r['revision'] == 1]
         self.assertEqual(len(ids), len(set(ids)))
+
+    def test_every_decision_id_maps_to_a_single_boundary(self):
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        revisions = [(r['id'], r['revision']) for r in records]
+        self.assertEqual(len(revisions), len(set(revisions)))
+        by_id = {}
+        for record in records:
+            by_id.setdefault(record['id'], set()).add(record['boundary'])
+        for decision_id, boundaries in by_id.items():
+            with self.subTest(decision_id=decision_id):
+                self.assertEqual(len(boundaries), 1)
+        for number in range(69, 88):
+            decision_id = f'DEC-{number:04d}'
+            with self.subTest(decision_id=decision_id):
+                self.assertEqual(len(by_id.get(decision_id, set())), 1)
+                self.assertTrue(next(iter(by_id[decision_id])).startswith('database/'))
 
     def test_service_profile_transitions(self):
         baseline = json.loads((CONTROLS / 'baseline.json').read_text())['boundaries']

@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_TOOL = ROOT / "database/verify_initial_schema.py"
 VERIFICATION_DIR = ROOT / "tests/verification"
 ENGINE_SUITES = ("test_t5_initial_schema.py", "test_t5_operation_transaction.py")
+NODE_ENGINE_SUITE = ROOT / "database/dist/test/engine/migration_engine.js"
 FIXTURE_ENV = ("GB_SCHEMA_CLIENT", "GB_SCHEMA_SOCKET", "GB_SCHEMA_USER")
 LABEL_KEY = "tech.complete.guildboard.t5.ci"
 MAX_UNIX_SOCKET_BYTES = 104
@@ -286,6 +287,56 @@ def _remove_owned_containers(token: str) -> list[str]:
     return errors
 
 
+NODE_ENGINE_CASES = (
+    "clean 0001 -> 0002 upgrade, startup admission, and 0002 schema constraints on live engine",
+    "interrupted 0002 step retry, concurrent owner lock, and catalog drift fence on live engine",
+    "nonempty v1 upgrade preserves receipts assets and outbox dispositions",
+)
+
+
+def run_node_zero_skip_suite(suite_path: Path, env: dict[str, str], node_bin: str = "node") -> None:
+    if "MYSQL_PWD" in env:
+        raise RunnerError("MYSQL_PWD must not be set")
+    if not suite_path.is_file():
+        raise RunnerError(f"missing compiled Node engine suite: {suite_path}")
+    proc = subprocess.run(
+        [
+            node_bin,
+            "--test",
+            "--test-concurrency=1",
+            "--test-reporter=tap",
+            str(suite_path),
+        ],
+        cwd=str(ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    if proc.stdout:
+        sys.stderr.write(proc.stdout)
+    if proc.stderr:
+        sys.stderr.write(proc.stderr)
+    sys.stderr.flush()
+    if proc.returncode != 0:
+        raise RunnerError(f"Node engine suite {suite_path.name} failed (exit {proc.returncode})")
+    # Node emits a passing file result even when it discovers no test cases.
+    passed = []
+    for line in proc.stdout.splitlines():
+        result = re.fullmatch(r"\s*(not ok|ok) \d+ - (.+)", line)
+        if not result:
+            continue
+        if result[1] != "ok" or re.search(r"#\s*(?:SKIP|TODO)\b", result[2], re.I):
+            raise RunnerError("Node engine test failed, skipped or marked TODO")
+        passed.append(result[2])
+    if sorted(passed) != sorted(NODE_ENGINE_CASES):
+        raise RunnerError("Node engine suite did not execute exactly the expected cases")
+    for field, count in (("tests", len(passed)), ("pass", len(passed)), ("fail", 0),
+                         ("cancelled", 0), ("skipped", 0), ("todo", 0)):
+        if re.findall(rf"^# {field} (\d+)$", proc.stdout, re.M) != [str(count)]:
+            raise RunnerError(f"Node engine suite has missing or unexpected {field} count")
+
+
 def run_container_fixture(
     engine: str,
     image: str,
@@ -293,6 +344,7 @@ def run_container_fixture(
     explicit_client: Path | None = None,
     suite_dir: Path = VERIFICATION_DIR,
     patterns: tuple[str, ...] = ENGINE_SUITES,
+    node_suite: Path | None = None,
 ) -> None:
     if "MYSQL_PWD" in os.environ:
         raise RunnerError("MYSQL_PWD must not be set")
@@ -495,8 +547,11 @@ def run_container_fixture(
             GB_SCHEMA_CLIENT=str(client_path),
             GB_SCHEMA_SOCKET=str(socket_path),
             GB_SCHEMA_USER=fixture_user,
+            GB_DISPOSABLE_ENGINE="1",
         )
         run_suites_in_subprocesses(suite_dir, patterns, suite_env)
+        if node_suite is not None:
+            run_node_zero_skip_suite(node_suite, suite_env)
     except BaseException as exc:
         fixture_error = exc
         raise
@@ -539,6 +594,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="run the T5 engine suites against an already configured GB_SCHEMA_* environment without skips",
     )
+    parser.add_argument(
+        "--run-node-engine-suite",
+        action="store_true",
+        help="also execute the compiled @guildboard/database Node engine suite with zero skips",
+    )
     parser.add_argument("--run-suite-only", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--suite-dir", type=Path, default=VERIFICATION_DIR, help=argparse.SUPPRESS)
     parser.add_argument("--pattern", help=argparse.SUPPRESS)
@@ -562,6 +622,8 @@ def main(argv: list[str] | None = None) -> int:
             env = dict(os.environ)
             env["PYTHONDONTWRITEBYTECODE"] = "1"
             run_suites_in_subprocesses(args.suite_dir, ENGINE_SUITES, env)
+            if args.run_node_engine_suite:
+                run_node_zero_skip_suite(NODE_ENGINE_SUITE, env)
             return 0
 
         if not args.engine or not args.image:
@@ -572,6 +634,7 @@ def main(argv: list[str] | None = None) -> int:
             scratch=args.scratch,
             explicit_client=args.client,
             suite_dir=args.suite_dir,
+            node_suite=NODE_ENGINE_SUITE if args.run_node_engine_suite else None,
         )
         return 0
     except RunnerError as exc:
