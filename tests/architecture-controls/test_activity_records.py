@@ -38,6 +38,27 @@ class ActivityDecisionTests(unittest.TestCase):
             'packages/contracts/src/modes.ts',
             'packages/contracts/test/core.test.mjs',
         ]
+        database = [
+            'database/README.md',
+            'database/migrations/0002_storage_and_migration_journal.sql',
+            'database/package-lock.json',
+            'database/package.json',
+            'database/src/admission.ts',
+            'database/src/cli.ts',
+            'database/src/client.ts',
+            'database/src/counters.ts',
+            'database/src/errors.ts',
+            'database/src/index.ts',
+            'database/src/migrations.ts',
+            'database/src/runner.ts',
+            'database/src/transport.ts',
+            'database/test/admission.test.ts',
+            'database/test/counters-and-client.test.ts',
+            'database/test/engine/migration_engine.ts',
+            'database/test/migrations.test.ts',
+            'database/test/transport.test.ts',
+            'database/tsconfig.json',
+        ]
         activity = [
             'apps/activity/README.md',
             'apps/activity/package.json',
@@ -48,7 +69,11 @@ class ActivityDecisionTests(unittest.TestCase):
             'apps/activity/src/style.css',
             'apps/activity/vite.config.mjs',
         ]
-        for number, boundary in chain(enumerate(expected, start=29), enumerate(activity, start=69)):
+        for number, boundary in chain(
+            enumerate(expected, start=29),
+            enumerate(database, start=69),
+            enumerate(activity, start=88),
+        ):
             decision = f'DEC-{number:04d}'
             with self.subTest(decision=decision):
                 matches = [r['boundary'] for r in records
@@ -70,8 +95,9 @@ class ActivityDecisionTests(unittest.TestCase):
 
     def test_scaffold_ids_stay_on_the_same_boundary_across_revisions(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
-        for number in range(69, 77):
+        for number in range(88, 96):
             decision = f'DEC-{number:04d}'
             with self.subTest(decision=decision):
                 boundaries = {r['boundary'] for r in records if r['id'] == decision}
                 self.assertEqual(len(boundaries), 1)
+                self.assertTrue(boundaries.pop().startswith('apps/activity/'))
