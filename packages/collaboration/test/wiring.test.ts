@@ -7,8 +7,14 @@ import * as presence from "../src/presence.js";
 import * as modes from "../src/modes.js";
 import * as presenter from "../src/presenter.js";
 
+test("the package exports the sequencer", () => {
+  assert.deepEqual(Object.keys(index), ["sequence"]);
+  assert.deepEqual(Object.keys(sequencer), ["sequence"]);
+  assert.equal(index.sequence, sequencer.sequence);
+});
+
 test("collaboration module placeholders expose no runtime behavior", () => {
-  for (const placeholder of [index, sequencer, recovery, presence, modes, presenter]) {
+  for (const placeholder of [recovery, presence, modes, presenter]) {
     assert.deepEqual(Object.keys(placeholder), []);
   }
 });
