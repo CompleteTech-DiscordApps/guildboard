@@ -69,9 +69,36 @@ try {
   // Vite selects the React runtime from NODE_ENV even in production mode.
   process.env.NODE_ENV = "production";
   const { build } = await import("vite");
-  await build({ root: "apps/activity" });
-  const bundle = files(`${output}/activity`);
-  if (!bundle.includes(`${output}/activity/index.html`)) throw new Error("missing Activity entry");
+  // ADR 0402 D5: only the shell names the namespace. Keep imports relative
+  // so the asset hashes do not depend on the ID they determine.
+  const marker = "/activity-assets/__BUNDLE_ID__/";
+  await build({
+    root: "apps/activity",
+    base: "./",
+    experimental: {
+      renderBuiltUrl(filename, { hostType }) {
+        if (hostType === "html") return marker + filename;
+        return { relative: true };
+      },
+    },
+  });
+  const activity = `${output}/activity`;
+  const bundle = files(activity);
+  const entry = `${activity}/index.html`;
+  if (!bundle.includes(entry)) throw new Error("missing Activity entry");
+  // Match stage_candidate.py canonical JSON for the sorted public paths.
+  const assets = Object.fromEntries(
+    bundle
+      .filter((file) => file !== entry)
+      .map((file) => [file.slice(activity.length + 1), hash(file)]),
+  );
+  const id = crypto
+    .createHash("sha256")
+    .update(JSON.stringify(assets) + "\n")
+    .digest("hex");
+  const html = fs.readFileSync(entry, "utf8");
+  if (!html.includes(marker)) throw new Error("missing Activity asset references");
+  fs.writeFileSync(entry, html.replaceAll(marker, `/activity-assets/${id}/`));
   if (
     inputs.some((file) => hash(file) !== inputHashes[file]) ||
     JSON.stringify(inputs) !== JSON.stringify(inputPaths())

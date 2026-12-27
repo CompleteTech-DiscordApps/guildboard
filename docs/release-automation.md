@@ -48,6 +48,14 @@ to the pinned source revision. Run the recipe again at that revision
 to reproduce the output hashes. Repeat staging with the same inputs to reproduce
 the complete candidate.
 
+The shell uses `/activity-assets/<bundle-id>/` for the retained public files
+in ADR 0402 D5. To reproduce the ID, take the build manifest outputs under
+`engineering-build/activity/`, strip that prefix and omit `index.html`.
+Hash the resulting path-to-SHA-256 object with SHA-256 using the staging
+tool's canonical JSON (sorted keys, compact separators, one trailing LF).
+Use lowercase hex for both hashes. Preserve those relative paths under the
+bundle ID when serving the files. Staging alone does not install the mapping.
+
 The result is a JSON report and a complete directory named by the full SemVer.
 Files and directories are synced and the directory is promoted with a same-root
 rename. An exact retry verifies the existing bytes and syncs the staging root

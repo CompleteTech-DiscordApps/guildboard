@@ -330,3 +330,106 @@ test("Activity build rejects type errors in the no-emit check before compilation
     clean(dir);
   }
 });
+
+test("staged Activity shells resolve retained assets across promotion and rollback", () => {
+  const dir = copy();
+  const retained = new Map();
+  const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
+  function command(program, ...args) {
+    const result = spawnSync(program, args, { cwd: dir, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+  }
+  function candidate(version) {
+    fs.writeFileSync(
+      path.join(dir, "apps/activity/src/lazy.ts"),
+      `export const value = "${version}";`,
+    );
+    command("git", "add", "apps/activity/src/lazy.ts");
+    command(
+      "git",
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "commit",
+      "-qm",
+      version,
+    );
+    const result = run(dir);
+    assert.equal(result.status, 0, result.stderr);
+    fs.writeFileSync(
+      path.join(dir, "metadata.json"),
+      JSON.stringify({
+        schemaVersion: "1.0.0",
+        gate: "GB-T13.G1",
+        version,
+        evidence: [],
+      }),
+    );
+    command(
+      "python3",
+      "scripts/release/stage_candidate.py",
+      "stage",
+      "--source",
+      ".",
+      "--metadata",
+      "metadata.json",
+      "--notes-body",
+      "notes.md",
+      "--output",
+      "staged",
+    );
+    const bundle = path.join(dir, "staged", version, "engineering-build/activity");
+    const assets = {};
+    for (const name of fs.readdirSync(path.join(bundle, "assets")).sort()) {
+      assets[`assets/${name}`] = digest(fs.readFileSync(path.join(bundle, "assets", name)));
+    }
+    const prefix = `/activity-assets/${digest(JSON.stringify(assets) + "\n")}/`;
+    for (const name of Object.keys(assets))
+      retained.set(prefix + name, fs.readFileSync(path.join(bundle, name)));
+    const html = fs.readFileSync(path.join(bundle, "index.html"), "utf8");
+    const urls = Array.from(html.matchAll(/(?:src|href)="([^"]+)"/g), (match) => match[1]);
+    return { prefix, urls, version, assets };
+  }
+  try {
+    command("git", "init", "-q");
+    fs.appendFileSync(
+      path.join(dir, "apps/activity/src/main.ts"),
+      '\nvoid import("./lazy.js").then(m => console.log(m.value));\n',
+    );
+    command(
+      "git",
+      "add",
+      "apps",
+      "packages",
+      "scripts/engineering",
+      "package.json",
+      "package-lock.json",
+      "tsconfig.base.json",
+    );
+    linkDependencies(dir);
+    fs.mkdirSync(path.join(dir, "staged"), { mode: 0o700 });
+    fs.writeFileSync(path.join(dir, "notes.md"), "Fixture");
+    const previous = candidate("0.0.1");
+    const next = candidate("0.0.2");
+    assert.notEqual(previous.prefix, next.prefix);
+    for (const { prefix, urls, version, assets } of [previous, next]) {
+      for (const url of urls) {
+        assert.ok(url.startsWith(prefix), url);
+        assert.equal(digest(retained.get(url)), assets[url.slice(prefix.length)]);
+      }
+      assert.ok(urls.some((url) => url.endsWith(".css")));
+      const entry = urls.find((url) => url.endsWith(".js"));
+      const lazy = retained
+        .get(entry)
+        .toString()
+        .match(/import\("(\.\/lazy-[^"]+\.js)"\)/);
+      assert.ok(lazy);
+      assert.ok(
+        retained.get(path.posix.join(path.posix.dirname(entry), lazy[1])).includes(version),
+      );
+    }
+  } finally {
+    clean(dir);
+  }
+});
