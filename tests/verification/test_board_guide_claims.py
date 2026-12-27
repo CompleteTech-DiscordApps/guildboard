@@ -29,6 +29,7 @@ WORKFLOW_HEADINGS = {
     'accessible-options': '### Accessible alternatives',
     'permission-recovery': '## Recovering access',
 }
+HANDOFF_HEADING = "## Verification handoff to GB-T13.02.02.V1"
 HANDOFF_LABELS = {
     'Role mapping': 'map-roles', 'board management': 'manage-boards',
     'Requests and grants': 'drawing-requests', 'Lockdown and modes': 'lock-and-modes',
@@ -75,11 +76,15 @@ def table_after(text, heading):
 
 
 def verify_claim_handoff(guide, register):
-    anchors = ANCHOR.findall(guide)
+    # The captured anchor IDs alternate with the text up to the next anchor.
+    intro, *parts = ANCHOR.split(guide)
+    anchors = parts[::2]
+    sections = dict(zip(anchors, parts[1::2]))
     assert len(anchors) == len(set(anchors)), "duplicate explicit anchor"
     assert "board-runtime-evidence" in anchors and "manual-verification" in anchors
     first = anchors.index("board-runtime-evidence")
     last = anchors.index("manual-verification")
+    assert first == 0 and re.fullmatch(r"# [^\n]+\n\s*", intro), "misplaced board-runtime-evidence"
     workflows = anchors[first + 1:last]
     assert first < last and len(workflows) == 8, "expected eight workflow anchors"
     assert set(workflows) == set(WORKFLOW_HEADINGS), "unexpected workflow anchors"
@@ -107,11 +112,13 @@ def verify_claim_handoff(guide, register):
         assert record["path"] == GUIDE_PATH, f"guide path mismatch: {claim}"
         assert record["claimStatus"] == status, f"status mismatch: {claim}"
         if claim in workflows:
-            section = guide.split(f'<a id="{claim}"></a>', 1)[1].split('<a id=', 1)[0]
-            assert section.lstrip().startswith(WORKFLOW_HEADINGS[claim] + '\n'), f"section heading mismatch: {claim}"
-            assert re.search(r'\*\*' + re.escape(status) + r'\s*·', section, re.I), f"section status mismatch: {claim}"
+            assert re.search(r'\*\*' + re.escape(status) + r'\s*·', sections[claim], re.I), f"section status mismatch: {claim}"
 
-    header, rows = table_after(guide, "## Verification handoff to GB-T13.02.02.V1")
+    headings = {**WORKFLOW_HEADINGS, "manual-verification": HANDOFF_HEADING}
+    for claim, heading in headings.items():
+        assert sections[claim].lstrip().startswith(heading + '\n'), f"section heading mismatch: {claim}"
+
+    header, rows = table_after(guide, HANDOFF_HEADING)
     assert header == ["Claim", "Observe on the candidate", "Denial, interruption or abuse check"]
     covered = []
     for links, positive, negative in rows:
@@ -143,6 +150,19 @@ class BoardGuideClaimsTests(unittest.TestCase):
 
     def test_current_guide_and_register(self):
         verify_claim_handoff(self.guide, self.register)
+
+    def test_manual_verification_anchor_below_scenarios(self):
+        anchor = '<a id="manual-verification"></a>\n'
+        guide = self.guide.replace(anchor, "", 1).replace("[guide]:", anchor + "[guide]:", 1)
+        with self.assertRaisesRegex(AssertionError, "section heading mismatch: manual-verification"):
+            verify_claim_handoff(guide, self.register)
+
+    def test_runtime_anchor_below_intro(self):
+        anchor = '<a id="board-runtime-evidence"></a>\n'
+        heading = "## Claim status and handoff"
+        guide = self.guide.replace(anchor, "", 1).replace(heading, anchor + heading, 1)
+        with self.assertRaisesRegex(AssertionError, "misplaced board-runtime-evidence"):
+            verify_claim_handoff(guide, self.register)
 
     def test_missing_second_link_in_combined_row(self):
         guide = self.guide.replace(" and [board management](#manage-boards)", " and board management", 1)
@@ -178,7 +198,7 @@ class BoardGuideClaimsTests(unittest.TestCase):
             verify_claim_handoff(guide, self.register)
 
     def test_keyword_placeholders_are_not_scenarios(self):
-        _, rows = table_after(self.guide, "## Verification handoff to GB-T13.02.02.V1")
+        _, rows = table_after(self.guide, HANDOFF_HEADING)
         for cells in rows:
             row = "| " + " | ".join(cells) + " |"
             for index, placeholder, error in (
