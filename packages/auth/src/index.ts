@@ -197,3 +197,5 @@ export function decide(f: Facts): Outcome {
   if (f.auditAvailable !== true) return "DEPENDENCY_UNAVAILABLE";
   return "ALLOW";
 }
+
+export * from "./grants.js";
