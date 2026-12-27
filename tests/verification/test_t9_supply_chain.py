@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from io import StringIO
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -136,6 +137,16 @@ class SupplyChainTests(unittest.TestCase):
             result = gate.main([] if pin is None else ["--trusted-authority-sha256", pin],
                                clock=lambda: now)
         return result, output.getvalue()
+
+    def test_documented_authority_keys(self):
+        expected = {"provenance-root", "provenance-canvas", "provenance-database",
+                    "dependency-root", "dependency-canvas", "dependency-database",
+                    "secret-source", "static-source"}
+        contract = (ROOT / "docs/workstreams/T9.md").read_text().split("| `authority.json` |")[1]
+        rows = contract.split("| `approvals.json` |")[0]
+        self.assertIn("eight receipt basenames", rows)
+        self.assertCountEqual(re.findall(r"`([a-z-]+)\.json`", rows), expected)
+        self.assertEqual(set(gate.RECEIPTS), expected)
 
     def test_clear_exact_receipts(self):
         self.assertTrue(self.validate(self.write_dossier()))
