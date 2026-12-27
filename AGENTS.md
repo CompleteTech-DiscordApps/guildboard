@@ -80,8 +80,13 @@ each campaign; no standing delegation or default permissions are implied.
 
 ## Collaboration, persistence and recovery review
 
-- Authenticate and scope WSS upgrades, room joins and reconnects; enforce accepted
-  origin/proxy rules and versioned operation schemas. Server-sequence accepted
+- Follow the accepted WebSocket contract for upgrades, room joins and reconnects.
+  For the v1 board socket, [ADR 0120](docs/adr/0120-api-and-bot.md) requires
+  Origin and subprotocol checks at upgrade under the accepted proxy rules.
+  Require a closed `AuthV1` first message of at most 4 KiB within 10 seconds.
+  Complete session authentication and scoped board-read authorization before
+  any room join, command dispatch or protected delivery. Repeat these checks on
+  every reconnect and enforce versioned operation schemas. Server-sequence accepted
   intent with monotonic per-board revisions, scoped idempotency and explicit base
   revisions. Preserve canonical element identity, deterministic same-object
   conflicts, compound atomicity and revision-aware undo. Do not use naive
