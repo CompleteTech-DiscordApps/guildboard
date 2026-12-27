@@ -11,7 +11,7 @@ const update = (x = 1) =>
     cursor: { x, y: 0 },
     selectedElementIds: [],
   });
-function setup() {
+function setup(beforeSend?: (frame: string) => void) {
   let now = 0;
   const denied = new Set<string>();
   const sent: string[] = [];
@@ -29,6 +29,7 @@ function setup() {
     () => now,
     (peer, frame, send) => {
       if (denied.has(peer.id)) return false;
+      if (frame) beforeSend?.(frame);
       send(frame);
       return true;
     },
@@ -237,4 +238,112 @@ test("forged identity cannot renew or take over presence", () => {
   room.flush("b");
   assert.equal(sent.length, 2);
   assert.match(sent[1]!, /presence.leave/);
+});
+
+test("backpressure during a batch preserves the durable tail until drain", () => {
+  const { room, b, sent } = setup();
+  b.send = (frame) => {
+    sent.push(frame);
+    if (frame === "first") room.backpressure("b", true);
+  };
+  room.enqueueDurable("b", "first");
+  room.enqueueDurable("b", "second");
+  room.flush("b");
+  assert.deepEqual(sent, ["first"]);
+  room.backpressure("b", false);
+  room.flush("b");
+  assert.deepEqual(sent, ["first", "second"]);
+  assert.equal(room.enqueueDurable("b", "x".repeat(1024 * 1024)), true);
+});
+
+test("paused frames still count towards the durable byte cap", () => {
+  const { room, b, closed } = setup();
+  b.send = () => room.backpressure("b", true);
+  room.enqueueDurable("b", "first");
+  room.enqueueDurable("b", "second");
+  room.flush("b");
+  assert.equal(room.enqueueDurable("b", "x".repeat(1024 * 1024)), false);
+  assert.deepEqual(closed, ["b"]);
+});
+
+test("reusing a socket ID during delivery stops the old batch", () => {
+  const { room, b, sent } = setup();
+  const replacement = { ...b };
+  b.send = (frame) => {
+    sent.push(frame);
+    room.disconnect("b");
+    room.join(replacement);
+  };
+  room.publish("a", update());
+  room.enqueueDurable("b", "first");
+  room.enqueueDurable("b", "second");
+  room.flush("b");
+  assert.deepEqual(sent, ["first"]);
+});
+
+test("expiry during durable delivery replaces a stale update with a leave only for witnesses", () => {
+  const { room, b, sent, time } = setup();
+  room.publish("a", update());
+  room.flush("b");
+  room.publish("a", update(2));
+  time(9999);
+  const send = b.send;
+  b.send = (frame) => {
+    send(frame);
+    time(10000);
+  };
+  room.enqueueDurable("b", "event");
+  room.flush("b");
+  room.flush("c");
+  assert.equal(sent.length, 3);
+  assert.equal(sent[1], "b:event");
+  assert.match(sent[2]!, /^b:.*presence.leave/);
+});
+
+test("a valid update that grows past 4 KiB with the actor ID cannot replace presence", () => {
+  const { room, a, sent } = setup();
+  const actorUserId = "1234567890123456789";
+  room.join({ ...a, id: "d", userId: actorUserId });
+  const coordinate = -1.2345678901234567e-100;
+  const input = {
+    ...JSON.parse(update()),
+    cursor: { x: coordinate, y: coordinate },
+    selectedElementIds: Array.from(
+      { length: 100 },
+      (_, i) => board.slice(0, -3) + String(i + 1).padStart(3, "0"),
+    ),
+  };
+  const raw = JSON.stringify(input);
+  assert.ok(Buffer.byteLength(raw) <= 4096);
+  assert.ok(
+    Buffer.byteLength(JSON.stringify({ ...input, type: "presence.state", actorUserId })) > 4096,
+  );
+  assert.equal(room.publish("d", update()), true);
+  assert.equal(room.publish("d", raw), false);
+  room.flush("b");
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]!, /"x":1/);
+});
+
+test("backpressure inside the release fence defers the current durable frame", () => {
+  let pause = true;
+  const { room, sent } = setup(() => {
+    if (pause) room.backpressure("b", true);
+  });
+  room.enqueueDurable("b", "event");
+  room.flush("b");
+  assert.deepEqual(sent, []);
+  pause = false;
+  room.backpressure("b", false);
+  room.flush("b");
+  assert.deepEqual(sent, ["b:event"]);
+});
+
+test("presence expiring inside the recipient fence is never handed off", () => {
+  const { room, sent, time } = setup(() => time(10000));
+  room.publish("a", update());
+  time(9999);
+  room.flush("b");
+  room.flush("c");
+  assert.deepEqual(sent, []);
 });

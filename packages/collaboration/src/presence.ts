@@ -1,4 +1,9 @@
-import { isDiscordId, isUuid, parsePresenceUpdateV1 } from "@guildboard/contracts";
+import {
+  DEFAULT_SMALL_MESSAGE_BYTES,
+  isDiscordId,
+  isUuid,
+  parsePresenceUpdateV1,
+} from "@guildboard/contracts";
 
 /** The transport must serialize this callback with authority invalidation and handoff. */
 export type PresenceFence = (
@@ -128,6 +133,7 @@ export class PresenceRoom {
       type: "presence.state",
       actorUserId: state.peer.userId,
     });
+    if (size(frame) > DEFAULT_SMALL_MESSAGE_BYTES) return false;
     const slot = { owner: id, frame, deadline: now + 10000 };
     this.slots.set(state.peer.userId, slot);
     for (const recipient of this.peers.values())
@@ -198,28 +204,49 @@ export class PresenceRoom {
   flush(id: string): void {
     const state = this.peers.get(id);
     if (!state || state.blocked) return;
+    const ready = () => this.peers.get(id) === state && !state.blocked;
     this.expire();
     while (state.durable.length) {
+      if (!ready()) return;
       const frame = state.durable[0]!;
-      if (!this.allowed(state.peer, frame, (value) => state.peer.send(value))) {
+      let sent = false;
+      const allowed = this.allowed(state.peer, frame, (value) => {
+        if (!ready()) return;
+        state.peer.send(value);
+        sent = true;
+      });
+      if (this.peers.get(id) !== state) return;
+      if (!allowed || (!sent && !state.blocked)) {
         this.close(id);
         return;
       }
+      if (!sent) return;
       state.durable.shift();
       state.bytes -= size(frame);
     }
     for (const [actor, item] of state.pending) {
+      if (!ready() || state.durable.length) return;
       state.pending.delete(actor);
-      if (
-        item.slot &&
-        (this.slots.get(actor) !== item.slot ||
-          !this.peers.has(item.slot.owner) ||
-          !this.allowed(this.peers.get(item.slot.owner)!.peer))
-      )
-        continue;
-      if (!item.slot && (this.slots.has(actor) || !state.seen.has(actor))) continue;
-      if (!this.allowed(state.peer, item.frame, (value) => state.peer.send(value))) continue;
-      if (item.slot) {
+      const slot = item.slot;
+      if (slot) {
+        const owner = this.peers.get(slot.owner);
+        if (!owner || this.slots.get(actor) !== slot || !this.allowed(owner.peer)) continue;
+      }
+      let sent = false;
+      const allowed = this.allowed(state.peer, item.frame, (value) => {
+        if (!ready() || state.durable.length) return;
+        if (slot) {
+          if (this.slots.get(actor) !== slot) return;
+          if (slot.deadline <= this.now()) {
+            this.remove(actor, slot);
+            return;
+          }
+        } else if (this.slots.has(actor) || !state.seen.has(actor)) return;
+        state.peer.send(value);
+        sent = true;
+      });
+      if (!allowed || !sent) continue;
+      if (slot) {
         state.seen.delete(actor);
         if (state.seen.size >= this.limits.maxPeers) {
           const oldest = state.seen.values().next().value;
