@@ -32,7 +32,11 @@ import os
 import re
 import sys
 
-DEFAULT_LOCKFILES = ('package-lock.json', 'research-fixtures/canvas/package-lock.json')
+DEFAULT_LOCKFILES = (
+    'package-lock.json',
+    'research-fixtures/canvas/package-lock.json',
+    'database/package-lock.json',
+)
 DEFAULT_EXCEPTIONS = 'docs/evidence/license-exceptions.json'
 SUPPORTED_LOCKFILE_VERSIONS = (2, 3)
 MAX_INPUT_BYTES = 16 * 1024 * 1024

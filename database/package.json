@@ -1,0 +1,33 @@
+{
+  "name": "@guildboard/database",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Private MySQL/MariaDB transport, startup admission, and forward-only migration runner",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "bin": {
+    "guildboard-migrate": "dist/src/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test --test-concurrency=1 dist/test/*.test.js",
+    "test:engine": "npm run build && node --test --test-concurrency=1 dist/test/engine/migration_engine.js",
+    "migrate": "node dist/src/cli.js"
+  },
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "dependencies": {
+    "mysql2": "3.27.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "6.0.3"
+  }
+}

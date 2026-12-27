@@ -17,20 +17,23 @@ from datetime import datetime, timedelta, timezone
 import check_licenses
 
 REPOSITORY = "CompleteTech-DiscordApps/guildboard"
-LOCKS = dict(zip(("root", "canvas"), check_licenses.DEFAULT_LOCKFILES, strict=True))
+LOCKS = dict(zip(("root", "canvas", "database"), check_licenses.DEFAULT_LOCKFILES, strict=True))
 WORKSPACES = ("apps/activity", "apps/api", "apps/bot", "packages/auth", "packages/canvas",
               "packages/collaboration", "packages/config", "packages/contracts")
 MANIFESTS = {
     "root": ("package.json", *(f"{path}/package.json" for path in WORKSPACES)),
     "canvas": ("research-fixtures/canvas/package.json",),
+    "database": ("database/package.json",),
 }
 LICENSE_INPUT = check_licenses.DEFAULT_EXCEPTIONS
-SOURCE_FILES = frozenset((*LOCKS.values(), *MANIFESTS["root"], *MANIFESTS["canvas"], LICENSE_INPUT))
+SOURCE_FILES = frozenset((*LOCKS.values(), *MANIFESTS["root"], *MANIFESTS["canvas"], *MANIFESTS["database"], LICENSE_INPUT))
 RECEIPTS = {
     "provenance-root": ("provenance", "root"),
     "provenance-canvas": ("provenance", "canvas"),
+    "provenance-database": ("provenance", "database"),
     "dependency-root": ("dependency", "root"),
     "dependency-canvas": ("dependency", "canvas"),
+    "dependency-database": ("dependency", "database"),
     "secret-source": ("secret", "source"),
     "static-source": ("static", "source"),
 }
@@ -247,7 +250,8 @@ def check_license_policy(snapshot):
         used = set()
         root = check_licenses.scan_lockfile(files[1], {}, set(), check_licenses.OverrideIndex([]))
         canvas = check_licenses.scan_lockfile(files[2], exceptions, used, index)
-        return (not root.failures and not canvas.failures
+        database = check_licenses.scan_lockfile(files[3], {}, set(), check_licenses.OverrideIndex([]))
+        return (not root.failures and not canvas.failures and not database.failures
                 and set(exceptions) == used and not index.stale_details())
 
 
@@ -384,6 +388,7 @@ def main(argv=None, *, clock=utc_now):
         snapshot = source_snapshot(revision)
         known_advisory = check_lock(snapshot, "root")
         check_lock(snapshot, "canvas")
+        check_lock(snapshot, "database")
         license_pass = check_license_policy(snapshot)
         now = clock()
         withdrawn = known_advisory and reviewed_root_withdrawal(snapshot, now)
