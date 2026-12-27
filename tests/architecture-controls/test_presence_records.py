@@ -13,13 +13,21 @@ class PresenceRecordsTests(unittest.TestCase):
         keys = [(record['id'], record['revision']) for record in records]
         self.assertEqual(len(keys), len(set(keys)))
 
+    def test_merged_decisions_keep_one_boundary_per_id(self):
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        boundaries = {}
+        for record in records:
+            decision = record['id']
+            boundary = record['boundary']
+            self.assertEqual(boundaries.setdefault(decision, boundary), boundary, decision)
+
     def test_presence_transitions_from_wiring(self):
         baseline = json.loads((CONTROLS / 'baseline.json').read_text())['boundaries']
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
         for path, decision, revision in (
             ('packages/collaboration/src/presence.ts', 'DEC-0060', 2),
             ('packages/collaboration/test/wiring.test.ts', 'DEC-0064', 2),
-            ('packages/collaboration/test/presence.test.ts', 'DEC-0106', 1),
+            ('packages/collaboration/test/presence.test.ts', 'DEC-0114', 1),
         ):
             with self.subTest(path=path):
                 digest = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
