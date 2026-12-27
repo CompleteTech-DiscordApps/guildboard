@@ -12,6 +12,18 @@ class ActivityDecisionTests(unittest.TestCase):
         keys = [(r['id'], r['revision']) for r in records]
         self.assertEqual(len(keys), len(set(keys)))
 
+    def test_merged_element_and_activity_decisions_match_the_baseline(self):
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        baseline = json.loads((CONTROLS / 'baseline.json').read_text())['boundaries']
+        for number in range(94, 104):
+            decision = f'DEC-{number:04d}'
+            with self.subTest(decision=decision):
+                history = [r for r in records if r['id'] == decision]
+                self.assertTrue(history)
+                boundary = history[0]['boundary']
+                self.assertEqual({r['boundary'] for r in history}, {boundary})
+                self.assertEqual(history[-1]['new_sha256'], baseline[boundary])
+
     def test_scaffold_decisions_follow_existing_boundaries(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
         expected = [
@@ -84,7 +96,11 @@ class ActivityDecisionTests(unittest.TestCase):
             enumerate(database, start=69),
             enumerate(modes, start=88),
             enumerate(config, start=90),
-            enumerate(activity, start=94),
+            enumerate([
+                'packages/contracts/src/version.ts',
+                'packages/contracts/test/element.test.mjs',
+            ], start=94),
+            enumerate(activity, start=96),
         ):
             decision = f'DEC-{number:04d}'
             with self.subTest(decision=decision):
@@ -100,6 +116,7 @@ class ActivityDecisionTests(unittest.TestCase):
             ('DEC-0050', 'packages/contracts/test/core.test.mjs'),
             ('DEC-0068', 'packages/contracts/test/ephemeral.test.mjs'),
             ('DEC-0089', 'packages/contracts/test/modes.test.mjs'),
+            ('DEC-0095', 'packages/contracts/test/element.test.mjs'),
         ):
             with self.subTest(decision=decision):
                 revisions = [r for r in records if r['id'] == decision and r['revision'] in (1, 2)]
@@ -109,7 +126,7 @@ class ActivityDecisionTests(unittest.TestCase):
 
     def test_scaffold_ids_stay_on_the_same_boundary_across_revisions(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
-        for number in range(94, 102):
+        for number in range(96, 104):
             decision = f'DEC-{number:04d}'
             with self.subTest(decision=decision):
                 boundaries = {r['boundary'] for r in records if r['id'] == decision}
