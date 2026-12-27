@@ -72,7 +72,9 @@ review and Maintainer & Documentation coordination.
 | [verification-unresolved](#verification-unresolved) | `unresolved`: the real-environment acceptance scenarios below lack results | Named verifiers under GB-T13.02.01.V1 (#432) |
 
 <a id="preflight-planned"></a>
-## Preflight and stage ownership (VPS only)
+## Preflight and stage ownership
+
+**Scope: VPS only.**
 
 | Responsible role | Required inputs before deployment |
 | --- | --- |
@@ -89,7 +91,9 @@ production change window. The [service profiles](../infra/godaddy/services/READM
 syntax profiles for the systemd decision, not a runnable service.
 
 <a id="dns-tls-wss-planned"></a>
-## DNS, HTTPS and Activity WSS (VPS and external verification)
+## DNS, HTTPS and Activity WSS
+
+**Scope: VPS and external verification.**
 
 1. Publish the approved A record at the authoritative DNS provider. Publish an
    AAAA record only when the IPv6 ingress, TLS, and firewall path are verified.
@@ -144,11 +148,16 @@ listener scope with authorized external reachability checks, and verify
 HTTP redirect behavior and mapped WSS separately.
 
 <a id="private-state-planned"></a>
-## Private SQL, assets and secrets (VPS only)
+## Private SQL, assets and secrets
 
-- Use a local socket, loopback or a restricted private database interface.
-  Verify SQL and service ports are inaccessible from public ingress over IPv4
-  and IPv6. Grant runtime identities only required database privileges. Use a
+**Scope: VPS only.**
+
+- Use the private Unix socket as the only SQL listener. Configure MySQL with
+  `skip-networking` and `mysqlx=OFF` as required by [ADR 0402 D8](adr/0402-deployment.md).
+  Verify MySQL has no TCP listener on any interface, including loopback and
+  IPv4 and IPv6, and that service ports are inaccessible from public ingress.
+  Fail preflight if any MySQL TCP listener is present. Grant runtime identities
+  only required database privileges. Use a
   separate, temporary migration role for DDL and separate backup and recovery
   access. ADR 0004 selects MySQL/InnoDB for the first experiment. Review the
   exact engine and tool versions before selecting backup or migration
@@ -199,7 +208,9 @@ operation. The planned release procedure below still requires integrated and
 real-environment verification.
 
 <a id="staged-release-planned"></a>
-## Staged release and migrations (VPS only)
+## Staged release and migrations
+
+**Scope: VPS only.**
 
 1. Verify artifact identity and compatibility with the running build, protocol,
    SQL migration state and asset layout. Hold a single release lock and gate
@@ -227,7 +238,9 @@ real-environment verification.
    Stop rollout if a smoke check, error budget or integrity check fails.
 
 <a id="recovery-planned"></a>
-## Backups, recovery and rollback (VPS only)
+## Backups, recovery and rollback
+
+**Scope: VPS only.**
 
 - Capture a consistent SQL recovery point together with required log ranges,
   matching private assets and their hashes, and the deployment and schema
@@ -257,7 +270,9 @@ real-environment verification.
   reopening traffic, and record the selected procedure and outcome.
 
 <a id="monitoring-planned"></a>
-## Monitoring and failure handling (VPS only)
+## Monitoring and failure handling
+
+**Scope: VPS only.**
 
 Assign owners, alert thresholds and response windows using measured staging
 baselines and approved objectives. Monitor external HTTPS and certificate
