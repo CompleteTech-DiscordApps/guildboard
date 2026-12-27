@@ -265,8 +265,12 @@ export async function runCli(
   }
 }
 
+// Node 24.0 and 24.1 predate import.meta.main. Resolve npm's bin link there too.
 const isDirectEntry =
-  process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  import.meta.main ??
+  (process.argv[1] !== undefined &&
+    fs.existsSync(process.argv[1]) &&
+    fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url));
 
 if (isDirectEntry) {
   runCli(process.argv.slice(2), process.env).then((code) => {

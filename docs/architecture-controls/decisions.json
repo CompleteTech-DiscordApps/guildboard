@@ -1498,6 +1498,78 @@
         "tests/verification/test_database_engines_ci.py",
         "tests/verification/fixtures/t5-show-create.json"
       ]
+    },
+    {
+      "id": "DEC-0049",
+      "revision": 4,
+      "boundary": "database/src/admission.ts",
+      "old_sha256": null,
+      "new_sha256": "8ea578be2087e9c81aeedf859155bdaace5b0e077d951b1bc1b180236ed857ae",
+      "rationale": "Validate binary identifiers before querying and use a local set for exact membership on both schema paths.",
+      "alternatives": [
+        "Trust the TypeScript declaration at runtime."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts"
+      ]
+    },
+    {
+      "id": "DEC-0050",
+      "revision": 3,
+      "boundary": "database/src/cli.ts",
+      "old_sha256": null,
+      "new_sha256": "ad32ffb2370ca1cd0ab74a8c207b24266b6058a314d9ba0abc8a84bc6ed6f03d",
+      "rationale": "Use Node entry detection so verification runs through the npm executable symlink.",
+      "alternatives": [
+        "Maintain a separate executable wrapper."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/migrations.test.ts"
+      ]
+    },
+    {
+      "id": "DEC-0058",
+      "revision": 4,
+      "boundary": "database/test/admission.test.ts",
+      "old_sha256": null,
+      "new_sha256": "87c482bff4d0a4c7588501d97bcd29eed58d05b948b130f01af31c9f24a41528",
+      "rationale": "Require isolation without queries for malformed JavaScript admission requests on both schema versions.",
+      "alternatives": [
+        "Check only the final admission status."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts"
+      ]
+    },
+    {
+      "id": "DEC-0061",
+      "revision": 4,
+      "boundary": "database/test/migrations.test.ts",
+      "old_sha256": null,
+      "new_sha256": "866acfbcb065d9ab3df84d7c919b86d81166278d15ef6a114a5c3438d2d32586",
+      "rationale": "Install the local package offline and verify that its linked command reports a missing socket.",
+      "alternatives": [
+        "Exercise only the compiled script directly."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/migrations.test.ts"
+      ]
     }
   ]
 }

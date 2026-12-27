@@ -1,3 +1,5 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -950,4 +952,46 @@ test("parseCliArgs validates separate migration CLI arguments and rejects MYSQL_
       return true;
     },
   );
+});
+
+test("installed guildboard-migrate fails verification on a missing socket", (t) => {
+  const consumer = fs.mkdtempSync(path.join(tmpdir(), "gb-cli-"));
+  t.after(() => fs.rmSync(consumer, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(consumer, "package.json"), "{}");
+  execFileSync(
+    "npm",
+    [
+      "install",
+      "--offline",
+      "--ignore-scripts",
+      "--install-links=false",
+      "--no-audit",
+      path.resolve(import.meta.dirname, "../.."),
+    ],
+    { cwd: consumer },
+  );
+  const bin = path.join(consumer, "node_modules/.bin/guildboard-migrate");
+  assert.ok(fs.lstatSync(bin).isSymbolicLink());
+  const result = spawnSync(
+    bin,
+    [
+      "--mode",
+      "verify",
+      "--transport",
+      "socket",
+      "--socket",
+      path.join(consumer, "missing.sock"),
+      "--database",
+      "guildboard_fixture",
+      "--user",
+      "migrator",
+      "--generation",
+      GEN,
+    ],
+    { cwd: consumer, encoding: "utf8", env: { PATH: process.env.PATH } },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /migration fenced \[ENOENT\]/);
+  assert.equal(result.stdout, "");
 });

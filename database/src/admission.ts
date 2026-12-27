@@ -107,12 +107,24 @@ export async function verifyStorageAdmission(
   request: StorageAdmissionRequest,
 ): Promise<StorageAdmissionResult> {
   if (
+    request == null ||
+    typeof request.expectedDatabase !== "string" ||
+    typeof request.expectedGeneration !== "string" ||
     (request.expectedSchemaVersion !== 1 && request.expectedSchemaVersion !== 2) ||
     !GENERATION_HEX.test(request.expectedGeneration) ||
     request.expectedDatabase.length === 0 ||
+    !Array.isArray(request.compatibleBinarySet) ||
     request.compatibleBinarySet.length === 0
   ) {
     return isolate("INVALID_REQUEST", "storage admission request parameters are invalid");
+  }
+  // Snapshot the validated identifiers before the first asynchronous query.
+  const compatibleBinaries = new Set<string>();
+  for (const binary of request.compatibleBinarySet) {
+    if (typeof binary !== "string") {
+      return isolate("INVALID_REQUEST", "storage admission request parameters are invalid");
+    }
+    compatibleBinaries.add(binary);
   }
   const expectedGeneration = request.expectedGeneration.toUpperCase();
 
@@ -244,7 +256,7 @@ export async function verifyStorageAdmission(
     } catch {
       return isolate("SCHEMA_INSTALLATION_INVALID", "could not verify a pristine v1 catalog");
     }
-    if (!request.compatibleBinarySet.includes(instBinarySet)) {
+    if (!compatibleBinaries.has(instBinarySet)) {
       return isolate("BINARY_INCOMPATIBLE", "serving binary set does not admit schema v1");
     }
     return {
@@ -343,7 +355,7 @@ export async function verifyStorageAdmission(
     activeBinarySet = binarySet;
   }
 
-  if (!request.compatibleBinarySet.includes(activeBinarySet)) {
+  if (!compatibleBinaries.has(activeBinarySet)) {
     return isolate(
       "BINARY_INCOMPATIBLE",
       "serving binary set does not match active schema binary set",

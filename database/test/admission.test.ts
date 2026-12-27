@@ -440,3 +440,30 @@ test("stale binaries and unknown later journal entries stay isolated", async () 
     assert.equal(result.status, "isolated");
   }
 });
+
+for (const expectedSchemaVersion of [1, 2] as const) {
+  test(`schema v${expectedSchemaVersion} rejects malformed admission requests before SQL`, async (t) => {
+    const query = t.mock.fn(async () => ({ rows: [], affectedRows: 0 }));
+    const executor = { execute: query, executeStatic: query, async close() {} };
+    const binary = `schema-v${expectedSchemaVersion}`;
+    const request = {
+      expectedDatabase: "guildboard",
+      expectedGeneration: GEN,
+      expectedSchemaVersion,
+      compatibleBinarySet: [binary],
+    };
+    for (const invalid of [
+      ...[`${binary}0`, null, undefined, [], [binary, 1], Array(1), { length: 1 }].map(
+        (compatibleBinarySet) => ({ ...request, compatibleBinarySet }),
+      ),
+      { ...request, expectedGeneration: [GEN] },
+      { ...request, expectedDatabase: null },
+      null,
+    ]) {
+      const result = await verifyStorageAdmission(executor, invalid as typeof request);
+      assert.equal(result.status, "isolated");
+      assert.equal(result.reason, "INVALID_REQUEST");
+    }
+    assert.equal(query.mock.callCount(), 0);
+  });
+}
