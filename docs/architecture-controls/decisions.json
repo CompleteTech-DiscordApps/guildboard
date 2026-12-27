@@ -675,6 +675,218 @@
     {
       "id": "DEC-0039",
       "revision": 1,
+      "boundary": "apps/bot/README.md",
+      "old_sha256": "b0f54638dad3d615fd72f012024921b3348b5c981130cf841e87c38055256bd0",
+      "new_sha256": "96bbbf1b793319809c3a9ce7e7c7f4778a8c4e11f177d92aa9999e069733949f",
+      "rationale": "Record signed interaction intake under ADR 0120; commands remain fail closed pending durable admission.",
+      "alternatives": [
+        "Defer interaction intake until full command admission is integrated."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/bot/test/intake.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0040",
+      "revision": 1,
+      "boundary": "apps/bot/package.json",
+      "old_sha256": "970cb9fcd1984d7d69b2a3c4af00242e54b4762e018f707b427c9a9e479edea3",
+      "new_sha256": "b2f8df79c2c610f98f791f75cafefe7eb10d6099e4a178972fafacd40a659a75",
+      "rationale": "Record signed interaction intake under ADR 0120; commands remain fail closed pending durable admission.",
+      "alternatives": [
+        "Defer interaction intake until full command admission is integrated."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/bot/test/intake.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0041",
+      "revision": 1,
+      "boundary": "apps/bot/src/index.ts",
+      "old_sha256": "9bc09c5598267291cd1ee9db2c66e83c50d173f82cd3ae08753478ad1f68e67d",
+      "new_sha256": "944958943cbe4de7d7a768b6e26803ad311ea1ed584dac4349572e1861eec46b",
+      "rationale": "Record signed interaction intake under ADR 0120; commands remain fail closed pending durable admission.",
+      "alternatives": [
+        "Defer interaction intake until full command admission is integrated."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/bot/test/intake.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0042",
+      "revision": 1,
+      "boundary": "apps/bot/test/intake.test.mjs",
+      "old_sha256": null,
+      "new_sha256": "d78c44ea891f3d21839c73f966d6acd7a5def5aa02e32229efe1ed5029403cbf",
+      "rationale": "Record signed interaction intake under ADR 0120; commands remain fail closed pending durable admission.",
+      "alternatives": [
+        "Defer interaction intake until full command admission is integrated."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/bot/test/intake.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0043",
+      "revision": 1,
+      "boundary": "apps/api/src/limits-profile.ts",
+      "old_sha256": null,
+      "new_sha256": "4efdcd8385460ada0b77c6189d1a24bc5f3d2a31ddded705b1e4527fb0edc646",
+      "rationale": "Represent provisional ADR 0301 limits and fail closed until trusted integration and missing limits are available.",
+      "alternatives": [
+        "Defer all reusable decisions until runtime integration is available."
+      ],
+      "controls": [
+        "docs/adr/0301-limits-retention-and-audit.md",
+        "docs/specifications/GB-T9-S1-security-privacy-contract.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/t9-limits-profile.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0044",
+      "revision": 1,
+      "boundary": "apps/api/src/operation-rate-limit.ts",
+      "old_sha256": null,
+      "new_sha256": "a1b2766114b54aa2372cf7d48a0695c2637206dba01768f30262464b999031ed",
+      "rationale": "Represent provisional ADR 0301 limits and fail closed until trusted integration and missing limits are available.",
+      "alternatives": [
+        "Defer all reusable decisions until runtime integration is available."
+      ],
+      "controls": [
+        "docs/adr/0301-limits-retention-and-audit.md",
+        "docs/specifications/GB-T9-S1-security-privacy-contract.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/t9-limits-profile.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0045",
+      "revision": 1,
+      "boundary": "packages/contracts/README.md",
+      "old_sha256": "ef7d521bc7d7789c60824b1caecf0a63a20b28db0237493f15ab3e4a4b8af1c8",
+      "new_sha256": "92993d4801ec3a090a73a255c2d435135e846c2385093e5c93753b09bba09dc4",
+      "rationale": "Document which checks the v1 parsers perform and which remain with transport and payload consumers.",
+      "alternatives": [
+        "Keep usage limits only in ADR 0200."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0046",
+      "revision": 1,
+      "boundary": "packages/contracts/package.json",
+      "old_sha256": "d71f6d03b66ca82470aa423562fa05c9d9ccff0287a206e7632f8ec87b3eb2da",
+      "new_sha256": "52805826fd9d56e926ae0bcb2330ef7b47924984a24c33b8fe88f4d4430c571a",
+      "rationale": "Build the browser-safe contracts before running the package tests against emitted JavaScript.",
+      "alternatives": [
+        "Rely on callers to build the package before testing."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0047",
+      "revision": 1,
+      "boundary": "packages/contracts/src/element.ts",
+      "old_sha256": null,
+      "new_sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+      "rationale": "Keep the element module empty while canvas payload validation remains with the caller.",
+      "alternatives": [
+        "Defer the module until element schemas are implemented."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0048",
+      "revision": 1,
+      "boundary": "packages/contracts/src/index.ts",
+      "old_sha256": "4dfcc050c092af72f214f083b59f40c4e540c802d7a1598a86e82511a6d8c192",
+      "new_sha256": "e2878cb2b12b2a1544bd3d6a60f5a4b9fdbfe3a8991e8e15db03d7523f98d891",
+      "rationale": "Share v1 identifiers and envelope checks across consumers and reject payload kinds without registered validators.",
+      "alternatives": [
+        "Duplicate envelope checks in each transport adapter."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0049",
+      "revision": 1,
+      "boundary": "packages/contracts/src/modes.ts",
+      "old_sha256": null,
+      "new_sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+      "rationale": "Reserve an empty module for mode contracts without introducing policy logic into shared validators.",
+      "alternatives": [
+        "Defer the module until mode contracts are implemented."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0050",
+      "revision": 1,
+      "boundary": "packages/contracts/test/core.test.mjs",
+      "old_sha256": null,
+      "new_sha256": "fbd1007bf2cdfdc199a8cbec7236af947aaec58e441043ec7764bf3a8693db5d",
+      "rationale": "Exercise v1 validation directly, including byte limits, duplicate keys and malformed inputs.",
+      "alternatives": [
+        "Test only through consuming application workflows."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "tests/architecture-controls/test_contracts_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0051",
+      "revision": 1,
       "boundary": "apps/activity/README.md",
       "old_sha256": "c9d6de45d306b05b7a1cb1d3af3d18882152b02b0fd6d3650b4219d2b40b3e90",
       "new_sha256": "986320a4b52653ba20e09b4519dc86ebd719bdb841fc016df75440916c824e10",
@@ -690,7 +902,7 @@
       ]
     },
     {
-      "id": "DEC-0040",
+      "id": "DEC-0052",
       "revision": 1,
       "boundary": "apps/activity/package.json",
       "old_sha256": "339976ae187be69e7399dafe82f0806b6dd527320d73874bfdc051fb07a661cf",
@@ -707,7 +919,7 @@
       ]
     },
     {
-      "id": "DEC-0041",
+      "id": "DEC-0053",
       "revision": 1,
       "boundary": "apps/activity/tsconfig.json",
       "old_sha256": "af814ce87fe9582d3bec5140eab3576e3e58bd9530f8e1b537e229c530c3438d",
@@ -724,7 +936,7 @@
       ]
     },
     {
-      "id": "DEC-0042",
+      "id": "DEC-0054",
       "revision": 1,
       "boundary": "apps/activity/index.html",
       "old_sha256": null,
@@ -741,7 +953,7 @@
       ]
     },
     {
-      "id": "DEC-0043",
+      "id": "DEC-0055",
       "revision": 1,
       "boundary": "apps/activity/src/app.ts",
       "old_sha256": null,
@@ -758,7 +970,7 @@
       ]
     },
     {
-      "id": "DEC-0044",
+      "id": "DEC-0056",
       "revision": 1,
       "boundary": "apps/activity/src/main.ts",
       "old_sha256": null,
@@ -775,7 +987,7 @@
       ]
     },
     {
-      "id": "DEC-0045",
+      "id": "DEC-0057",
       "revision": 1,
       "boundary": "apps/activity/src/style.css",
       "old_sha256": null,
@@ -792,7 +1004,7 @@
       ]
     },
     {
-      "id": "DEC-0046",
+      "id": "DEC-0058",
       "revision": 1,
       "boundary": "apps/activity/vite.config.mjs",
       "old_sha256": null,
