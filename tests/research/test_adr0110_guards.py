@@ -606,6 +606,42 @@ class RolesDecisionGuards(unittest.TestCase):
         self.assertIn('`FORBIDDEN` at step 11', mod_self[-1])
         self.assertIn('Allowed for the other moderator', mod_self[-1])
 
+    def test_any_role_set_change_advances_member_generation_without_expanding_grant_voiding(self):
+        identity = (ROOT / 'docs/adr/0100-identity-membership-sessions.md').read_text(encoding='utf-8')
+        self.assertIn('A member removal or role change bumps the member generation', identity)
+        generation = section('### D7. Policy generation and immediate revocation')
+        m_line = next(line for line in generation.splitlines() if line.startswith('- M: '))
+        self.assertNotIn('set of mapped roles', m_line)
+        self.assertIn("changes that member's Discord role set (including unmapped roles", m_line)
+        self.assertIn("D5's separate mapped-role rule continues to govern voiding grants", m_line)
+        grants = section('### D5. Temporary grants and request-to-draw')
+        self.assertIn('removal of any mapped Discord role from a member', grants)
+        self.assertIn(
+            'Changes to unmapped roles alone advance M (D7) without voiding grants under this rule',
+            grants,
+        )
+        cases = section('### Abuse cases and expected outcomes')
+        mapping_case = row(cases, '74')
+        for phrase in ('unheld, unmapped role', 'adds U', 'removes U', 'both observations commit'):
+            self.assertIn(phrase, mapping_case[1])
+        for outcome in (
+            'advances M',
+            'Step 11 passes again',
+            'step 12 returns `POLICY_STALE`',
+            'no mapping change or command effects',
+            'fresh command at the current G + M is allowed',
+        ):
+            self.assertIn(outcome, mapping_case[-1])
+        grant_case = row(cases, '75')
+        for phrase in ('active draw grant', 'unmapped Discord role', 'all mapped roles unchanged'):
+            self.assertIn(phrase, grant_case[1])
+        for outcome in (
+            'advances M without voiding the grant under D5',
+            '`POLICY_STALE`',
+            'fresh edit at the new generation is allowed',
+        ):
+            self.assertIn(outcome, grant_case[-1])
+
 
 if __name__ == '__main__':
     unittest.main()
