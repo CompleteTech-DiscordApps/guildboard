@@ -150,3 +150,75 @@ test("replacement issuance alone records expiry before a clock rollback", () => 
   now--;
   assert.equal(sessions.authenticate(first).ok, false);
 });
+
+test("an authorized server can recover the user's slot after a lost exchange response", () => {
+  const store = new MemorySessionStore(3);
+  const issuer = new SessionService(store, () => 10);
+  issuer.issue(binding);
+  assert.throws(() => issuer.issue(binding));
+  const recovery = new SessionService(
+    store,
+    () => 11,
+    (userId) => userId === binding.userId,
+  );
+  const ids = recovery.listSessionIds(binding.userId);
+  assert.equal(ids.length, 1);
+  assert.match(ids[0], /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(recovery.revokeById(binding.userId, ids[0]), true);
+  assert.equal(recovery.revokeById(binding.userId, ids[0]), false);
+  assert.deepEqual(recovery.listSessionIds(binding.userId), []);
+  assert.equal(recovery.authenticate(recovery.issue(binding)).ok, true);
+});
+
+test("recovery checks authority for each action and targets only the selected user's session", () => {
+  const store = new MemorySessionStore(4, 2);
+  const clock = () => 10;
+  const issuer = new SessionService(store, clock);
+  const first = issuer.issue(binding);
+  const second = issuer.issue({ ...binding, guildId: "4" });
+  const other = issuer.issue({ ...binding, userId: "5" });
+  const id = (value) => issuer.authenticate(value).session.sessionId;
+  const firstId = id(first);
+  const otherId = id(other);
+  const reader = new SessionService(
+    store,
+    clock,
+    (user, action) => user === "1" && action === "list",
+  );
+  assert.deepEqual(new Set(reader.listSessionIds("1")), new Set([firstId, id(second)]));
+  assert.equal(reader.listSessionIds("5"), null);
+  assert.equal(reader.revokeById("1", firstId), false);
+  assert.equal(issuer.listSessionIds("1"), null);
+  assert.equal(issuer.revokeById("1", firstId), false);
+  const recovery = new SessionService(store, clock, (user) => user === "1");
+  assert.equal(recovery.revokeById("5", otherId), false);
+  assert.equal(recovery.revokeById("1", otherId), false);
+  assert.equal(recovery.revokeById("1", first), false);
+  assert.equal(recovery.revokeById("1", firstId), true);
+  assert.equal(issuer.authenticate(first).ok, false);
+  assert.deepEqual(recovery.listSessionIds("1"), [id(second)]);
+  assert.equal(id(other), otherId);
+});
+
+test("recovery excludes expired sessions and respects the shared clock across services", () => {
+  let now = 10;
+  const store = new MemorySessionStore(2);
+  const sessions = new SessionService(
+    store,
+    () => now,
+    () => true,
+  );
+  const original = sessions.issue(binding);
+  const [id] = sessions.listSessionIds("1");
+  now += 3600000;
+  assert.deepEqual(sessions.listSessionIds("1"), []);
+  const stale = new SessionService(
+    store,
+    () => now - 1,
+    () => true,
+  );
+  assert.equal(stale.authenticate(original).ok, false);
+  assert.equal(stale.listSessionIds("1"), null);
+  assert.equal(stale.revokeById("1", id), false);
+  assert.equal(sessions.revokeById("1", id), false);
+});

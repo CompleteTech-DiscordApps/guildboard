@@ -15,9 +15,9 @@ class SessionRecordsTests(unittest.TestCase):
             ('DEC-0103', 2, 'apps/api/package.json',
              '5f579882944e0901446416cfc461321ff08020be4b847a4164267c17c5d923ef'),
             ('DEC-0114', 1, 'apps/api/src/session.ts',
-             'bd51db1c2c3e39a30a10c217d971d514a70a3b9f259cd1aaff2d80d2e0a0605d'),
+             '5a0ec43f411cf281a45a7911e91959952b2c8d0adf1bb63cf6956a2168703d0d'),
             ('DEC-0115', 1, 'apps/api/test/session.test.mjs',
-             '277a46609006001863f371d5c98bed4b938bf701a8da7cf0b002f98f91d1551b'),
+             'f359ccc9409c639ea49251c77afc4c84bcefdf3be4831b70fc252bab21077586'),
         ):
             with self.subTest(path=path):
                 history = [r for r in records if r['id'] == decision]

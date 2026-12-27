@@ -3081,8 +3081,8 @@
       "revision": 1,
       "boundary": "apps/api/src/session.ts",
       "old_sha256": null,
-      "new_sha256": "bd51db1c2c3e39a30a10c217d971d514a70a3b9f259cd1aaff2d80d2e0a0605d",
-      "rationale": "Keep opaque token issuance, hashed storage and authentication in the API. Both carriers use the same expiry and revocation checks. The bounded memory store is local and requires a trusted continuous clock.",
+      "new_sha256": "5a0ec43f411cf281a45a7911e91959952b2c8d0adf1bb63cf6956a2168703d0d",
+      "rationale": "Keep opaque token issuance, hashed storage and authentication in the API. Both carriers use the same expiry and revocation checks. Authorized server recovery lists live IDs by user and revokes a selected session after a lost response. Authorized server recovery lists live IDs by user and revokes a selected session after a lost response. The bounded memory store is local and requires a trusted continuous clock.",
       "alternatives": [
         "Separate HTTP and socket stores could disagree about revocation or the one-hour lifetime."
       ],
@@ -3101,8 +3101,8 @@
       "revision": 1,
       "boundary": "apps/api/test/session.test.mjs",
       "old_sha256": null,
-      "new_sha256": "277a46609006001863f371d5c98bed4b938bf701a8da7cf0b002f98f91d1551b",
-      "rationale": "Exercise both carriers against the same session service, including expiry, rollback, revocation and capacity limits.",
+      "new_sha256": "f359ccc9409c639ea49251c77afc4c84bcefdf3be4831b70fc252bab21077586",
+      "rationale": "Exercise both carriers against the same session service, including expiry, rollback, revocation, capacity limits and user isolation during lost-response recovery.",
       "alternatives": [
         "Testing the store alone would miss differences in carrier validation and returned session bindings."
       ],

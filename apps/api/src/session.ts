@@ -23,6 +23,12 @@ export interface SessionStore {
   insert(record: SessionRecord): boolean;
   get(hash: string, now: number): SessionRecord | null;
   revoke(hash: string, now: number): boolean;
+  listSessionIds(userId: string, now: number): readonly string[];
+  revokeById(userId: string, sessionId: string, now: number): boolean;
+}
+
+function isLive(record: SessionRecord, now: number): boolean {
+  return record.revokedAt === null && record.issuedAt <= now && now < record.expiresAt;
 }
 
 export class MemorySessionStore implements SessionStore {
@@ -62,11 +68,26 @@ export class MemorySessionStore implements SessionStore {
     this.observe(now);
     return this.records.get(hash) ?? null;
   }
+  listSessionIds(userId: string, now: number): readonly string[] {
+    this.observe(now);
+    const ids: string[] = [];
+    for (const record of this.records.values()) {
+      if (record.userId === userId && isLive(record, now)) ids.push(record.sessionId);
+    }
+    return ids;
+  }
+  revokeById(userId: string, sessionId: string, now: number): boolean {
+    this.observe(now);
+    for (const record of this.records.values()) {
+      if (record.userId === userId && record.sessionId === sessionId)
+        return this.revoke(record.hash, now);
+    }
+    return false;
+  }
   revoke(hash: string, now: number): boolean {
     this.observe(now);
     const record = this.records.get(hash);
-    if (!record || record.revokedAt !== null || now < record.issuedAt || now >= record.expiresAt)
-      return false;
+    if (!record || !isLive(record, now)) return false;
     this.records.set(hash, Object.freeze({ ...record, revokedAt: now }));
     return true;
   }
@@ -89,6 +110,9 @@ export class SessionService {
   constructor(
     private readonly store: SessionStore,
     private readonly clock: () => number,
+    // Server-only recovery across all scopes. Bind this check to a trusted
+    // principal with user-wide authority, never to claims from the request.
+    private readonly authorizeRecovery?: (userId: string, action: "list" | "revoke") => boolean,
   ) {}
   private now(): number {
     const time = this.clock();
@@ -134,8 +158,7 @@ export class SessionService {
     try {
       const now = this.now();
       const record = this.store.get(hashToken(token), now);
-      if (!record || record.revokedAt !== null || now < record.issuedAt || now >= record.expiresAt)
-        return denied();
+      if (!record || !isLive(record, now)) return denied();
       const session = {
         sessionId: record.sessionId,
         userId: record.userId,
@@ -149,6 +172,35 @@ export class SessionService {
       return { ok: true, session: Object.freeze(session) };
     } catch {
       return unavailable();
+    }
+  }
+  // Only a successful lookup can report an empty list.
+  listSessionIds(userId: string): readonly string[] | null {
+    try {
+      if (
+        typeof userId !== "string" ||
+        !snowflake(userId) ||
+        this.authorizeRecovery?.(userId, "list") !== true
+      )
+        return null;
+      return this.store.listSessionIds(userId, this.now());
+    } catch {
+      return null;
+    }
+  }
+  revokeById(userId: string, sessionId: string): boolean {
+    try {
+      if (
+        typeof userId !== "string" ||
+        !snowflake(userId) ||
+        typeof sessionId !== "string" ||
+        !tokenPattern.test(sessionId) ||
+        this.authorizeRecovery?.(userId, "revoke") !== true
+      )
+        return false;
+      return this.store.revokeById(userId, sessionId, this.now());
+    } catch {
+      return false;
     }
   }
   revoke(token: unknown): boolean {
