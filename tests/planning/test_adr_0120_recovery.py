@@ -33,6 +33,18 @@ class Adr0120Recovery(unittest.TestCase):
         for term in ('disable the entire affected delivered command ID', 'distinct IDs for incompatible revisions', 'read back each registration scope', 'Keep any reused ID disabled', 'no definition version'):
             self.assertIn(term, part)
 
+    def test_snowflake_time_alone_cannot_prove_invocation_context(self):
+        evidence = self.section('## Evidence', '### 1. API transport')
+        self.assertIn('https://docs.discord.com/developers/reference#snowflakes', evidence)
+        self.assertIn('1420070400000', evidence)
+        first = self.section('1. Upon first authenticated', '2. On any **repeated')
+        self.assert_in_order(
+            first, 'invocation to ID creation', 'unproven', 'verified upper bound',
+            'subtract', 'clock uncertainty', 'fail closed', 'earliest plausible invocation time through admission',
+            'recovery cut', 'earliest plausible invocation time', 'Once proven',
+        )
+        self.assertRegex(self.text, r'channel default between invocation and ID creation.*missing bound.*recovery.*no binding or mutation')
+
     def test_missing_binding_recovery_and_retention(self):
         part = self.section('1. Upon first authenticated', '2. On any **repeated')
         for term in ('independently verify the recovery cut', 'trusted interaction age', 'could not have been admitted', 'creation time encoded in the signed Discord interaction ID', 'not the delivery signature timestamp', 'Reject command interactions whose creation time is older than 300 seconds', 'DEPENDENCY_UNAVAILABLE', 'Retain bindings through the entire period'):
@@ -76,7 +88,7 @@ class Adr0120Recovery(unittest.TestCase):
     def test_first_delivery_requires_invocation_context_across_ordinary_restore(self):
         first = self.section('1. Upon first authenticated', '2. On any **repeated')
         self.assert_in_order(
-            first, 'Under the same scope fence', 'earliest plausible creation time through admission',
+            first, 'Under the same scope fence', 'earliest plausible invocation time through admission',
             'channel-default mapping', 'guild/board/member policy components',
             'ordinary document restore', 'no admission, receipt lookup or command execution',
             'Once proven', 'durably freeze',
@@ -236,7 +248,7 @@ class Adr0120Recovery(unittest.TestCase):
         self.assert_in_order(
             first, 'Before using any continuity result', 'require current scoped board read',
             'missing, foreign or unreadable', 'same receipt-independent board denial',
-            'earliest plausible creation time through admission', 'Missing or ambiguous proof',
+            'earliest plausible invocation time through admission', 'Missing or ambiguous proof',
             'disclose `DEPENDENCY_UNAVAILABLE` only after current scope authorization',
             'no admission, receipt lookup or command execution', 'Once proven', 'durably freeze',
         )
@@ -266,15 +278,23 @@ class Adr0120Recovery(unittest.TestCase):
         ingress = self.section('**64 KiB command limit and raw JSON defense**', '**Safe error mapping**')
         self.assert_in_order(
             ingress, '65,536', 'complete `guildboard.v1` command message',
-            'count encoded payload bytes across all fragments', 'first byte above the limit',
-            'before JSON parsing or dispatch', '1009',
+            '4 KiB', 'After binding', '256 KiB', 'per frame',
+            'count encoded payload bytes across all fragments', '1009',
+            'bounded lexical scan', 'no reply pending', '64 KiB', 'PAYLOAD_TOO_LARGE',
+            'keep the socket open', 'no JSON parsing, lookup or dispatch',
         )
         validation = self.section('2. **`preParsing`', '3. **`preHandler`')
+        self.assertIn('outer limit during reassembly', validation)
         self.assertIn('each complete inbound message', validation)
+        failure = self.section('**Oversized, compressed, or malformed payloads**', '**Missing or stale authority**')
+        self.assertRegex(failure, r'4 KiB.*256 KiB.*1009.*64 KiB.*PAYLOAD_TOO_LARGE.*open')
         acceptance = self.section('Runtime acceptance also requires these focused cases', '### Review and consumer handoffs')
-        self.assertIn('fragmented valid command of exactly 65,536 encoded bytes', acceptance)
-        self.assertIn('fragmented command totaling 65,537 bytes', acceptance)
-        self.assertIn('no JSON parsing or dispatch for the oversized message', acceptance)
+        self.assert_in_order(
+            acceptance, 'fragmented valid command of exactly 65,536 encoded bytes',
+            '65,537 and 262,144 bytes', 'whole and fragmented', 'PAYLOAD_TOO_LARGE',
+            'same socket', '262,145 bytes', 'single frame', 'fragmented', '1009',
+        )
+        self.assertNotIn('Require immediate `1009` once the sum crosses the limit', acceptance)
 
     def test_pre_lineage_receipt_keys_are_scoped_by_action_kind(self):
         idempotency = self.section('**Idempotency, retries, and opaque bot interaction admission**', '1. Upon first authenticated')

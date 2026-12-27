@@ -77,6 +77,29 @@ class Adr0120Handoffs(unittest.TestCase):
         self.assertIn("upgrade-authentication candidates", text)
         self.assertNotIn("WebSocket upgrade session authenticator", text)
 
+    def test_resume_errors_cannot_settle_commands(self):
+        text = ADR.read_text(encoding="utf-8")
+        for marker in ("Every Guildboard-owned `/v1` parameter", "x-guildboard-ws-messages",
+                       "Strict closed JSON Schema objects"):
+            line = next(line for line in text.splitlines() if marker in line)
+            self.assertIn("`ReconnectResumeV1`", line)
+            self.assertIn("`ResumeErrorV1`", line)
+        mapping = text.split("**Safe error mapping**", 1)[1].split("**Nginx API ingress**", 1)[0]
+        for term in ("HTTP API errors and WebSocket command rejections only",
+                     "`ResumeErrorV1` echoing the unique validated resume `requestId`",
+                     "missing, invalid or repeated", "Silently drop", "close without a reply",
+                     "never settle a command"):
+            self.assertIn(term, mapping)
+        self.assertNotIn("WebSocket error dispatch emit only", mapping)
+        self.assertRegex(text, r"command pending.*bad resume cursor.*ResumeErrorV1.*command remains pending")
+
+    def test_board_concealment_follows_authentication(self):
+        realtime = (INDEX.parent / "0200-realtime-protocol-and-contracts.md").read_text(encoding="utf-8")
+        case = realtime.split("`TC-T4-07`", 1)[1].split("\n", 1)[0]
+        self.assertNotIn("upgrade denial", case)
+        self.assertRegex(case, r"Reject.*invalid Origin or subprotocol.*before upgrade")
+        self.assertRegex(case, r"foreign and nonexistent boards.*identical `101` upgrades.*valid `AuthV1`.*close.*`1008`.*no room join")
+
     def test_realtime_handoff_requires_auth_before_resume(self):
         realtime = (INDEX.parent / "0200-realtime-protocol-and-contracts.md").read_text(encoding="utf-8")
         binding = realtime.split("**Session and room binding**", 1)[1].split("**Pre-parse", 1)[0]
