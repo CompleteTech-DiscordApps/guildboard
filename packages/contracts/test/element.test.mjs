@@ -54,3 +54,29 @@ test('boundary values and sparse arrays', () => {
  assert.equal(validateElementV1({...element('rectangle'), groupIds: new Array(1)}), false);
  assert.equal(parseElementV1(JSON.stringify(element('rectangle')).replace('"schemaVersion":1', '"schemaVersion":2')).ok, false);
 });
+
+test('schema version is compared exactly before JSON number rounding', () => {
+ const raw = JSON.stringify(element('rectangle'));
+ for (const token of ['1', '1.0', '10e-1', '0.100e1', '1000e-3']) {
+  assert.equal(parseElementV1(raw.replace('"schemaVersion":1', `"schemaVersion":${token}`)).ok, true, token);
+ }
+ for (const token of ['1.0000000000000001', '0.99999999999999999', '1.5', '1e9999', 'true', '"1"']) {
+  assert.equal(parseElementV1(raw.replace('"schemaVersion":1', `"schemaVersion":${token}`)).ok, false, token);
+ }
+ assert.equal(parseElementV1(raw.replace('"schemaVersion":1', '"schema\\u0056ersion":1.0000000000000001')).ok, false);
+});
+test('assigned element revisions are positive counters', () => {
+ for (const isDeleted of [false, true]) {
+  for (const [revision, valid] of [['0', false], ['1', true], ['18446744073709551615', true], ['18446744073709551616', false]]) {
+   assert.equal(validateElementSceneV1([{...base, isDeleted, elementRevision: revision}]), valid, revision);
+  }
+ }
+});
+test('fractional index integer prefix and fractional suffix are valid', () => {
+ for (const index of ['a0', 'a00V', 'a1', 'Z0', 'Y00', 'b00', 'z' + '0'.repeat(26), 'A' + '0'.repeat(26) + 'V', 'a0' + 'V'.repeat(62)]) {
+  assert.equal(validateElementSceneV1([{...base, index}]), true, index);
+ }
+ for (const index of ['', '0', 'a', 'b0', 'Y0', 'a00', 'a010', 'a-', 'a0' + 'V'.repeat(63), 'A' + '0'.repeat(26)]) {
+  assert.equal(validateElementSceneV1([{...base, index}]), false, index);
+ }
+});
