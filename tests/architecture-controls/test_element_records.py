@@ -22,14 +22,14 @@ TRANSITIONS = (
         '916fe165c193b0a276b87288657ff1448f70fe308bde820adf68f2e308a53c44',
     ),
     (
-        'DEC-0088',
+        'DEC-0090',
         1,
         'packages/contracts/src/version.ts',
         None,
         '2d1cc3f6635a5a206f76ca2eeac33bc6dda01bbdff63731cc16485ecb9478628',
     ),
     (
-        'DEC-0089',
+        'DEC-0091',
         1,
         'packages/contracts/test/element.test.mjs',
         None,
@@ -41,7 +41,12 @@ TRANSITIONS = (
 class ElementContractsDecisionTests(unittest.TestCase):
     def test_element_decision_ids_are_reserved_for_their_boundaries(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
-        for decision_id, _, path, _, _ in TRANSITIONS:
+        reserved = [
+            ('DEC-0088', 'packages/contracts/src/modes.ts'),
+            ('DEC-0089', 'packages/contracts/test/modes.test.mjs'),
+            *((decision_id, path) for decision_id, _, path, _, _ in TRANSITIONS),
+        ]
+        for decision_id, path in reserved:
             with self.subTest(decision_id=decision_id):
                 boundaries = {r['boundary'] for r in records if r['id'] == decision_id}
                 self.assertEqual(boundaries, {path})
