@@ -19,8 +19,10 @@ class LimitsMergeRecordTests(unittest.TestCase):
             ('DEC-0032', 'infra/godaddy/services/guildboard-backup@.service', 'tests/verification/test_t10_service_units.py', True),
             ('DEC-0033', 'infra/godaddy/services/guildboard-migrate@.service', 'tests/verification/test_t10_service_units.py', True),
             ('DEC-0034', 'infra/godaddy/services/README.md', 'tests/verification/test_t10_service_units.py', False),
-            ('DEC-0035', 'apps/api/src/limits-profile.ts', 'tests/engineering/t9-limits-profile.test.mjs', True),
-            ('DEC-0036', 'apps/api/src/operation-rate-limit.ts', 'tests/engineering/t9-limits-profile.test.mjs', True),
+            ('DEC-0035', 'infra/godaddy/release/README.md', 'tests/verification/test_t10_release.py', True),
+            ('DEC-0036', 'infra/godaddy/release/release.py', 'tests/verification/test_t10_release.py', True),
+            ('DEC-0037', 'apps/api/src/limits-profile.ts', 'tests/engineering/t9-limits-profile.test.mjs', True),
+            ('DEC-0038', 'apps/api/src/operation-rate-limit.ts', 'tests/engineering/t9-limits-profile.test.mjs', True),
         ]:
             with self.subTest(identity=identity, path=path):
                 record = next(r for r in records if (r['id'], r['revision']) == (identity, 1))
