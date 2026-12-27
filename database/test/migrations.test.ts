@@ -995,3 +995,27 @@ test("installed guildboard-migrate fails verification on a missing socket", (t) 
   assert.match(result.stderr, /migration fenced \[ENOENT\]/);
   assert.equal(result.stdout, "");
 });
+
+test("runner snapshots the database lock and digest options before preflight", async (t) => {
+  const sim = new SimulatedDatabase();
+  const query = t.mock.method(sim, "execute");
+  const options = {
+    database: sim.database,
+    generation: GEN,
+    mode: "verify" as const,
+    targetVersion: 1 as const,
+    captureCatalogDigests: true,
+  };
+  const baseline = await runMigrations(sim, options);
+  const pending = runMigrations(sim, options);
+  options.database = "other";
+  options.captureCatalogDigests = false;
+  const result = await pending;
+  const locks = query.mock.calls.filter(({ arguments: [sql] }) =>
+    sql.startsWith("SELECT GET_LOCK"),
+  );
+  assert.equal(locks.length, 2);
+  assert.deepEqual(locks[1]!.arguments[1], locks[0]!.arguments[1]);
+  assert.ok(baseline.catalogDigests);
+  assert.deepEqual(result.catalogDigests, baseline.catalogDigests);
+});

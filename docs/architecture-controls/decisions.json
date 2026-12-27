@@ -1678,6 +1678,82 @@
       "test_evidence": [
         "database/test/migrations.test.ts"
       ]
+    },
+    {
+      "id": "DEC-0055",
+      "revision": 5,
+      "boundary": "database/src/admission.ts",
+      "old_sha256": null,
+      "new_sha256": "be3674cb43395bc736e59f4bf4893e30cd8f58b774169ade62f86ad25602be7e",
+      "rationale": "Validate a single admission request snapshot so database identity, generation, journal checks and the returned schema version agree across queries.",
+      "alternatives": [
+        "Require every caller to freeze its request."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts"
+      ]
+    },
+    {
+      "id": "DEC-0062",
+      "revision": 4,
+      "boundary": "database/src/runner.ts",
+      "old_sha256": null,
+      "new_sha256": "a563aedffddd3fc979e45dc0a2268415b36997821d8aa5839966fb04a8d69c20",
+      "rationale": "Use the database checked at preflight for the migration lock and retain the original digest output choice throughout the run.",
+      "alternatives": [
+        "Read caller options again after preflight."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts",
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts",
+        "tests/verification/test_database_engines_ci.py",
+        "tests/verification/fixtures/t5-show-create.json"
+      ]
+    },
+    {
+      "id": "DEC-0064",
+      "revision": 5,
+      "boundary": "database/test/admission.test.ts",
+      "old_sha256": null,
+      "new_sha256": "dbe4107dc4a97c524efc79ad3d1e74ca1568e20dc37bf6519215e828212248b3",
+      "rationale": "Change the request during preflight and catalog checks to verify isolation and consistent schema reporting.",
+      "alternatives": [
+        "Exercise only fixed requests."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/admission.test.ts"
+      ]
+    },
+    {
+      "id": "DEC-0067",
+      "revision": 5,
+      "boundary": "database/test/migrations.test.ts",
+      "old_sha256": null,
+      "new_sha256": "af0af5e5d4eba5ff7ab0e48d05538eef6e201f868b403ce0e05885249adcafd9",
+      "rationale": "Compare lock keys and catalog digests across verification runs when options change during preflight.",
+      "alternatives": [
+        "Check only that verification completes."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/migrations.test.ts"
+      ]
     }
   ]
 }

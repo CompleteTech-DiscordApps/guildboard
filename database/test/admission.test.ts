@@ -467,3 +467,57 @@ for (const expectedSchemaVersion of [1, 2] as const) {
     assert.equal(query.mock.callCount(), 0);
   });
 }
+
+function snapshotFixture() {
+  const executor = makeExecutor({
+    engineVersion: MYSQL_ENGINE_VERSION,
+    currentDb: "guildboard",
+    flushTrx: 1,
+    logBin: 1,
+    syncBinlog: 1,
+  });
+  const request = {
+    expectedDatabase: "guildboard",
+    expectedGeneration: GEN,
+    expectedSchemaVersion: 2 as 1 | 2,
+    compatibleBinarySet: [MIGRATION_0001_BINARY_SET, MIGRATION_0002_BINARY_SET],
+  };
+  return { executor, request };
+}
+
+test("admission snapshots the database before preflight", async () => {
+  const { executor, request } = snapshotFixture();
+  request.expectedDatabase = "other";
+  request.expectedSchemaVersion = 1;
+  const pending = verifyStorageAdmission(executor, request);
+  request.expectedDatabase = "guildboard";
+  request.expectedGeneration = "a".repeat(32);
+  request.expectedSchemaVersion = 2;
+  const result = await pending;
+  assert.equal(result.status, "isolated");
+  assert.equal(result.reason, "DATABASE_MISMATCH");
+});
+
+test("admission snapshots the schema before selecting the journal", async () => {
+  const { executor, request } = snapshotFixture();
+  const pending = verifyStorageAdmission(executor, request);
+  request.expectedSchemaVersion = 1;
+  request.compatibleBinarySet.length = 0;
+  const result = await pending;
+  assert.equal(result.status, "ready");
+  assert.equal(result.schemaVersion, 2);
+});
+
+test("admission returns the snapshot version after catalog verification", async () => {
+  const { executor, request } = snapshotFixture();
+  const { executeStatic } = executor;
+  executor.executeStatic = async (sql) => {
+    if (sql.startsWith("SHOW CREATE")) request.expectedSchemaVersion = 1;
+    return executeStatic(sql);
+  };
+  const result = await verifyStorageAdmission(executor, request);
+  assert.equal(request.expectedSchemaVersion, 1);
+  assert.equal(result.status, "ready");
+  assert.equal(result.schemaVersion, 2);
+  assert.equal(result.compatibleBinarySet, MIGRATION_0002_BINARY_SET);
+});

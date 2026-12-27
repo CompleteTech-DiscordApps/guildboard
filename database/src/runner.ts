@@ -602,23 +602,30 @@ export async function runMigrations(
   executor: SqlExecutor,
   options: MigrationRunOptions,
 ): Promise<MigrationRunResult> {
-  if (!GENERATION_HEX.test(options.generation)) {
+  const {
+    database,
+    generation: rawGeneration,
+    mode,
+    targetVersion,
+    migrationsDir,
+    captureCatalogDigests,
+  } = options;
+  if (!GENERATION_HEX.test(rawGeneration)) {
     throw new MigrationFencedError(
       "INVALID_GENERATION",
       "storage generation must be 32 hexadecimal characters",
     );
   }
-  const generation = options.generation.toUpperCase();
-  const { mode, targetVersion } = options;
+  const generation = rawGeneration.toUpperCase();
   if (mode !== "apply" && mode !== "verify")
     throw new MigrationFencedError("INVALID_MODE", "migration mode must be apply or verify");
   if (targetVersion !== 1 && targetVersion !== 2)
     throw new MigrationFencedError("UNSUPPORTED_VERSION", "unsupported migration target");
-  const loaded = loadMigrations(options.migrationsDir);
+  const loaded = loadMigrations(migrationsDir);
   const migration0002 = loaded[1]!;
 
-  const { engine, engineVersion } = await preflightSession(executor, options.database);
-  const lockKey = advisoryLockName(options.database);
+  const { engine, engineVersion } = await preflightSession(executor, database);
+  const lockKey = advisoryLockName(database);
   const lockRes = await executor.execute("SELECT GET_LOCK(?, 0) AS lock_acquired", [lockKey]);
   const lockVal = lockRes.rows[0] ? readString(lockRes.rows[0], "lock_acquired") : null;
   if (lockVal !== "1") {
@@ -650,7 +657,7 @@ export async function runMigrations(
         ownerEpoch: formatUint64(installation0001.ownerEpoch),
         completedSteps: 20,
         resumedUnjournaledStep: false,
-        ...(options.captureCatalogDigests
+        ...(captureCatalogDigests
           ? { catalogDigests: await captureAllTableDigests(executor) }
           : {}),
       };
@@ -833,7 +840,7 @@ export async function runMigrations(
             ownerEpoch: formatUint64(recordedEpoch),
             completedSteps: recordedCompleted,
             resumedUnjournaledStep: false,
-            ...(options.captureCatalogDigests
+            ...(captureCatalogDigests
               ? { catalogDigests: await captureAllTableDigests(executor) }
               : {}),
           };
@@ -1007,9 +1014,7 @@ export async function runMigrations(
       ownerEpoch: formatUint64(ownerEpoch),
       completedSteps: recordedCompleted,
       resumedUnjournaledStep,
-      ...(options.captureCatalogDigests
-        ? { catalogDigests: await captureAllTableDigests(executor) }
-        : {}),
+      ...(captureCatalogDigests ? { catalogDigests: await captureAllTableDigests(executor) } : {}),
     };
   } finally {
     await executor.execute("SELECT RELEASE_LOCK(?)", [lockKey]).catch(() => undefined);

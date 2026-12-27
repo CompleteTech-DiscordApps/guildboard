@@ -106,27 +106,32 @@ export async function verifyStorageAdmission(
   executor: SqlExecutor,
   request: StorageAdmissionRequest,
 ): Promise<StorageAdmissionResult> {
+  const {
+    expectedDatabase,
+    expectedGeneration: generation,
+    expectedSchemaVersion,
+    compatibleBinarySet,
+  } = request ?? {};
   if (
-    request == null ||
-    typeof request.expectedDatabase !== "string" ||
-    typeof request.expectedGeneration !== "string" ||
-    (request.expectedSchemaVersion !== 1 && request.expectedSchemaVersion !== 2) ||
-    !GENERATION_HEX.test(request.expectedGeneration) ||
-    request.expectedDatabase.length === 0 ||
-    !Array.isArray(request.compatibleBinarySet) ||
-    request.compatibleBinarySet.length === 0
+    typeof expectedDatabase !== "string" ||
+    typeof generation !== "string" ||
+    (expectedSchemaVersion !== 1 && expectedSchemaVersion !== 2) ||
+    !GENERATION_HEX.test(generation) ||
+    expectedDatabase.length === 0 ||
+    !Array.isArray(compatibleBinarySet) ||
+    compatibleBinarySet.length === 0
   ) {
     return isolate("INVALID_REQUEST", "storage admission request parameters are invalid");
   }
   // Snapshot the validated identifiers before the first asynchronous query.
   const compatibleBinaries = new Set<string>();
-  for (const binary of request.compatibleBinarySet) {
+  for (const binary of compatibleBinarySet) {
     if (typeof binary !== "string") {
       return isolate("INVALID_REQUEST", "storage admission request parameters are invalid");
     }
     compatibleBinaries.add(binary);
   }
-  const expectedGeneration = request.expectedGeneration.toUpperCase();
+  const expectedGeneration = generation.toUpperCase();
 
   let preflightRow: SqlRow | undefined;
   try {
@@ -151,7 +156,7 @@ export async function verifyStorageAdmission(
   const engine = SUPPORTED_ENGINE_VERSIONS[engineVersion]!;
 
   const currentDb = readString(preflightRow, "current_db");
-  if (currentDb !== request.expectedDatabase) {
+  if (currentDb !== expectedDatabase) {
     return isolate("DATABASE_MISMATCH", "connected database does not match expected database");
   }
 
@@ -250,7 +255,7 @@ export async function verifyStorageAdmission(
   const instBinarySet = readString(inst, "compatible_binary_set");
   if (instBinarySet !== MIGRATION_0001_BINARY_SET)
     return isolate("BINARY_INCOMPATIBLE", "installation binary set differs");
-  if (request.expectedSchemaVersion === 1) {
+  if (expectedSchemaVersion === 1) {
     try {
       await verifyExactCatalog(executor, engineVersion, loadMigrations(), 0);
     } catch {
@@ -263,7 +268,7 @@ export async function verifyStorageAdmission(
       status: "ready",
       engine,
       engineVersion,
-      schemaVersion: 1,
+      schemaVersion: expectedSchemaVersion,
       storageGeneration: expectedGeneration,
       compatibleBinarySet: instBinarySet,
       durability: {
@@ -290,7 +295,7 @@ export async function verifyStorageAdmission(
     return isolate("SCHEMA_MIGRATIONS_INVALID", "schema_migrations journal could not be read");
   }
 
-  const expectedDefs = MIGRATIONS.filter((def) => def.id <= request.expectedSchemaVersion);
+  const expectedDefs = MIGRATIONS.filter((def) => def.id <= expectedSchemaVersion);
   if (journalRows.length !== expectedDefs.length) {
     return isolate(
       "MIGRATION_INCOMPLETE",
@@ -371,7 +376,7 @@ export async function verifyStorageAdmission(
     status: "ready",
     engine,
     engineVersion,
-    schemaVersion: request.expectedSchemaVersion,
+    schemaVersion: expectedSchemaVersion,
     storageGeneration: expectedGeneration,
     compatibleBinarySet: activeBinarySet,
     durability: {
