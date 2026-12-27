@@ -114,6 +114,7 @@ def contrast_errors(markup):
         ('dt', 'color', '--muted', 'definition term text'),
         ('button', 'border', '--border', 'control border'),
         ('input', 'border', '--border', 'control border'),
+        ('input', 'background', '--surface', 'invalid field border against field'),
         ('input[readonly]', 'background', '--backdrop', 'read-only field background'),
         ('input[readonly]', 'color', '--text', 'read-only field text'),
         ('button[aria-disabled="true"]', 'background', '--backdrop', 'unavailable button background'),
@@ -130,6 +131,25 @@ def contrast_errors(markup):
         if not valid:
             for theme in ('light', 'dark', 'forced colors'):
                 errors.append(f'{theme} {label}: {selector} {prop} must use {token}, got {value!r}')
+
+        # The simple parser does not model the cascade across media blocks.
+        # Reject theme-specific declarations affecting a measured binding rather
+        # than silently assuming that the base declaration still applies.
+        related = {'background': ('background', 'background-color'),
+                   'border': ('border', 'border-color'),
+                   'border-color': ('border', 'border-color')}.get(prop, (prop,))
+        if prop == 'background':
+            value = property_for(groups['light'], selector, 'background-color')
+            if value is not None:
+                for theme in ('light', 'dark', 'forced colors'):
+                    errors.append(f'{theme} {label}: unsupported {selector} '
+                                  f'background-color override {value!r}')
+        for theme in ('dark', 'forced colors'):
+            for overridden in related:
+                value = property_for(groups[theme], selector, overridden)
+                if value is not None:
+                    errors.append(f'{theme} {label}: unsupported {selector} '
+                                  f'{overridden} override {value!r}')
 
     names = ('--surface', '--backdrop', '--text', '--muted', '--border', '--error')
     base = {name: property_for(groups['light'], ':root', name) for name in names}
@@ -204,6 +224,26 @@ class ShellContrastTests(unittest.TestCase):
     def test_fixed_color_in_forced_colors(self):
         self.assert_mutation('--muted: CanvasText;', '--muted: #000000;',
                              'forced colors', 'context text', '--muted')
+
+    def test_theme_selector_overrides_are_reported(self):
+        for media, theme in (('prefers-color-scheme: dark', 'dark'),
+                             ('forced-colors: active', 'forced colors')):
+            with self.subTest(theme=theme):
+                markup = self.markup.replace('</style>',
+                    f'@media ({media}) {{ .hint {{ color: var(--surface); }} }}</style>')
+                errors = contrast_errors(markup)
+                self.assertTrue(any(theme in error and 'hint text' in error
+                                    for error in errors), errors)
+
+    def test_editable_field_fill_is_checked(self):
+        for prop in ('background', 'background-color'):
+            with self.subTest(prop=prop):
+                markup = self.markup.replace('</style>',
+                    f'input {{ {prop}: var(--error); }}</style>')
+                errors = contrast_errors(markup)
+                self.assertTrue(any('light' in error and
+                                    'invalid field border against field' in error
+                                    for error in errors), errors)
 
     def test_contrast_is_not_rounded_before_comparison(self):
         ratio = contrast('#777777', '#ffffff')
