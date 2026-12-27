@@ -1,0 +1,42 @@
+import hashlib
+import json
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+CONTROLS = ROOT / 'docs/architecture-controls'
+
+# Preserve the initial transitions even as later revisions advance the baseline.
+TRANSITIONS = (
+    ('DEC-0051', 'README.md',
+     'de077535d8f5899a3bc084384d999f8c95c6f634935bccd5beef86431bb2caf8',
+     '19fcd17bd1d866c397e23a2c826b74a87f950bb5f911e186408eda58aecd98bb'),
+    ('DEC-0052', 'src/index.ts',
+     '29a16bd7446b6157b9b3098c28a0314ee770db6ecf06b5a5df308cfde190a63c',
+     'c9b3929d0f8e15842769127bc050135a17ad0b58c8c93e627547fd7f04f3a113'),
+    ('DEC-0053', 'test/config.test.ts',
+     '3aa52c34d8723bd05d49d107cd916c8ef985e91866f39a4705834626b16a8a5f',
+     'd6532a012a4226207372240ae76e53fd76abbd4bc068cde9d1e8a18468207e1c'),
+    ('DEC-0054', 'test/discord.test.ts',
+     None,
+     'f543a99c84d8ce46e7d01f50b3cf05588ecf74145c74025fadff2a4114630781'),
+)
+
+
+class DiscordConfigRecordsTests(unittest.TestCase):
+    def test_service_profile_transitions(self):
+        baseline = json.loads((CONTROLS / 'baseline.json').read_text())['boundaries']
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        for decision_id, name, old, new in TRANSITIONS:
+            path = 'packages/config/' + name
+            with self.subTest(path=path):
+                current = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+                self.assertEqual(baseline.get(path), current)
+                matches = [r for r in records if r['id'] == decision_id and r['revision'] == 1]
+                self.assertEqual(len(matches), 1)
+                record = matches[0]
+                self.assertEqual(record['boundary'], path)
+                self.assertEqual(record['old_sha256'], old)
+                self.assertEqual(record['new_sha256'], new)
+                self.assertIn('docs/adr/0120-api-and-bot.md', record['controls'])
+                self.assertIn('planning/configuration-contract.md', record['controls'])
