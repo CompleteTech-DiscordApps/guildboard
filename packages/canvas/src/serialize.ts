@@ -141,17 +141,22 @@ export function deserializeCanvasScene(input: unknown): DeserializeResult {
     if (!envelope(input)) return invalid();
     if (input.schemaVersion !== 1) return unsupported();
     if (input.elements.length > CANVAS_SERIALIZE_LIMITS.elements) return large();
-    if (!validateElementSceneV1(input.elements)) return invalid();
+    if (!denseArray(input.elements)) return invalid();
     const encoder = new TextEncoder();
     let bytes = 32;
-    const elements: Omit<CanonicalElementV1, "schemaVersion" | "elementRevision">[] = [];
+    const copies: CanonicalElementV1[] = [];
     for (const item of input.elements) {
+      if (!validateElementV1(item)) return invalid();
       const json = JSON.stringify(item);
       if (json.length > ELEMENT_LIMITS_V1.bytes) return large();
       const size = encoder.encode(json).byteLength;
       if (size > ELEMENT_LIMITS_V1.bytes || (bytes += size + 1) > CANVAS_SERIALIZE_LIMITS.bytes)
         return large();
-      const copy = JSON.parse(json) as CanonicalElementV1;
+      copies.push(JSON.parse(json) as CanonicalElementV1);
+    }
+    if (!validateElementSceneV1(copies)) return invalid();
+    const elements: Omit<CanonicalElementV1, "schemaVersion" | "elementRevision">[] = [];
+    for (const copy of copies) {
       const editor: Partial<CanonicalElementV1> = copy;
       delete editor.schemaVersion;
       delete editor.elementRevision;

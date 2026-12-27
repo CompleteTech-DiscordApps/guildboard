@@ -62,3 +62,32 @@ test('versions, bounds, failures and canonical input fail closed', () => {
   const broken = { get() { throw Error('unavailable'); } };
   assert.equal(encode([rect()], broken).ok, false);
 });
+
+test('deserialization stops validating elements when the byte budget is exceeded', () => {
+  const points = Array.from({ length: 1024 }, () => [0, 0]);
+  const lines = Array.from({ length: 180 }, (_, i) => ({
+    ...rect(), id: `123e4567-e89b-42d3-a456-${i.toString(16).padStart(12, '0')}`,
+    type: 'line', points, schemaVersion: 1, elementRevision: '1',
+  }));
+  let inspected = false;
+  const beyondBudget = new Proxy({}, { getOwnPropertyDescriptor() { inspected = true; throw Error('inspected past budget'); } });
+  const result = deserializeCanvasScene({ schemaVersion: 1, elements: [...lines, beyondBudget] });
+  assert.equal(result.code, 'PAYLOAD_TOO_LARGE');
+  assert.equal(inspected, false);
+});
+
+test('deserialization checks scene relationships and array shape after bounding elements', () => {
+  const canonical = { ...rect(), schemaVersion: 1, elementRevision: '1' };
+  const scene = (elements) => deserializeCanvasScene({ schemaVersion: 1, elements });
+  assert.equal(scene([canonical, canonical]).code, 'INVALID_MESSAGE');
+  assert.equal(scene([{ ...canonical, boundTextId: other }]).code, 'INVALID_MESSAGE');
+  const text = { ...canonical, id: other, type: 'text', text: 'note', containerId: id };
+  const valid = scene([{ ...canonical, boundTextId: other }, text]);
+  assert.equal(valid.ok, true);
+  assert.equal('elementRevision' in valid.elements[0], false);
+  assert.notEqual(valid.elements[0].groupIds, canonical.groupIds);
+  assert.equal(scene(new Array(1)).code, 'INVALID_MESSAGE');
+  const getter = [canonical];
+  Object.defineProperty(getter, '0', { enumerable: true, get() { throw Error('unexpected'); } });
+  assert.equal(scene(getter).code, 'INVALID_MESSAGE');
+});
