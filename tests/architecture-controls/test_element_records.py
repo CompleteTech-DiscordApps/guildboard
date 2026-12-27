@@ -22,14 +22,14 @@ TRANSITIONS = (
         '916fe165c193b0a276b87288657ff1448f70fe308bde820adf68f2e308a53c44',
     ),
     (
-        'DEC-0090',
+        'DEC-0094',
         1,
         'packages/contracts/src/version.ts',
         None,
         '2d1cc3f6635a5a206f76ca2eeac33bc6dda01bbdff63731cc16485ecb9478628',
     ),
     (
-        'DEC-0091',
+        'DEC-0095',
         1,
         'packages/contracts/test/element.test.mjs',
         None,
@@ -44,6 +44,10 @@ class ElementContractsDecisionTests(unittest.TestCase):
         reserved = [
             ('DEC-0088', 'packages/contracts/src/modes.ts'),
             ('DEC-0089', 'packages/contracts/test/modes.test.mjs'),
+            ('DEC-0090', 'packages/config/README.md'),
+            ('DEC-0091', 'packages/config/src/index.ts'),
+            ('DEC-0092', 'packages/config/test/config.test.ts'),
+            ('DEC-0093', 'packages/config/test/service-profiles.test.ts'),
             *((decision_id, path) for decision_id, _, path, _, _ in TRANSITIONS),
         ]
         for decision_id, path in reserved:
