@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-test("unreleased notes retain the auth, configuration, guide, bot intake and edge changes", () => {
+test("unreleased notes retain the Activity, auth, configuration, guide, bot intake and edge changes", () => {
   const notes = readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8");
   const unreleased = notes.split(/^## /m)[1];
+  assert.match(unreleased, /disconnected Activity shell.*static production build/);
   assert.match(unreleased, /pure ADR 0110 authorization decision/);
   assert.match(unreleased, /Validate service-specific Discord configuration/);
   assert.match(unreleased, /GoDaddy guide.*offline infrastructure/);
@@ -21,6 +22,7 @@ test("unreleased notes retain the Fastify API foundation alongside main changes 
     unreleased,
     /^- Record the remaining channel-default authorization and integration handoff\.$/m,
   );
+  assert.match(unreleased, /^- Add a disconnected Activity shell and static production build\.$/m);
   assert.match(unreleased, /^- Add a pure ADR 0110 authorization decision and local tests\.$/m);
   assert.match(
     unreleased,

@@ -2785,6 +2785,276 @@
         "apps/api/test/app.test.mjs",
         "tests/architecture-controls/test_api_foundation_records.py"
       ]
+    },
+    {
+      "id": "DEC-0106",
+      "revision": 1,
+      "boundary": "apps/activity/README.md",
+      "old_sha256": "c9d6de45d306b05b7a1cb1d3af3d18882152b02b0fd6d3650b4219d2b40b3e90",
+      "new_sha256": "986320a4b52653ba20e09b4519dc86ebd719bdb841fc016df75440916c824e10",
+      "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
+      "alternatives": [
+        "Defer the Activity shell until product integration is ready."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/activity-scaffold.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0107",
+      "revision": 1,
+      "boundary": "apps/activity/package.json",
+      "old_sha256": "339976ae187be69e7399dafe82f0806b6dd527320d73874bfdc051fb07a661cf",
+      "new_sha256": "1f56e311e5c453016e5ea701ec3c83b532b27e08e206d1689f892294cbc6e062",
+      "rationale": "Route the Activity workspace through the root checks so only a checked bundle can complete the build.",
+      "alternatives": [
+        "Defer the Activity shell until product integration is ready."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/build.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0108",
+      "revision": 1,
+      "boundary": "apps/activity/tsconfig.json",
+      "old_sha256": "af814ce87fe9582d3bec5140eab3576e3e58bd9530f8e1b537e229c530c3438d",
+      "new_sha256": "59d2fb0b93e43978bd03e2ce8a71b6ea6b5ca8519025538d1675aeb5bad054bc",
+      "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
+      "alternatives": [
+        "Defer the Activity shell until product integration is ready."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/activity-scaffold.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0109",
+      "revision": 1,
+      "boundary": "apps/activity/index.html",
+      "old_sha256": null,
+      "new_sha256": "631685c8d9633cf19039647143cae4dab7fd30efab08b2873c25f6307ea12106",
+      "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
+      "alternatives": [
+        "Defer the Activity shell until product integration is ready."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/activity-scaffold.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0110",
+      "revision": 1,
+      "boundary": "apps/activity/src/app.ts",
+      "old_sha256": null,
+      "new_sha256": "a2dd9ec2530f8552fbc4580774da8a3f1d1e814e812c5303e24b16e04ce28ed6",
+      "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
+      "alternatives": [
+        "Defer the Activity shell until product integration is ready."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/activity-scaffold.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0111",
+      "revision": 1,
+      "boundary": "apps/activity/src/main.ts",
+      "old_sha256": null,
+      "new_sha256": "f3e225c6d90a448d881bf534b88b6e5e7acb4c1d3a0d4d59f0a5457e9c10e798",
+      "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
+      "alternatives": [
+        "Defer the Activity shell until product integration is ready."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/activity-scaffold.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0112",
+      "revision": 1,
+      "boundary": "apps/activity/src/style.css",
+      "old_sha256": null,
+      "new_sha256": "97fd4db947261e7f8c4b0027d8d0a8d7dfe6d6526db4bb2ba1225ed89ecb8548",
+      "rationale": "Provide the static Activity scaffold and its pinned build configuration without board or permission capabilities.",
+      "alternatives": [
+        "Defer the Activity shell until product integration is ready."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/activity-scaffold.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0113",
+      "revision": 1,
+      "boundary": "apps/activity/vite.config.mjs",
+      "old_sha256": null,
+      "new_sha256": "c65608d462d4e3efda491f995ce02db89e3ba3ffc25aec8021450527456bcd5e",
+      "rationale": "Disable public directory copying and pin PostCSS settings inline so Vite cannot copy ignored files or load plugins outside the Activity release inputs.",
+      "alternatives": [
+        "Include a root PostCSS configuration in the build and release inventories."
+      ],
+      "controls": [
+        "docs/adr/0400-activity-interface.md"
+      ],
+      "test_evidence": [
+        "tests/engineering/activity-scaffold.test.mjs",
+        "tests/engineering/build.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0042",
+      "revision": 2,
+      "boundary": "apps/bot/test/intake.test.mjs",
+      "old_sha256": "d78c44ea891f3d21839c73f966d6acd7a5def5aa02e32229efe1ed5029403cbf",
+      "new_sha256": "5f4e18738551b050a0cd8a556c2acc86911062ef63cbeff06c20e3ba9e2fea97",
+      "rationale": "Use the bot package export in its tests so boundary checks work before compilation and Node still exercises the compiled entry.",
+      "alternatives": [
+        "Require generated files before checking imports, which would make clean builds depend on stale output."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/bot/test/intake.test.mjs",
+        "tests/engineering/build.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0046",
+      "revision": 2,
+      "boundary": "packages/contracts/package.json",
+      "old_sha256": "52805826fd9d56e926ae0bcb2330ef7b47924984a24c33b8fe88f4d4430c571a",
+      "new_sha256": "47f81bbc1096036ddc53660fe34dbe2f111a84b60d21057f7c71f15b2fbf3cef",
+      "rationale": "Expose compiled modes and element subpaths so tests can compare each module with the package entry without requiring build output during boundary checks.",
+      "alternatives": [
+        "Require generated files before checking imports, which would make clean builds depend on stale output."
+      ],
+      "controls": [
+        "docs/adr/0202-modes-and-presentation.md",
+        "docs/adr/0200-realtime-protocol-and-contracts.md",
+        "docs/adr/0201-canvas-schema-adapter-undo.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/modes.test.mjs",
+        "tests/engineering/build.test.mjs",
+        "packages/contracts/test/element.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0050",
+      "revision": 2,
+      "boundary": "packages/contracts/test/core.test.mjs",
+      "old_sha256": "fbd1007bf2cdfdc199a8cbec7236af947aaec58e441043ec7764bf3a8693db5d",
+      "new_sha256": "b601008e48b08fc1ea0cd9ba1d9553e9b655108e97a73161108340607ae454bb",
+      "rationale": "Use the contracts package export in its tests so boundary checks work before compilation and Node still exercises the compiled entry.",
+      "alternatives": [
+        "Require generated files before checking imports, which would make clean builds depend on stale output."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "tests/engineering/build.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0068",
+      "revision": 2,
+      "boundary": "packages/contracts/test/ephemeral.test.mjs",
+      "old_sha256": "d97460a125ac6ab7218eb02666d9dc39e1a628188dc1396fcdac5979a3434113",
+      "new_sha256": "4f1e7b5e219e91d68915c10217a364916ae5dd6fe6ec4cc55d9ea29eca397401",
+      "rationale": "Use the contracts package export in its tests so boundary checks work before compilation and Node still exercises the compiled entry.",
+      "alternatives": [
+        "Require generated files before checking imports, which would make clean builds depend on stale output."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/ephemeral.test.mjs",
+        "tests/engineering/build.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0089",
+      "revision": 2,
+      "boundary": "packages/contracts/test/modes.test.mjs",
+      "old_sha256": "c2bdb9cf64d17f3f3e6f3a5cce7b02eb0f735aaadd040cae1b0e0db2a9e8dd22",
+      "new_sha256": "ff5060c86d6e4d65bc2f3dfcd2b345cb53f3059e74d0d13f056763710a35d272",
+      "rationale": "Use the contracts package and modes subpath exports in modes tests so boundary checks work before compilation and Node still exercises the compiled entries.",
+      "alternatives": [
+        "Require generated files before checking imports, which would make clean builds depend on stale output."
+      ],
+      "controls": [
+        "docs/adr/0202-modes-and-presentation.md",
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/modes.test.mjs",
+        "tests/engineering/build.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0095",
+      "revision": 2,
+      "boundary": "packages/contracts/test/element.test.mjs",
+      "old_sha256": "62db7052489f2c5251021b8d2969698e5524185496c71d57f77fc8b6edaa46bf",
+      "new_sha256": "96c3cc3c94da66932353bbf36c1fec97982a715377fd1c53f3fa021f63cf0874",
+      "rationale": "Use the element and root package exports to test the emitted validators and their re-exports while allowing boundary checks before compilation.",
+      "alternatives": [
+        "Require compiled files before checking imports, making clean builds depend on prior output."
+      ],
+      "controls": [
+        "docs/adr/0201-canvas-schema-adapter-undo.md",
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/element.test.mjs",
+        "tests/architecture-controls/test_element_records.py",
+        "tests/engineering/build.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0105",
+      "revision": 2,
+      "boundary": "apps/api/test/app.test.mjs",
+      "old_sha256": "cfcf827c2a1fe147bb196543ecd86d92e1dc544c4d94cef7a381c75172c35e7d",
+      "new_sha256": "6ef3fbf0e9232f22c59b594a370950099a88552dc3e24115fb95bae48844d38e",
+      "rationale": "Import the API through its app export so clean boundary checks can run before compilation and tests still exercise the compiled module.",
+      "alternatives": [
+        "Requiring dist files before checking imports would make clean builds depend on prior output."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/api/test/app.test.mjs",
+        "tests/engineering/build.test.mjs",
+        "tests/architecture-controls/test_activity_records.py"
+      ]
     }
   ]
 }

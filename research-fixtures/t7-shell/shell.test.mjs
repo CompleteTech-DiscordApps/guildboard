@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -220,6 +220,42 @@ test("shell uses each Discord safe-area inset before the browser inset", async (
     await command("Emulation.setSafeAreaInsetsOverride", { insets: {} });
   }
   assert.deepEqual(await padding(), baseline);
+});
+
+test("Activity stylesheet keeps the status inside the safe area at 320px", async () => {
+  const css = await readFile(new URL("../../apps/activity/src/style.css", import.meta.url), "utf8");
+  const { frameTree } = await command("Page.getFrameTree");
+  await command("Page.setDocumentContent", {
+    frameId: frameTree.frame.id,
+    html: `<!doctype html><style>${css}</style><main><h1>Guildboard</h1><p role="status">Not connected.</p></main>`,
+  });
+  const padding = () => evaluate(() => {
+    const style = getComputedStyle(document.querySelector("main"));
+    return [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(parseFloat);
+  });
+  await command("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: false });
+  try {
+    assert.deepEqual(await padding(), [32, 16, 32, 16]);
+    await command("Emulation.setSafeAreaInsetsOverride", { insets: { top: 9, right: 10, bottom: 11, left: 12 } });
+    assert.deepEqual(await padding(), [41, 26, 43, 28]);
+    await evaluate(() => {
+      const root = document.documentElement.style;
+      root.setProperty("--discord-safe-area-inset-right", "0px");
+      root.setProperty("--discord-safe-area-inset-bottom", "34px");
+      root.setProperty("--discord-safe-area-inset-left", "48px");
+    });
+    assert.deepEqual(await padding(), [41, 16, 66, 64]);
+    assert.equal(await evaluate(() => document.querySelector("[role=status]").getBoundingClientRect().left), 64);
+    const headingFits = await evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+      const heading = document.querySelector("h1");
+      return heading.scrollWidth <= heading.clientWidth;
+    });
+    assert.ok(headingFits, "The enlarged heading should wrap inside the safe area");
+  } finally {
+    await command("Emulation.setSafeAreaInsetsOverride", { insets: {} });
+    await command("Emulation.clearDeviceMetricsOverride");
+  }
 });
 
 test("native keyboard order, skip link, dialog containment and focus return", async () => {
