@@ -195,6 +195,19 @@ test("successful builds remove stale output and ignore stray PostCSS config and 
     clean(dir);
   }
 });
+test("workspace tests pass boundary checks before any dist files exist", () => {
+  const dir = copy();
+  try {
+    linkDependencies(dir);
+    const result = spawnSync(process.execPath, ["scripts/engineering/boundaries.mjs"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 0, result.stderr);
+  } finally {
+    clean(dir);
+  }
+});
 test("actual boundary CLI rejects a forbidden import", () => {
   const dir = copy();
   try {

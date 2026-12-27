@@ -1020,6 +1020,42 @@
         "tests/engineering/activity-scaffold.test.mjs",
         "tests/engineering/build.test.mjs"
       ]
+    },
+    {
+      "id": "DEC-0042",
+      "revision": 2,
+      "boundary": "apps/bot/test/intake.test.mjs",
+      "old_sha256": "d78c44ea891f3d21839c73f966d6acd7a5def5aa02e32229efe1ed5029403cbf",
+      "new_sha256": "5f4e18738551b050a0cd8a556c2acc86911062ef63cbeff06c20e3ba9e2fea97",
+      "rationale": "Use the bot package export in its tests so boundary checks work before compilation and Node still exercises the compiled entry.",
+      "alternatives": [
+        "Require generated files before checking imports, which would make clean builds depend on stale output."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/bot/test/intake.test.mjs",
+        "tests/engineering/build.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0050",
+      "revision": 2,
+      "boundary": "packages/contracts/test/core.test.mjs",
+      "old_sha256": "fbd1007bf2cdfdc199a8cbec7236af947aaec58e441043ec7764bf3a8693db5d",
+      "new_sha256": "b601008e48b08fc1ea0cd9ba1d9553e9b655108e97a73161108340607ae454bb",
+      "rationale": "Use the contracts package export in its tests so boundary checks work before compilation and Node still exercises the compiled entry.",
+      "alternatives": [
+        "Require generated files before checking imports, which would make clean builds depend on stale output."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/core.test.mjs",
+        "tests/engineering/build.test.mjs"
+      ]
     }
   ]
 }
