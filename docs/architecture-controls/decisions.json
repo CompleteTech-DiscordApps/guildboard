@@ -2595,6 +2595,60 @@
         "packages/contracts/test/element.test.mjs",
         "tests/architecture-controls/test_element_records.py"
       ]
+    },
+    {
+      "id": "DEC-0060",
+      "revision": 2,
+      "boundary": "packages/collaboration/src/presence.ts",
+      "old_sha256": "879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6",
+      "new_sha256": "7675d904810c2264981d4cefbdb5ea14a8d7d3e186f06b1db7536e35678f6677",
+      "rationale": "Keep presence in memory and recheck access before delivery. Separate coalesced updates from the bounded durable queue so slow readers can resync without delaying other peers.",
+      "alternatives": [
+        "A shared FIFO lets stale cursor updates delay durable events."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/collaboration/test/presence.test.ts",
+        "tests/architecture-controls/test_presence_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0064",
+      "revision": 2,
+      "boundary": "packages/collaboration/test/wiring.test.ts",
+      "old_sha256": "242d4c90818e96ce292b4ea70dbf1678418f804025759939a3d6b05839f22a0c",
+      "new_sha256": "48797664e18940e717a12b2cdb839d529001096fd33819783a94f7c3ce108087",
+      "rationale": "Verify that the collaboration entry point exports the same PresenceRoom as the implementation and that the remaining placeholders stay empty.",
+      "alternatives": [
+        "Skipping the entry point assertion would miss a broken re-export."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/collaboration/test/wiring.test.ts",
+        "tests/architecture-controls/test_presence_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0096",
+      "revision": 1,
+      "boundary": "packages/collaboration/test/presence.test.ts",
+      "old_sha256": null,
+      "new_sha256": "187a23fdc54d8ff41c595e64be8231556e5c682b4ea068cb50647b3135feaa97",
+      "rationale": "Use an injected clock, authorization fence and transport to test denied joins, revoked publishers, expiry, ownership and slow consumers deterministically.",
+      "alternatives": [
+        "Live socket tests alone make it difficult to revoke access between publication and release reproducibly."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/collaboration/test/presence.test.ts",
+        "tests/architecture-controls/test_presence_records.py"
+      ]
     }
   ]
 }

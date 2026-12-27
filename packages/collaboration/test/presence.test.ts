@@ -62,6 +62,31 @@ function setup(beforeSend?: (frame: string) => void) {
   };
 }
 
+test("a denied join reserves neither the socket ID nor the last room slot", () => {
+  const { room, b, denied, sent, closed } = setup();
+  const last = { ...b, id: "last", userId: "3" };
+  denied.add(last.id);
+  assert.equal(room.join(last), false);
+  denied.delete(last.id);
+  assert.equal(room.publish(last.id, update()), false);
+  assert.equal(room.join(last), true);
+  assert.equal(room.join({ ...last, id: "extra" }), false);
+  assert.deepEqual(sent, []);
+  assert.deepEqual(closed, []);
+});
+
+test("revoking the publisher before release suppresses both state and leave", () => {
+  const { room, a, b, denied, sent, closed } = setup();
+  assert.equal(room.publish(a.id, update()), true);
+  denied.add(a.id);
+  room.flush(b.id);
+  assert.deepEqual(sent, []);
+  room.disconnect(a.id);
+  room.flush(b.id);
+  assert.deepEqual(sent, []);
+  assert.deepEqual(closed, []);
+});
+
 test("validated admission, fresh authorization, scope and refusals have no effects", () => {
   const { room, a, b, sent, denied } = setup();
   denied.add("a");
