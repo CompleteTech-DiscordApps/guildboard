@@ -30,16 +30,24 @@ if (process.env.NODE_TEST_CONTEXT) {
 } else
   try {
     run("npm", ["run", "build"]);
-    const suites = discover(".")
-      .sort()
-      .map((file) => {
-        if (!file.endsWith(".ts")) return file;
-        const match = /^(packages|apps)\/([^/]+)\/(test\/.+)\.ts$/.exec(file);
-        if (!match) throw new Error(`Cannot locate compiled test for ${file}`);
-        const compiled = path.join(match[1], match[2], "dist", `${match[3]}.js`);
+    const discovered = discover(".").sort();
+    if (discovered.some((file) => file.startsWith("database/") && file.endsWith(".ts"))) {
+      run("npm", ["--prefix", "database", "run", "build"]);
+    }
+    const suites = discovered.map((file) => {
+      if (!file.endsWith(".ts")) return file;
+      const dbMatch = /^database\/(test\/.+)\.ts$/.exec(file);
+      if (dbMatch) {
+        const compiled = path.join("database", "dist", `${dbMatch[1]}.js`);
         if (!fs.existsSync(compiled)) throw new Error(`Missing compiled test for ${file}`);
         return compiled;
-      });
+      }
+      const match = /^(packages|apps)\/([^/]+)\/(test\/.+)\.ts$/.exec(file);
+      if (!match) throw new Error(`Cannot locate compiled test for ${file}`);
+      const compiled = path.join(match[1], match[2], "dist", `${match[3]}.js`);
+      if (!fs.existsSync(compiled)) throw new Error(`Missing compiled test for ${file}`);
+      return compiled;
+    });
     if (suites.length === 0) throw new Error("No test suites found");
     const env = { ...process.env };
     delete env.NODE_TEST_CONTEXT;
