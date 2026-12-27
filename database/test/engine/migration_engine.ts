@@ -497,6 +497,30 @@ test("interrupted 0002 step retry, concurrent owner lock, and catalog drift fenc
       assert.equal(resumed.ownerEpoch, "4");
       assert.equal(resumed.completedSteps, 11);
 
+      // A verified retry has no remaining DDL to commit an open transaction.
+      await session.executeStatic(
+        "UPDATE schema_migrations SET phase='verified' WHERE migration_id=2",
+      );
+      const persistedJournal = () =>
+        runNativeSql(
+          fixture,
+          "SELECT phase, owner_epoch FROM schema_migrations WHERE migration_id=2",
+          db,
+        );
+      await session.executeStatic("START TRANSACTION");
+      try {
+        assert.equal(
+          String((await session.execute("SELECT @@session.autocommit AS ac")).rows[0]?.ac),
+          "1",
+        );
+        await assert.rejects(apply, { code: "PREFLIGHT_FAILED" });
+      } finally {
+        await session.executeStatic("ROLLBACK");
+      }
+      assert.equal(persistedJournal(), "verified\t4");
+      assert.equal((await apply()).status, "applied");
+      assert.equal(persistedJournal(), "activated\t5");
+
       // Drop a FK to induce catalog drift and verify both verify and apply fence cleanly.
       await session.executeStatic("ALTER TABLE assets DROP FOREIGN KEY fk_asset_board");
       await assert.rejects(

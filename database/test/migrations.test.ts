@@ -87,6 +87,7 @@ class SimulatedDatabase implements SqlExecutor {
   readonly checkConstraints = new Map<string, Set<string>>();
   readonly definitions = new Map<string, string>();
   clients = 1;
+  serverStatus: number | undefined = 2;
   populated = "";
 
   installation0001 = {
@@ -173,6 +174,10 @@ class SimulatedDatabase implements SqlExecutor {
   }
 
   async executeStatic(sql: string): Promise<ExecuteResult> {
+    if (sql === "DO 0") {
+      const status = this.serverStatus === undefined ? {} : { serverStatus: this.serverStatus };
+      return { rows: [], affectedRows: 0, ...status };
+    }
     if (
       sql.startsWith("SET NAMES") ||
       sql.startsWith("SET SESSION") ||
@@ -771,6 +776,30 @@ test("runner fails closed without progress on concurrent owners, lost epoch fenc
     (err: unknown) =>
       err instanceof MigrationFencedError && err.code === "UNEXPECTED_CATALOG_OBJECT",
   );
+});
+
+test("verified retry requires idle autocommit status before any writes", async () => {
+  const sim = new SimulatedDatabase();
+  const apply = () =>
+    runMigrations(sim, {
+      database: sim.database,
+      generation: GEN,
+      mode: "apply",
+      targetVersion: 2,
+    });
+  await apply();
+  const row = sim.migrations.get(2)!;
+  row.phase = "verified";
+  const before = { ...row };
+  sim.writeLog.length = 0;
+  for (const status of [3, 0x2003, 0, undefined]) {
+    sim.serverStatus = status;
+    await assert.rejects(apply, { code: "PREFLIGHT_FAILED" });
+    assert.deepEqual(row, before);
+    assert.deepEqual(sim.writeLog, []);
+  }
+  sim.serverStatus = 2;
+  assert.equal((await apply()).status, "applied");
 });
 
 test("offline and empty requirements protect fresh installs and retries", async () => {

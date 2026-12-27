@@ -1754,6 +1754,98 @@
       "test_evidence": [
         "database/test/migrations.test.ts"
       ]
+    },
+    {
+      "id": "DEC-0057",
+      "revision": 2,
+      "boundary": "database/src/client.ts",
+      "old_sha256": null,
+      "new_sha256": "d10ad5786a0d11be09cd1e6c22425a4836a11537db0fafc28c330760b1e55568",
+      "rationale": "Keep socket connections on the validated path and expose OK packet status for migration checks.",
+      "alternatives": [
+        "Trust a test-only comment and discard the protocol status."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/transport.test.ts",
+        "database/test/engine/migration_engine.ts"
+      ]
+    },
+    {
+      "id": "DEC-0062",
+      "revision": 5,
+      "boundary": "database/src/runner.ts",
+      "old_sha256": null,
+      "new_sha256": "2cae867377adc167629a12630051d05761318d1ce5f90199b58a2dc8b128d525",
+      "rationale": "Require idle autocommit status before migration work so a caller transaction cannot hide uncommitted activation.",
+      "alternatives": [
+        "Check the autocommit variable alone."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/migrations.test.ts",
+        "database/test/engine/migration_engine.ts"
+      ]
+    },
+    {
+      "id": "DEC-0066",
+      "revision": 3,
+      "boundary": "database/test/engine/migration_engine.ts",
+      "old_sha256": null,
+      "new_sha256": "198cddb4722c18fdaef0008906547cce9b1d6d1c8a738edb8d5228261e8d4557",
+      "rationale": "Retry a verified journal inside and outside an explicit transaction and check persistence from independent connections.",
+      "alternatives": [
+        "Read activation only through the migration session."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/engine/migration_engine.ts"
+      ]
+    },
+    {
+      "id": "DEC-0067",
+      "revision": 6,
+      "boundary": "database/test/migrations.test.ts",
+      "old_sha256": null,
+      "new_sha256": "7a05d82eec8c28715aa03fe19763149b92798374c99518216e290ada406cfc2c",
+      "rationale": "Check that active or unknown transaction status prevents journal changes on retry.",
+      "alternatives": [
+        "Exercise retries only on idle sessions."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/migrations.test.ts"
+      ]
+    },
+    {
+      "id": "DEC-0068",
+      "revision": 2,
+      "boundary": "database/test/transport.test.ts",
+      "old_sha256": null,
+      "new_sha256": "9181759e208963cb6edf07df2a849996f707b75ebafb79cd83ef1f261245645c",
+      "rationale": "Prove socket connections reject stream overrides before the factory runs.",
+      "alternatives": [
+        "Test only valid socket connections."
+      ],
+      "controls": [
+        "docs/adr/0300-database-storage-and-recovery.md",
+        "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
+      ],
+      "test_evidence": [
+        "database/test/transport.test.ts"
+      ]
     }
   ]
 }

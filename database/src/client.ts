@@ -11,6 +11,8 @@ export type SqlRow = Readonly<Record<string, unknown>>;
 export interface ExecuteResult {
   readonly rows: readonly SqlRow[];
   readonly affectedRows: number;
+  /** Protocol flags from an OK packet. Row sets do not expose these flags. */
+  readonly serverStatus?: number;
 }
 
 /**
@@ -61,7 +63,7 @@ function normalizeDriverResult(
     typeof result === "object" && result !== null && typeof result.affectedRows === "number"
       ? result.affectedRows
       : 0;
-  return { rows: [], affectedRows };
+  return { rows: [], affectedRows, serverStatus: result.serverStatus };
 }
 
 function assertSingleStatement(sql: string): string {
@@ -117,7 +119,7 @@ export class Mysql2DatabaseSession implements SqlExecutor {
 }
 
 export interface OpenConnectionOverrides {
-  /** Optional custom stream factory for local TLS verification tests; host/SSL checks still apply. */
+  /** TCP-only stream factory for local TLS verification tests; host/SSL checks still apply. */
   readonly streamFactory?: () => Duplex;
 }
 
@@ -131,10 +133,15 @@ export async function openDatabaseConnection(
 ): Promise<Mysql2DatabaseSession> {
   const options = buildConnectionOptions(input);
   try {
+    const streamFactory = overrides?.streamFactory;
+    if (options.socketPath !== undefined && streamFactory !== undefined) {
+      throw new DatabaseTransportError(
+        "SOCKET_STREAM_FORBIDDEN",
+        "socket connections cannot override the validated socket path",
+      );
+    }
     const connectionOptions =
-      overrides?.streamFactory !== undefined
-        ? { ...options, stream: overrides.streamFactory }
-        : options;
+      streamFactory === undefined ? options : { ...options, stream: streamFactory };
     const connection: Connection = await mysql.createConnection(connectionOptions);
     return new Mysql2DatabaseSession(connection as unknown as Mysql2ExecutableConnection);
   } catch (error) {

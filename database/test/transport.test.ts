@@ -416,6 +416,25 @@ test("TCP forbids missing CA, disabled certificate verification, or plaintext fa
   );
 });
 
+test("socket mode rejects a stream override before invoking it", async (t) => {
+  const streamFactory = t.mock.fn(() => {
+    throw new Error("unexpected stream");
+  });
+  await assert.rejects(
+    openDatabaseConnection(
+      {
+        mode: "socket",
+        socketPath: "/tmp/gb-fixture/s.sock",
+        database: "guildboard_fixture",
+        user: "gbfix_user",
+      },
+      { streamFactory },
+    ),
+    { code: "SOCKET_STREAM_FORBIDDEN" },
+  );
+  assert.equal(streamFactory.mock.callCount(), 0);
+});
+
 test("Unix socket transport is allowed only when explicitly selected with a canonical absolute path", () => {
   const opts = buildConnectionOptions({
     mode: "socket",

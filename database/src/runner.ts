@@ -15,6 +15,9 @@ import {
   type MigrationStepPostcondition,
 } from "./migrations.js";
 
+const SERVER_STATUS_IN_TRANS = 0x0001;
+const SERVER_STATUS_AUTOCOMMIT = 0x0002;
+const SERVER_STATUS_IN_TRANS_READONLY = 0x2000;
 const STRICT_SQL_MODE = "STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION";
 const SAFE_TABLE_NAME = /^[a-z_]+$/;
 const GENERATION_HEX = /^[0-9a-fA-F]{32}$/;
@@ -129,6 +132,23 @@ async function preflightSession(
     throw new MigrationFencedError(
       "PREFLIGHT_FAILED",
       "unsupported engine version, database mismatch, or non-autocommit session",
+    );
+  }
+  // START TRANSACTION leaves @@autocommit enabled. A no-op returns the current
+  // protocol status on both engines without committing or rolling back caller work.
+  const { serverStatus } = await executor.executeStatic("DO 0");
+  const transactionFlags =
+    SERVER_STATUS_IN_TRANS | SERVER_STATUS_IN_TRANS_READONLY | SERVER_STATUS_AUTOCOMMIT;
+  if (
+    serverStatus === undefined ||
+    !Number.isInteger(serverStatus) ||
+    serverStatus < 0 ||
+    serverStatus > 0xffff ||
+    (serverStatus & transactionFlags) !== SERVER_STATUS_AUTOCOMMIT
+  ) {
+    throw new MigrationFencedError(
+      "PREFLIGHT_FAILED",
+      "migration requires an idle autocommit session",
     );
   }
   await executor.executeStatic("SET NAMES ascii COLLATE ascii_bin");
