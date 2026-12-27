@@ -1404,6 +1404,24 @@
         "packages/contracts/test/core.test.mjs",
         "tests/engineering/build.test.mjs"
       ]
+    },
+    {
+      "id": "DEC-0068",
+      "revision": 2,
+      "boundary": "packages/contracts/test/ephemeral.test.mjs",
+      "old_sha256": "d97460a125ac6ab7218eb02666d9dc39e1a628188dc1396fcdac5979a3434113",
+      "new_sha256": "4f1e7b5e219e91d68915c10217a364916ae5dd6fe6ec4cc55d9ea29eca397401",
+      "rationale": "Use the contracts package export in its tests so boundary checks work before compilation and Node still exercises the compiled entry.",
+      "alternatives": [
+        "Require generated files before checking imports, which would make clean builds depend on stale output."
+      ],
+      "controls": [
+        "docs/adr/0200-realtime-protocol-and-contracts.md"
+      ],
+      "test_evidence": [
+        "packages/contracts/test/ephemeral.test.mjs",
+        "tests/engineering/build.test.mjs"
+      ]
     }
   ]
 }

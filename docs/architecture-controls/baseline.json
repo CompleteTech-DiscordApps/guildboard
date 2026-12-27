@@ -91,7 +91,7 @@
     "packages/contracts/src/index.ts": "b906c92ddcaee5df994ddda57a79aa7db55ec9c4aa9186a5776c919c22301cf1",
     "packages/contracts/src/modes.ts": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
     "packages/contracts/test/core.test.mjs": "b601008e48b08fc1ea0cd9ba1d9553e9b655108e97a73161108340607ae454bb",
-    "packages/contracts/test/ephemeral.test.mjs": "d97460a125ac6ab7218eb02666d9dc39e1a628188dc1396fcdac5979a3434113",
+    "packages/contracts/test/ephemeral.test.mjs": "4f1e7b5e219e91d68915c10217a364916ae5dd6fe6ec4cc55d9ea29eca397401",
     "packages/contracts/tsconfig.json": "af814ce87fe9582d3bec5140eab3576e3e58bd9530f8e1b537e229c530c3438d"
   }
 }

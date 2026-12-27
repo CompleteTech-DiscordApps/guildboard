@@ -60,6 +60,7 @@ class ActivityDecisionTests(unittest.TestCase):
         for decision, boundary in (
             ('DEC-0042', 'apps/bot/test/intake.test.mjs'),
             ('DEC-0050', 'packages/contracts/test/core.test.mjs'),
+            ('DEC-0068', 'packages/contracts/test/ephemeral.test.mjs'),
         ):
             with self.subTest(decision=decision):
                 revisions = [r for r in records if r['id'] == decision and r['revision'] in (1, 2)]

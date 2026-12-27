@@ -1,6 +1,6 @@
 const assert = { equal(actual, expected) { if (actual !== expected) throw new Error(`Expected ${expected}, got ${actual}`); } };
 const test = (_name, fn) => fn();
-import { validatePresenceBroadcastV1, validatePresenceExpiredV1, validateViewportUpdateV1, validateViewportBroadcastV1, parseViewportUpdateV1 } from '../dist/index.js';
+import { validatePresenceBroadcastV1, validatePresenceExpiredV1, validateViewportUpdateV1, validateViewportBroadcastV1, parseViewportUpdateV1 } from '@guildboard/contracts';
 
 const id = '00000000-0000-0000-0000-000000000001';
 const viewport = { version: 1, type: 'viewport.update', boardId: id, lineageId: id, presentationEpoch: '0', sequence: 0, viewport: { x: 0, y: 0, zoom: 1 } };
