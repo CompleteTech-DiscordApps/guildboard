@@ -19,6 +19,16 @@ ANCHOR = re.compile(r'<a\s+id="([a-z0-9-]+)"\s*></a>')
 LABELED_LINK = re.compile(r'\[([^\]]+)\]\(#([a-z0-9-]+)\)')
 
 # These are documentary expectations, not proof that a candidate behaves so.
+WORKFLOW_HEADINGS = {
+    'map-roles': '## Guild administrators',
+    'manage-boards': '### Manage boards',
+    'drawing-requests': '## Moderators',
+    'lock-and-modes': '### Lockdown, board modes and presentation',
+    'join-and-draw': '## Board participants',
+    'save-and-history': '### Save status and history',
+    'accessible-options': '### Accessible alternatives',
+    'permission-recovery': '## Recovering access',
+}
 HANDOFF_LABELS = {
     'Role mapping': 'map-roles', 'board management': 'manage-boards',
     'Requests and grants': 'drawing-requests', 'Lockdown and modes': 'lock-and-modes',
@@ -72,6 +82,7 @@ def verify_claim_handoff(guide, register):
     last = anchors.index("manual-verification")
     workflows = anchors[first + 1:last]
     assert first < last and len(workflows) == 8, "expected eight workflow anchors"
+    assert set(workflows) == set(WORKFLOW_HEADINGS), "unexpected workflow anchors"
 
     records = register["guides"]
     ids = [record["claimId"] for record in records]
@@ -97,6 +108,7 @@ def verify_claim_handoff(guide, register):
         assert record["claimStatus"] == status, f"status mismatch: {claim}"
         if claim in workflows:
             section = guide.split(f'<a id="{claim}"></a>', 1)[1].split('<a id=', 1)[0]
+            assert section.lstrip().startswith(WORKFLOW_HEADINGS[claim] + '\n'), f"section heading mismatch: {claim}"
             assert re.search(r'\*\*' + re.escape(status) + r'\s*·', section, re.I), f"section status mismatch: {claim}"
 
     header, rows = table_after(guide, "## Verification handoff to GB-T13.02.02.V1")
@@ -183,6 +195,13 @@ class BoardGuideClaimsTests(unittest.TestCase):
         guide = self.guide.replace("[map-roles](#map-roles)", "[map-roles](#manage-boards)", 1)
         guide = guide.replace("[manage-boards](#manage-boards)", "[manage-boards](#map-roles)", 1)
         with self.assertRaisesRegex(AssertionError, "claim label destination mismatch"):
+            verify_claim_handoff(guide, self.register)
+
+    def test_swapped_same_status_section_anchors(self):
+        guide = self.guide.replace('<a id="map-roles"></a>', '<a id="temporary"></a>', 1)
+        guide = guide.replace('<a id="manage-boards"></a>', '<a id="map-roles"></a>', 1)
+        guide = guide.replace('<a id="temporary"></a>', '<a id="manage-boards"></a>', 1)
+        with self.assertRaisesRegex(AssertionError, "section heading mismatch"):
             verify_claim_handoff(guide, self.register)
 
     def test_swapped_handoff_destinations(self):
