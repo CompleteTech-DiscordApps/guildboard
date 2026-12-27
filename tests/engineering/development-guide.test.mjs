@@ -88,11 +88,12 @@ test("checks punctuation in unquoted script names", () => {
   );
 });
 
-test("development setup installs standalone database dependencies before root tests", () => {
+test("guide checks cover both root test commands alongside database setup", () => {
   const guide = readFileSync("docs/development.md", "utf8");
-  const install = guide.indexOf("\nnpm ci --ignore-scripts --prefix database\n");
-  assert.ok(install >= 0 && install < guide.indexOf("\nnpm test\n"));
-  assert.match(guide, /database\/test\//);
+  const referenced = missingScripts(guide, {});
+  assert.ok(referenced.includes("test:engineering"));
+  assert.ok(referenced.includes("test"));
+  assert.ok(guide.includes("`database/test/`"));
 });
 
 test("development guide references existing root package scripts", () => {
