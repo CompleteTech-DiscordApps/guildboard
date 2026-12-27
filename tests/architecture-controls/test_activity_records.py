@@ -124,6 +124,7 @@ class ActivityDecisionTests(unittest.TestCase):
             ('DEC-0068', 'packages/contracts/test/ephemeral.test.mjs'),
             ('DEC-0089', 'packages/contracts/test/modes.test.mjs'),
             ('DEC-0095', 'packages/contracts/test/element.test.mjs'),
+            ('DEC-0105', 'apps/api/test/app.test.mjs'),
         ):
             with self.subTest(decision=decision):
                 revisions = [r for r in records if r['id'] == decision and r['revision'] in (1, 2)]

@@ -3036,6 +3036,25 @@
         "tests/architecture-controls/test_element_records.py",
         "tests/engineering/build.test.mjs"
       ]
+    },
+    {
+      "id": "DEC-0105",
+      "revision": 2,
+      "boundary": "apps/api/test/app.test.mjs",
+      "old_sha256": "cfcf827c2a1fe147bb196543ecd86d92e1dc544c4d94cef7a381c75172c35e7d",
+      "new_sha256": "6ef3fbf0e9232f22c59b594a370950099a88552dc3e24115fb95bae48844d38e",
+      "rationale": "Import the API through its app export so clean boundary checks can run before compilation and tests still exercise the compiled module.",
+      "alternatives": [
+        "Requiring dist files before checking imports would make clean builds depend on prior output."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/api/test/app.test.mjs",
+        "tests/engineering/build.test.mjs",
+        "tests/architecture-controls/test_activity_records.py"
+      ]
     }
   ]
 }
