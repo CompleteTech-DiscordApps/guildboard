@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import Fastify from "fastify";
 import { createApp } from "../dist/app.js";
 
 const schema = {
@@ -173,12 +174,39 @@ for (const provider of ["authenticate", "authorize"]) {
   });
 }
 
-test("only request validation errors map to invalid input", async (t) => {
-  const { app, send } = setup();
+test("request schema and media type errors reject input before dispatch", async (t) => {
+  const { app, send, effects } = setup();
   t.after(() => app.close());
-  app.get("/failure", async () => {
-    throw Object.assign(Error("private"), { validation: [], code: "FST_ERR_VALIDATION" });
-  });
   rejection(await send('{"version":1,"value":"2"}'), 400, "INVALID_MESSAGE");
-  rejection(await app.inject("/failure"), 503, "DEPENDENCY_UNAVAILABLE");
+  rejection(await send("data", { "content-type": "image/png" }), 400, "INVALID_MESSAGE");
+  assert.equal(effects(), 0);
 });
+
+for (const [name, reason] of [
+  ["null", null],
+  ["undefined", undefined],
+  [
+    "validation metadata",
+    Object.assign(Error("private"), {
+      validation: [],
+      code: "FST_ERR_VALIDATION",
+      validationContext: "body",
+    }),
+  ],
+  ["downstream size error", new Fastify.errorCodes.FST_ERR_CTP_BODY_TOO_LARGE()],
+  ["downstream media type error", new Fastify.errorCodes.FST_ERR_CTP_INVALID_MEDIA_TYPE()],
+]) {
+  test("route rejection with " + name + " returns a safe dependency failure", async (t) => {
+    const { app } = setup({
+      routes: async (api) => {
+        api.get("/failure", () => Promise.reject(reason));
+      },
+    });
+    t.after(() => app.close());
+    const response = await app.inject({
+      url: "/v1/failure",
+      headers: { host: "example.test", authorization: "Bearer valid", "x-guild": "g" },
+    });
+    rejection(response, 503, "DEPENDENCY_UNAVAILABLE");
+  });
+}

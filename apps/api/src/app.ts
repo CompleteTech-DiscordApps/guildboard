@@ -114,6 +114,7 @@ export function createApp(options: FoundationOptions): FastifyInstance {
         error.code === "FST_ERR_BAD_URL" || error.code === "FST_ERR_MAX_PARAM_LENGTH";
       void reject(reply, badInput ? invalid() : unavailable());
     },
+    schemaErrorFormatter: invalid,
     ajv: {
       customOptions: {
         coerceTypes: false,
@@ -123,15 +124,23 @@ export function createApp(options: FoundationOptions): FastifyInstance {
       },
     },
   });
-  app.setErrorHandler((error, _request, reply) => {
+  // A downstream service can throw the same Fastify errors as the body parser.
+  const parsing = new WeakSet<FastifyRequest>();
+  app.addHook("preParsing", (request, _reply, payload, done) => {
+    parsing.add(request);
+    done(null, payload);
+  });
+  app.addHook("preValidation", (request, _reply, done) => {
+    parsing.delete(request);
+    done();
+  });
+  app.setErrorHandler((error, request, reply) => {
     if (error instanceof Rejection) return reject(reply, error);
+    if (!parsing.has(request)) return reject(reply, unavailable());
     const { errorCodes } = Fastify;
     if (error instanceof errorCodes.FST_ERR_CTP_BODY_TOO_LARGE)
       return reject(reply, new Rejection(413, "PAYLOAD_TOO_LARGE"));
-    const detail = error as { code?: string; validationContext?: string };
     if (
-      (detail.code === "FST_ERR_VALIDATION" &&
-        ["body", "params", "querystring", "headers"].includes(detail.validationContext ?? "")) ||
       error instanceof errorCodes.FST_ERR_CTP_INVALID_MEDIA_TYPE ||
       error instanceof errorCodes.FST_ERR_CTP_INVALID_CONTENT_LENGTH ||
       error instanceof errorCodes.FST_ERR_CTP_EMPTY_JSON_BODY ||
