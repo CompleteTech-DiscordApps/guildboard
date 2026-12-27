@@ -143,3 +143,10 @@ export function createTestSupport(contextOrOptions = undefined, maybeOptions = u
     },
   });
 }
+
+export {
+  FakeDiscordError,
+  createDiscordFixtures,
+  createFakeDiscord,
+  createFakeEmbeddedSdk,
+} from "./discord.mjs";

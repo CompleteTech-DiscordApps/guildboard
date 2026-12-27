@@ -6,7 +6,7 @@ CONTROLS = Path(__file__).resolve().parents[2] / 'docs/architecture-controls'
 
 
 class ActivityDecisionTests(unittest.TestCase):
-    def test_scaffold_decisions_follow_service_decisions(self):
+    def test_scaffold_decisions_follow_release_decisions(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
         expected = [
             'database/README.md',
@@ -15,6 +15,8 @@ class ActivityDecisionTests(unittest.TestCase):
             'infra/godaddy/services/guildboard-backup@.service',
             'infra/godaddy/services/guildboard-migrate@.service',
             'infra/godaddy/services/README.md',
+            'infra/godaddy/release/README.md',
+            'infra/godaddy/release/release.py',
             'apps/activity/README.md',
             'apps/activity/package.json',
             'apps/activity/tsconfig.json',
