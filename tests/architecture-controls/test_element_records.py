@@ -30,10 +30,10 @@ TRANSITIONS = (
     ),
     (
         'DEC-0095',
-        1,
+        2,
         'packages/contracts/test/element.test.mjs',
-        None,
         '62db7052489f2c5251021b8d2969698e5524185496c71d57f77fc8b6edaa46bf',
+        '96c3cc3c94da66932353bbf36c1fec97982a715377fd1c53f3fa021f63cf0874',
     ),
 )
 

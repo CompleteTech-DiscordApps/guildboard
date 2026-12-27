@@ -25,9 +25,13 @@ NOTES = "notes.md"
 PROVENANCE = "build-provenance.json"
 RECEIPT = "publication-receipt.json"
 BUILD = "engineering-build/manifest.json"
+ACTIVITY = "engineering-build/activity"
 RECIPE = "engineering-build/release-recipe.txt"
 BUILD_SCRIPT = "scripts/engineering/build.mjs"
-SETTINGS = {"package.json", "package-lock.json", "tsconfig.base.json", BUILD_SCRIPT}
+SETTINGS = {
+    "package.json", "package-lock.json", "tsconfig.base.json", BUILD_SCRIPT,
+    "scripts/engineering/boundaries.mjs", "scripts/engineering/typecheck.mjs",
+}
 LIMIT = 512 * 1024
 MAX_FILE = 16 * 1024 * 1024
 MAX_BUNDLE = 64 * 1024 * 1024
@@ -287,7 +291,8 @@ def build_payload(source):
                            if path.count("/") == 2 and path.endswith("/package.json")})
         require(projects and all(path_ok(path) for path in projects), "build-projects")
         inputs = SETTINGS.copy()
-        outputs = set()
+        outputs = scan(root, ACTIVITY, allow_empty_directories=True)
+        require(f"{ACTIVITY}/index.html" in outputs, "build-outputs")
         versions = {}
         for project in projects:
             inputs.update(scan(root, project, skip={"dist", "node_modules"}, allow_empty_directories=True))

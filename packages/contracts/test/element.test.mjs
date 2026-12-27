@@ -3,13 +3,13 @@ const assert = {
   equal(actual, expected, message) { if (!Object.is(actual, expected)) throw new Error(message || `Expected ${expected}, got ${actual}`); },
   deepEqual(actual, expected) { if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error('Values differ'); },
 };
-import { validateElementV1, validateElementSceneV1, parseElementV1 } from '../dist/element.js';
+import { validateElementV1, validateElementSceneV1, parseElementV1 } from '@guildboard/contracts/element';
 import {
   validateElementV1 as indexValidateElementV1,
   validateElementSceneV1 as indexValidateElementSceneV1,
   parseElementV1 as indexParseElementV1,
   parseViewportUpdateV1,
-} from '../dist/index.js';
+} from '@guildboard/contracts';
 
 const id = '12345678-1234-1234-1234-123456789abc';
 const other = '12345678-1234-1234-1234-123456789abd';
