@@ -33,16 +33,18 @@ type Pending = { frame: string; slot: Slot | null };
 type PeerState = {
   peer: PresencePeer;
   pending: Map<string, Pending>;
-  seen: Set<string>;
+  seen: Map<string, number>;
   durable: string[];
   bytes: number;
   blocked: boolean;
+  flushing: boolean;
   times: number[];
 };
 type Charge = { at: number; user: string; bytes: number };
 const size = (s: string) => Buffer.byteLength(s, "utf8");
 const durableCap = 1024 * 1024;
 const lossyCap = 16 * 1024;
+const presenceTtl = 10000;
 
 /** One verified room. Call expire and disconnect on the owning serialized room loop. */
 export class PresenceRoom {
@@ -85,6 +87,26 @@ export class PresenceRoom {
       return false;
     }
   }
+  private pruneSeen(state: PeerState, now: number): void {
+    for (const [actor, at] of state.seen) {
+      if (now - at > presenceTtl) state.seen.delete(actor);
+    }
+  }
+  private hasSeen(state: PeerState, actor: string, now: number): boolean {
+    const at = state.seen.get(actor);
+    if (at === undefined) return false;
+    if (now - at > presenceTtl) {
+      state.seen.delete(actor);
+      return false;
+    }
+    return true;
+  }
+  private clearPending(state: PeerState): void {
+    for (const [actor, item] of state.pending) {
+      if (!item.slot) state.seen.delete(actor);
+    }
+    state.pending.clear();
+  }
   join(peer: PresencePeer): boolean {
     if (
       this.peers.size >= this.limits.maxPeers ||
@@ -93,16 +115,19 @@ export class PresenceRoom {
       !isDiscordId(peer.userId) ||
       peer.guildId !== this.limits.guildId ||
       peer.boardId !== this.limits.boardId ||
-      !this.allowed(peer)
+      !this.allowed(peer) ||
+      this.peers.size >= this.limits.maxPeers ||
+      this.peers.has(peer.id)
     )
       return false;
     this.peers.set(peer.id, {
       peer,
       pending: new Map(),
-      seen: new Set(),
+      seen: new Map(),
       durable: [],
       bytes: 0,
       blocked: false,
+      flushing: false,
       times: [],
     });
     return true;
@@ -111,7 +136,12 @@ export class PresenceRoom {
     const state = this.peers.get(id);
     if (!state || typeof raw !== "string") return false;
     const parsed = parsePresenceUpdateV1(raw);
-    if (!parsed.ok || parsed.value.boardId !== this.limits.boardId || !this.allowed(state.peer))
+    if (
+      !parsed.ok ||
+      parsed.value.boardId !== this.limits.boardId ||
+      !this.allowed(state.peer) ||
+      this.peers.get(id) !== state
+    )
       return false;
     const now = this.now();
     const times = state.times.filter((t) => now - t < 1000);
@@ -134,24 +164,32 @@ export class PresenceRoom {
       actorUserId: state.peer.userId,
     });
     if (size(frame) > DEFAULT_SMALL_MESSAGE_BYTES) return false;
-    const slot = { owner: id, frame, deadline: now + 10000 };
+    const slot = { owner: id, frame, deadline: now + presenceTtl };
     this.slots.set(state.peer.userId, slot);
     for (const recipient of this.peers.values())
       if (recipient.peer.id !== id) this.put(recipient, state.peer.userId, { frame, slot });
     return true;
   }
   private put(state: PeerState, actor: string, pending: Pending): void {
+    const prev = state.pending.get(actor);
     state.pending.delete(actor);
-    if (state.blocked || state.bytes > 65536) return;
+    if (state.blocked || state.bytes > 65536) {
+      if (!pending.slot || (prev && !prev.slot)) state.seen.delete(actor);
+      return;
+    }
     let total = size(pending.frame);
     for (const item of state.pending.values()) total += size(item.frame);
     if (total <= lossyCap) state.pending.set(actor, pending);
+    else if (!pending.slot || (prev && !prev.slot)) state.seen.delete(actor);
   }
   expire(): void {
     const now = this.now();
-    for (const [actor, slot] of this.slots) if (slot.deadline <= now) this.remove(actor, slot);
+    for (const [actor, slot] of this.slots) {
+      if (slot.deadline <= now) this.remove(actor, slot, now);
+    }
+    for (const state of this.peers.values()) this.pruneSeen(state, now);
   }
-  private remove(actor: string, slot: Slot): void {
+  private remove(actor: string, slot: Slot, now = this.now()): void {
     if (this.slots.get(actor) !== slot) return;
     this.slots.delete(actor);
     const frame = JSON.stringify({
@@ -162,7 +200,7 @@ export class PresenceRoom {
     });
     for (const state of this.peers.values()) {
       state.pending.delete(actor);
-      if (state.seen.has(actor)) this.put(state, actor, { frame, slot: null });
+      if (this.hasSeen(state, actor, now)) this.put(state, actor, { frame, slot: null });
     }
   }
   disconnect(id: string): void {
@@ -185,7 +223,7 @@ export class PresenceRoom {
     const state = this.peers.get(id);
     if (!state) return;
     state.blocked = blocked;
-    if (blocked) state.pending.clear();
+    if (blocked) this.clearPending(state);
   }
   /** A false result requires resync from the durable source, never a dropped event. */
   enqueueDurable(id: string, frame: string): boolean {
@@ -198,62 +236,78 @@ export class PresenceRoom {
     }
     state.durable.push(frame);
     state.bytes += bytes;
-    if (state.bytes > 65536) state.pending.clear();
+    if (state.bytes > 65536) this.clearPending(state);
     return true;
   }
   flush(id: string): void {
     const state = this.peers.get(id);
-    if (!state || state.blocked) return;
-    const ready = () => this.peers.get(id) === state && !state.blocked;
-    this.expire();
-    while (state.durable.length) {
-      if (!ready()) return;
-      const frame = state.durable[0]!;
-      let sent = false;
-      const allowed = this.allowed(state.peer, frame, (value) => {
+    if (!state || state.blocked || state.flushing) return;
+    state.flushing = true;
+    try {
+      const ready = () => this.peers.get(id) === state && !state.blocked;
+      this.expire();
+      while (state.durable.length) {
         if (!ready()) return;
-        state.peer.send(value);
-        sent = true;
-      });
-      if (this.peers.get(id) !== state) return;
-      if (!allowed || (!sent && !state.blocked)) {
-        this.close(id);
-        return;
-      }
-      if (!sent) return;
-      state.durable.shift();
-      state.bytes -= size(frame);
-    }
-    for (const [actor, item] of state.pending) {
-      if (!ready() || state.durable.length) return;
-      state.pending.delete(actor);
-      const slot = item.slot;
-      if (slot) {
-        const owner = this.peers.get(slot.owner);
-        if (!owner || this.slots.get(actor) !== slot || !this.allowed(owner.peer)) continue;
-      }
-      let sent = false;
-      const allowed = this.allowed(state.peer, item.frame, (value) => {
-        if (!ready() || state.durable.length) return;
-        if (slot) {
-          if (this.slots.get(actor) !== slot) return;
-          if (slot.deadline <= this.now()) {
-            this.remove(actor, slot);
-            return;
-          }
-        } else if (this.slots.has(actor) || !state.seen.has(actor)) return;
-        state.peer.send(value);
-        sent = true;
-      });
-      if (!allowed || !sent) continue;
-      if (slot) {
-        state.seen.delete(actor);
-        if (state.seen.size >= this.limits.maxPeers) {
-          const oldest = state.seen.values().next().value;
-          if (oldest !== undefined) state.seen.delete(oldest);
+        const frame = state.durable[0]!;
+        let sent = false;
+        const allowed = this.allowed(state.peer, frame, (value) => {
+          if (sent || !ready()) return;
+          state.peer.send(value);
+          sent = true;
+        });
+        if (this.peers.get(id) !== state) return;
+        if (!allowed || (!sent && !state.blocked)) {
+          this.close(id);
+          return;
         }
-        state.seen.add(actor);
-      } else state.seen.delete(actor);
+        if (!sent) return;
+        state.durable.shift();
+        state.bytes -= size(frame);
+      }
+      for (const [actor, item] of state.pending) {
+        if (!ready() || state.durable.length) return;
+        state.pending.delete(actor);
+        const slot = item.slot;
+        if (slot) {
+          const owner = this.peers.get(slot.owner);
+          if (!owner || this.slots.get(actor) !== slot || !this.allowed(owner.peer)) continue;
+          if (!ready() || state.durable.length) return;
+        } else if (this.slots.has(actor) || !this.hasSeen(state, actor, this.now())) {
+          continue;
+        }
+        let sent = false;
+        let sentAt = -1;
+        const allowed = this.allowed(state.peer, item.frame, (value) => {
+          if (sent || !ready() || state.durable.length) return;
+          const now = this.now();
+          if (slot) {
+            if (this.slots.get(actor) !== slot) return;
+            if (slot.deadline <= now) {
+              this.remove(actor, slot, now);
+              return;
+            }
+          } else if (this.slots.has(actor) || !this.hasSeen(state, actor, now)) return;
+          state.peer.send(value);
+          sent = true;
+          sentAt = now;
+        });
+        if (this.peers.get(id) !== state) return;
+        if (!allowed || !sent) {
+          if (!slot) state.seen.delete(actor);
+          continue;
+        }
+        if (slot) {
+          state.seen.delete(actor);
+          this.pruneSeen(state, sentAt);
+          if (state.seen.size >= this.limits.maxPeers) {
+            const oldest = state.seen.keys().next().value;
+            if (oldest !== undefined) state.seen.delete(oldest);
+          }
+          state.seen.set(actor, sentAt);
+        } else state.seen.delete(actor);
+      }
+    } finally {
+      state.flushing = false;
     }
   }
 }

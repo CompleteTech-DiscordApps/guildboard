@@ -347,3 +347,123 @@ test("presence expiring inside the recipient fence is never handed off", () => {
   room.flush("c");
   assert.deepEqual(sent, []);
 });
+
+test("synchronous flush during send followed by backpressure and drain preserves order and byte count", () => {
+  const { room, b, sent, closed } = setup();
+  const first = "a".repeat(20);
+  const second = "b".repeat(5);
+  let nested = false;
+  b.send = (frame) => {
+    sent.push(frame);
+    if (!nested) {
+      nested = true;
+      room.flush("b");
+      room.backpressure("b", true);
+    } else if (frame === first) {
+      room.backpressure("b", true);
+    }
+  };
+  assert.equal(room.enqueueDurable("b", first), true);
+  assert.equal(room.enqueueDurable("b", second), true);
+  room.flush("b");
+  assert.deepEqual(sent, [first]);
+  room.backpressure("b", false);
+  room.flush("b");
+  assert.deepEqual(sent, [first, second]);
+  assert.deepEqual(closed, []);
+  assert.equal(room.enqueueDurable("b", "x".repeat(1024 * 1024)), true);
+  assert.equal(room.enqueueDurable("b", "x"), false);
+  assert.deepEqual(closed, ["b"]);
+});
+
+test("flush releases its re-entrancy guard when the clock throws", () => {
+  let broken = true;
+  const sent: string[] = [];
+  const room = new PresenceRoom(
+    {
+      guildId: "1",
+      boardId: board,
+      maxPeers: 1,
+      userMessages: 1,
+      userBytes: 4096,
+      boardMessages: 1,
+      boardBytes: 4096,
+    },
+    () => (broken ? -1.5 : 0),
+    (_p, frame, send) => {
+      send(frame);
+      return true;
+    },
+  );
+  room.join({
+    id: "a",
+    userId: "1",
+    guildId: "1",
+    boardId: board,
+    send: (frame) => sent.push(frame),
+    close: () => {},
+  });
+  assert.equal(room.enqueueDurable("a", "event"), true);
+  assert.throws(() => room.flush("a"), /Invalid clock/);
+  broken = false;
+  room.flush("a");
+  assert.deepEqual(sent, ["event"]);
+});
+
+test("dropped leave does not cause a later unseen visit to emit presence.leave", () => {
+  const { room, a, sent, time } = setup();
+  assert.equal(room.publish("a", update(1)), true);
+  room.flush("b");
+  assert.equal(sent.length, 1);
+  time(100);
+  room.backpressure("b", true);
+  room.disconnect("a");
+  time(300_000);
+  assert.equal(room.join({ ...a, id: "a2" }), true);
+  assert.equal(room.publish("a2", update(2)), true);
+  time(300_100);
+  room.backpressure("b", false);
+  room.flush("b");
+  time(300_200);
+  room.disconnect("a2");
+  room.flush("b");
+  assert.equal(sent.length, 1);
+  time(300_300);
+  assert.equal(room.join({ ...a, id: "a3" }), true);
+  assert.equal(room.publish("a3", update(3)), true);
+  room.flush("b");
+  assert.equal(sent.length, 2);
+  assert.match(sent[1]!, /"x":3/);
+  time(300_400);
+  room.disconnect("a3");
+  room.flush("b");
+  assert.equal(sent.length, 3);
+  assert.match(sent[2]!, /presence.leave/);
+});
+
+test("stale seen evidence suppresses leave after local presence lifetime even without a dropped leave", () => {
+  const first = setup();
+  assert.equal(first.room.publish("a", update(1)), true);
+  first.room.flush("b");
+  assert.equal(first.sent.length, 1);
+  first.time(5000);
+  first.room.backpressure("b", true);
+  assert.equal(first.room.publish("a", update(2)), true);
+  first.time(10001);
+  first.room.backpressure("b", false);
+  first.room.disconnect("a");
+  first.room.flush("b");
+  assert.equal(first.sent.length, 1);
+
+  const second = setup((frame) => {
+    if (frame.includes("presence.leave")) second.time(10001);
+  });
+  assert.equal(second.room.publish("a", update(1)), true);
+  second.room.flush("b");
+  assert.equal(second.sent.length, 1);
+  second.time(5000);
+  second.room.disconnect("a");
+  second.time(9999);
+  second.room.flush("b");
+  assert.equal(second.sent.length, 1);
+});
