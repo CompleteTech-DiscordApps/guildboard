@@ -373,6 +373,41 @@ test("presence expiring inside the recipient fence is never handed off", () => {
   assert.deepEqual(sent, []);
 });
 
+test("a nested flush during the last presence send delivers durable work exactly once", () => {
+  const { room, b, sent, closed } = setup();
+  b.send = (frame) => {
+    sent.push(frame);
+    if (frame.includes("presence.state")) {
+      room.enqueueDurable(b.id, "event");
+      room.flush(b.id);
+    }
+  };
+  room.publish("a", update());
+  room.flush(b.id);
+  assert.match(sent[0]!, /presence.state/);
+  assert.deepEqual(sent.slice(1), ["event"]);
+  assert.deepEqual(closed, []);
+});
+
+test("a nested flush prioritizes durable work over remaining presence", () => {
+  const { room, b, sent } = setup();
+  b.send = (frame) => {
+    sent.push(frame);
+    if (sent.length === 1) {
+      room.enqueueDurable(b.id, "event");
+      room.flush(b.id);
+    }
+  };
+  assert.equal(room.join({ ...b, id: "d", userId: "3" }), true);
+  room.publish("a", update(1));
+  room.publish("d", update(2));
+  room.flush(b.id);
+  assert.equal(sent.length, 3);
+  assert.match(sent[0]!, /"x":1/);
+  assert.equal(sent[1], "event");
+  assert.match(sent[2]!, /"x":2/);
+});
+
 test("synchronous flush during send followed by backpressure and drain preserves order and byte count", () => {
   const { room, b, sent, closed } = setup();
   const first = "a".repeat(20);

@@ -38,6 +38,7 @@ type PeerState = {
   bytes: number;
   blocked: boolean;
   flushing: boolean;
+  flushRequested: boolean;
   sendingActor: string | null;
   times: number[];
 };
@@ -129,6 +130,7 @@ export class PresenceRoom {
       bytes: 0,
       blocked: false,
       flushing: false,
+      flushRequested: false,
       sendingActor: null,
       times: [],
     });
@@ -255,11 +257,13 @@ export class PresenceRoom {
   }
   flush(id: string): void {
     const state = this.peers.get(id);
-    if (!state || state.blocked || state.flushing) return;
-    state.flushing = true;
-    try {
-      const ready = () => this.peers.get(id) === state && !state.blocked;
-      this.expire();
+    if (!state || state.blocked) return;
+    if (state.flushing) {
+      state.flushRequested = true;
+      return;
+    }
+    const ready = () => this.peers.get(id) === state && !state.blocked;
+    const flushPass = () => {
       while (state.durable.length) {
         if (!ready()) return;
         const frame = state.durable[0]!;
@@ -325,6 +329,15 @@ export class PresenceRoom {
           if (!this.slots.has(actor)) this.queueLeave(state, actor);
         } else state.seen.delete(actor);
       }
+    };
+    state.flushing = true;
+    try {
+      this.expire();
+      // Finish the current handoff before honoring nested requests in durable-first order.
+      do {
+        state.flushRequested = false;
+        flushPass();
+      } while (state.flushRequested && ready());
     } finally {
       state.flushing = false;
     }
