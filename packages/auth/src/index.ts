@@ -199,3 +199,5 @@ export function decide(f: Facts): Outcome {
 }
 
 export * from "./grants.js";
+
+export * from "./setup.js";
