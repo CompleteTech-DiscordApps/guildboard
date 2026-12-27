@@ -25,8 +25,10 @@ epoch, and locked denies. Grant expiry uses trusted server time. The consumer
 also supplies `targetAllowed` for the registry's distinct-target, self-effect,
 recipient and target privilege checks; `actionAllowed` for action-specific
 eligibility and additional read rules; `objectEditsAllowed` for every changed
-object; and `state` for conflict and lifecycle rules. These facts are mandatory
-integration obligations, not assumptions established by this package. The
+object; and `state` for conflict and lifecycle rules (including the frozen
+initial-setup stage check evaluated ahead of step 12 for `setup`). These facts
+are mandatory integration obligations, not assumptions established by this
+package. The
 restriction kind is checked here; restriction target privilege and mapping
 self-effect require trusted target facts in the consumer. Unknown commands deny.
 Wire schemas, SQL, validation, mode implementation, audit storage and release

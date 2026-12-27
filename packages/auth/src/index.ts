@@ -34,8 +34,8 @@ export function capabilities(
 ): Set<Capability> {
   const result = new Set<Capability>();
   for (const mapping of mappings) {
-    if (roles.includes(mapping.role))
-      for (const atom of atoms[mapping.level] ?? []) result.add(atom);
+    if (roles.includes(mapping.role) && Object.hasOwn(atoms, mapping.level))
+      for (const atom of atoms[mapping.level]) result.add(atom);
   }
   return result;
 }
@@ -44,7 +44,9 @@ export function capabilities(
  * caller derives modeAllowsEdit from ADR 0202 Matrix A, including scoped grant,
  * expiry and effective moderation, using the supplied server time. targetAllowed
  * covers registry-specific target and self-effect rules; actionAllowed covers
- * action-specific eligibility. state covers revision and lifecycle conflicts. */
+ * action-specific eligibility. state covers revision and lifecycle conflicts,
+ * including the frozen initial-setup stage check evaluated ahead of step 12 for
+ * setup. */
 export interface Facts {
   action: string;
   scope: "board" | "guild";
@@ -113,7 +115,11 @@ const rules: Record<string, Rule> = {
 };
 
 export function decide(f: Facts): Outcome {
-  if (f.validation !== "ok") return f.validation;
+  if (f.validation !== "ok")
+    return f.validation === "PAYLOAD_TOO_LARGE" || f.validation === "UNSUPPORTED_VERSION"
+      ? f.validation
+      : "INVALID_MESSAGE";
+  if (f.sessionLive !== true) return "UNAUTHENTICATED";
   if (
     f.time == null ||
     f.sessionDeadline == null ||
@@ -121,7 +127,7 @@ export function decide(f: Facts): Outcome {
     !Number.isFinite(f.sessionDeadline)
   )
     return "DEPENDENCY_UNAVAILABLE";
-  if (f.sessionLive !== true || f.time >= f.sessionDeadline) return "UNAUTHENTICATED";
+  if (f.time >= f.sessionDeadline) return "UNAUTHENTICATED";
   if (f.scopeMatches !== true) return "NOT_FOUND";
   if (f.factsKnown !== true) return "DEPENDENCY_UNAVAILABLE";
   if (f.member !== true || (f.scope === "board" && f.visible !== true)) return "NOT_FOUND";
@@ -129,7 +135,12 @@ export function decide(f: Facts): Outcome {
   const has = (cap: Capability) => caps.has(cap) && !f.restrictions.includes(cap);
   if (f.scope === "board" && !has("read")) return "FORBIDDEN";
   const rule = Object.hasOwn(rules, f.action) ? rules[f.action] : undefined;
-  if (!rule || (rule.scope !== "both" && rule.scope !== f.scope)) return "FORBIDDEN";
+  if (
+    !rule ||
+    (f.scope !== "board" && f.scope !== "guild") ||
+    (rule.scope !== "both" && rule.scope !== f.scope)
+  )
+    return "FORBIDDEN";
   // For guild mutations the caller must establish action-specific receipt visibility
   // before supplying receipt facts, as required by ADR 0120.
   if (rule.read) return rule.needs.every(has) && f.actionAllowed === true ? "ALLOW" : "FORBIDDEN";
@@ -171,6 +182,10 @@ export function decide(f: Facts): Outcome {
   if (f.target === "unavailable") return "DEPENDENCY_UNAVAILABLE";
   if (f.target !== "ok") return "NOT_FOUND";
   if (f.targetAllowed !== true) return "FORBIDDEN";
+  if (f.action === "setup") {
+    if (f.state === "unavailable") return "DEPENDENCY_UNAVAILABLE";
+    if (f.state !== "ok") return "CONFLICT";
+  }
   if (f.action !== "edit" && f.generationMatches !== true) return "POLICY_STALE";
   if (
     f.actionAllowed !== true ||
