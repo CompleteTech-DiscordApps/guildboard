@@ -675,6 +675,74 @@
     {
       "id": "DEC-0039",
       "revision": 1,
+      "boundary": "apps/bot/README.md",
+      "old_sha256": "b0f54638dad3d615fd72f012024921b3348b5c981130cf841e87c38055256bd0",
+      "new_sha256": "96bbbf1b793319809c3a9ce7e7c7f4778a8c4e11f177d92aa9999e069733949f",
+      "rationale": "Record signed interaction intake under ADR 0120; commands remain fail closed pending durable admission.",
+      "alternatives": [
+        "Defer interaction intake until full command admission is integrated."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/bot/test/intake.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0040",
+      "revision": 1,
+      "boundary": "apps/bot/package.json",
+      "old_sha256": "970cb9fcd1984d7d69b2a3c4af00242e54b4762e018f707b427c9a9e479edea3",
+      "new_sha256": "b2f8df79c2c610f98f791f75cafefe7eb10d6099e4a178972fafacd40a659a75",
+      "rationale": "Record signed interaction intake under ADR 0120; commands remain fail closed pending durable admission.",
+      "alternatives": [
+        "Defer interaction intake until full command admission is integrated."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/bot/test/intake.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0041",
+      "revision": 1,
+      "boundary": "apps/bot/src/index.ts",
+      "old_sha256": "9bc09c5598267291cd1ee9db2c66e83c50d173f82cd3ae08753478ad1f68e67d",
+      "new_sha256": "944958943cbe4de7d7a768b6e26803ad311ea1ed584dac4349572e1861eec46b",
+      "rationale": "Record signed interaction intake under ADR 0120; commands remain fail closed pending durable admission.",
+      "alternatives": [
+        "Defer interaction intake until full command admission is integrated."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/bot/test/intake.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0042",
+      "revision": 1,
+      "boundary": "apps/bot/test/intake.test.mjs",
+      "old_sha256": null,
+      "new_sha256": "d78c44ea891f3d21839c73f966d6acd7a5def5aa02e32229efe1ed5029403cbf",
+      "rationale": "Record signed interaction intake under ADR 0120; commands remain fail closed pending durable admission.",
+      "alternatives": [
+        "Defer interaction intake until full command admission is integrated."
+      ],
+      "controls": [
+        "docs/adr/0120-api-and-bot.md"
+      ],
+      "test_evidence": [
+        "apps/bot/test/intake.test.mjs"
+      ]
+    },
+    {
+      "id": "DEC-0043",
+      "revision": 1,
       "boundary": "packages/contracts/README.md",
       "old_sha256": "ef7d521bc7d7789c60824b1caecf0a63a20b28db0237493f15ab3e4a4b8af1c8",
       "new_sha256": "92993d4801ec3a090a73a255c2d435135e846c2385093e5c93753b09bba09dc4",
@@ -691,7 +759,7 @@
       ]
     },
     {
-      "id": "DEC-0040",
+      "id": "DEC-0044",
       "revision": 1,
       "boundary": "packages/contracts/package.json",
       "old_sha256": "d71f6d03b66ca82470aa423562fa05c9d9ccff0287a206e7632f8ec87b3eb2da",
@@ -709,7 +777,7 @@
       ]
     },
     {
-      "id": "DEC-0041",
+      "id": "DEC-0045",
       "revision": 1,
       "boundary": "packages/contracts/src/element.ts",
       "old_sha256": null,
@@ -727,7 +795,7 @@
       ]
     },
     {
-      "id": "DEC-0042",
+      "id": "DEC-0046",
       "revision": 1,
       "boundary": "packages/contracts/src/index.ts",
       "old_sha256": "4dfcc050c092af72f214f083b59f40c4e540c802d7a1598a86e82511a6d8c192",
@@ -745,7 +813,7 @@
       ]
     },
     {
-      "id": "DEC-0043",
+      "id": "DEC-0047",
       "revision": 1,
       "boundary": "packages/contracts/src/modes.ts",
       "old_sha256": null,
@@ -763,7 +831,7 @@
       ]
     },
     {
-      "id": "DEC-0044",
+      "id": "DEC-0048",
       "revision": 1,
       "boundary": "packages/contracts/test/core.test.mjs",
       "old_sha256": null,

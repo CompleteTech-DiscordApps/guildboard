@@ -8,37 +8,37 @@ CONTROLS = ROOT / 'docs/architecture-controls'
 # Preserve the initial v1 transitions even when later changes advance the baseline.
 TRANSITIONS = (
     (
-        'DEC-0039',
+        'DEC-0043',
         'packages/contracts/README.md',
         'ef7d521bc7d7789c60824b1caecf0a63a20b28db0237493f15ab3e4a4b8af1c8',
         '92993d4801ec3a090a73a255c2d435135e846c2385093e5c93753b09bba09dc4',
     ),
     (
-        'DEC-0040',
+        'DEC-0044',
         'packages/contracts/package.json',
         'd71f6d03b66ca82470aa423562fa05c9d9ccff0287a206e7632f8ec87b3eb2da',
         '52805826fd9d56e926ae0bcb2330ef7b47924984a24c33b8fe88f4d4430c571a',
     ),
     (
-        'DEC-0041',
+        'DEC-0045',
         'packages/contracts/src/element.ts',
         None,
         '8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881',
     ),
     (
-        'DEC-0042',
+        'DEC-0046',
         'packages/contracts/src/index.ts',
         '4dfcc050c092af72f214f083b59f40c4e540c802d7a1598a86e82511a6d8c192',
         'e2878cb2b12b2a1544bd3d6a60f5a4b9fdbfe3a8991e8e15db03d7523f98d891',
     ),
     (
-        'DEC-0043',
+        'DEC-0047',
         'packages/contracts/src/modes.ts',
         None,
         '8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881',
     ),
     (
-        'DEC-0044',
+        'DEC-0048',
         'packages/contracts/test/core.test.mjs',
         None,
         'fbd1007bf2cdfdc199a8cbec7236af947aaec58e441043ec7764bf3a8693db5d',
@@ -47,6 +47,11 @@ TRANSITIONS = (
 
 
 class ContractsDecisionTests(unittest.TestCase):
+    def test_decision_ids_are_unique_across_workstreams(self):
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        ids = [record['id'] for record in records]
+        self.assertEqual(len(ids), len(set(ids)))
+
     def test_initial_v1_boundaries(self):
         baseline = json.loads((CONTROLS / 'baseline.json').read_text())['boundaries']
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
