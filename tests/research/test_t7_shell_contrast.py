@@ -60,7 +60,8 @@ def declarations(body):
     for declaration in body.split(';'):
         if declaration.strip():
             name, value = declaration.split(':', 1)
-            result[name.strip()] = value.strip()
+            name = name.strip()
+            result[name if name.startswith('--') else name.lower()] = value.strip()
     return result
 
 
@@ -404,14 +405,14 @@ class ShellContrastTests(unittest.TestCase):
                          'button[aria-disabled="true"]', '#save'):
             for prop in ('border-style', 'border-width', 'border-top',
                          'border-left-style', 'border-right-width',
-                         'border-inline-start-width', 'border-block-end-style'):
+                         'border-inline-start-width', 'border-block-end-style', 'BORDER-STYLE'):
                 for media in ('', '@media (prefers-color-scheme: dark)',
                               '@media (forced-colors: active)', '@media (min-width: 48rem)'):
                     rule = f'{selector} {{ {prop}: 0; }}'
                     if media:
                         rule = f'{media} {{ {rule} }}'
                     with self.subTest(selector=selector, prop=prop, media=media):
-                        self.assert_mutation('</style>', rule + '</style>', 'unsupported', prop)
+                        self.assert_mutation('</style>', rule + '</style>', 'unsupported', prop.lower())
 
     def test_contrast_is_not_rounded_before_comparison(self):
         ratio = contrast('#777777', '#ffffff')
