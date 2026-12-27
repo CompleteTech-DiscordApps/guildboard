@@ -12,13 +12,13 @@ ROOT = Path(__file__).resolve().parents[2]
 INITIAL_MODES_SHA = '8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881'
 MODE_TRANSITIONS = (
     (
-        'DEC-0051',
+        'DEC-0066',
         'packages/contracts/src/modes.ts',
         INITIAL_MODES_SHA,
         'ecb7924fc2bec6137a1f4deaf6e8a2e238bf1da69c293ad4cf9670cfcd686a91',
     ),
     (
-        'DEC-0052',
+        'DEC-0067',
         'packages/contracts/test/modes.test.mjs',
         None,
         '6f366dc3b68b5e9030655ca7a7de250d8ae9b61189963c42ce92b02c0d62e24f',
@@ -42,6 +42,8 @@ class ModesDecisionTests(unittest.TestCase):
 
         reserved = [
             ('DEC-0049', 'packages/contracts/src/modes.ts'),
+            ('DEC-0051', 'packages/canvas/package.json'),
+            ('DEC-0052', 'packages/canvas/src/adapter.ts'),
             *((decision_id, path) for decision_id, path, _, _ in MODE_TRANSITIONS),
         ]
         for decision_id, path in reserved:
