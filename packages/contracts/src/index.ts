@@ -185,8 +185,9 @@ export function validatePresenceUpdateV1(v: unknown): v is PresenceUpdateV1 {
 }
 
 // Scan JSON before object mapping, comparing decoded member names at every depth.
-function scanNumbers(text: string): { version?: string; sequence?: string } {
-  const tokens: { version?: string; sequence?: string } = {};
+type NumberField = "version" | "sequence" | "x" | "y" | "zoom";
+function scanNumbers(text: string): Partial<Record<NumberField, string>> {
+  const tokens: Partial<Record<NumberField, string>> = {};
   let i = 0;
   let depth = 0;
   const ws = () => {
@@ -201,7 +202,7 @@ function scanNumbers(text: string): { version?: string; sequence?: string } {
     }
     throw Error("string");
   };
-  const val = (field?: "version" | "sequence"): void => {
+  const val = (field?: NumberField, viewport = false): void => {
     ws();
     if (++depth > 128) throw Error("depth");
     const c = text[i];
@@ -218,7 +219,10 @@ function scanNumbers(text: string): { version?: string; sequence?: string } {
           keys.add(k);
           ws();
           if (text[i++] !== ":") throw Error("colon");
-          val(depth === 1 && (k === "version" || k === "sequence") ? k : undefined);
+          const topField = depth === 1 && (k === "version" || k === "sequence") ? k : undefined;
+          const viewportField =
+            viewport && depth === 2 && (k === "x" || k === "y" || k === "zoom") ? k : undefined;
+          val(topField ?? viewportField, depth === 1 && k === "viewport");
           ws();
           if (text[i] !== ",") break;
           i++;
@@ -254,6 +258,26 @@ function scanNumbers(text: string): { version?: string; sequence?: string } {
   return tokens;
 }
 
+// Compare a nonzero decimal's magnitude with 10^power without rounding it.
+function comparePower(digits: string, point: bigint, power: bigint): number {
+  const boundaryPoint = power + 1n;
+  if (point !== boundaryPoint) return point < boundaryPoint ? -1 : 1;
+  return /^10*$/.test(digits) ? 0 : 1;
+}
+function validViewportToken(token: string | undefined, zoom: boolean): boolean {
+  if (token === undefined) return false;
+  const parts = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(token);
+  if (!parts) return false;
+  const [, sign, whole, fraction = "", exponent = "0"] = parts;
+  const digits = (whole + fraction).replace(/^0+/, "");
+  if (!digits) return !zoom;
+  if (zoom && sign) return false;
+  const point = BigInt(digits.length - fraction.length) + BigInt(exponent);
+  return zoom
+    ? comparePower(digits, point, -1n) >= 0 && comparePower(digits, point, 1n) <= 0
+    : comparePower(digits, point, 6n) <= 0;
+}
+
 // Compare the decimal point with the last nonzero digit before JSON.parse rounds.
 // Even an overflowing exponent only shifts the point beyond the bounded token.
 function classifyVersion(token: string): "v1" | "unsupported" | "invalid" {
@@ -281,7 +305,11 @@ function parse<T>(
     const kind = tokens.version === undefined ? "invalid" : classifyVersion(tokens.version);
     if (
       checkSequence &&
-      (tokens.sequence === undefined || classifyVersion(tokens.sequence) === "invalid")
+      (tokens.sequence === undefined ||
+        classifyVersion(tokens.sequence) === "invalid" ||
+        !validViewportToken(tokens.x, false) ||
+        !validViewportToken(tokens.y, false) ||
+        !validViewportToken(tokens.zoom, true))
     )
       return { ok: false, code: "INVALID_MESSAGE" };
     if (kind === "invalid") return { ok: false, code: "INVALID_MESSAGE" };

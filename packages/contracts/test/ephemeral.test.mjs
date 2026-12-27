@@ -33,3 +33,23 @@ test('viewport parser checks the exact top-level sequence number', () => {
   assert.equal(parseViewportUpdateV1(raw('1.0000000000000001').replace('"sequence"', '"\\u0073equence"')).code, 'INVALID_MESSAGE');
   assert.equal(parseViewportUpdateV1(raw('1').replace('"sequence":1', '"sequence":1,"\\u0073equence":2')).code, 'INVALID_MESSAGE');
 });
+
+test('viewport parser checks exact decimal bounds before rounding', () => {
+  const raw = (field, token) => JSON.stringify(viewport).replace('"' + field + '":' + (field === 'zoom' ? '1' : '0'), '"' + field + '":' + token);
+  for (const field of ['x', 'y']) {
+    for (const token of ['1000000.00000000001', '-1000000.00000000001', '1.00000000000000001e6', '-100000000000000001e-11']) {
+      assert.equal(parseViewportUpdateV1(raw(field, token)).code, 'INVALID_MESSAGE');
+    }
+    for (const token of ['1000000', '-1000000', '1e6', '-100000000e-2', '999999.99999999999', '-0', '1e-9999']) {
+      assert.equal(parseViewportUpdateV1(raw(field, token)).ok, true);
+    }
+  }
+  for (const token of ['0.099999999999999999', '9.9999999999999999e-2', '10.0000000000000001', '1.00000000000000001e1', '-1e-9999']) {
+    assert.equal(parseViewportUpdateV1(raw('zoom', token)).code, 'INVALID_MESSAGE');
+  }
+  for (const token of ['0.1', '1e-1', '0.100000000000000001', '10', '100e-1', '9.9999999999999999']) {
+    assert.equal(parseViewportUpdateV1(raw('zoom', token)).ok, true);
+  }
+  assert.equal(parseViewportUpdateV1(raw('x', '1000000.00000000001').replace('"viewport"', '"\\u0076iewport"').replace('"x"', '"\\u0078"')).code, 'INVALID_MESSAGE');
+  assert.equal(parseViewportUpdateV1(raw('x', '0').replace('"x":0', '"x":0,"\\u0078":0')).code, 'INVALID_MESSAGE');
+});
