@@ -136,13 +136,18 @@ def contrast_errors(markup):
         for selectors, body in group:
             for prop, value in declaration_list(body):
                 tracked = prop in ('all', 'color', 'background', 'background-color',
-                                   'border', 'border-color') or prop.startswith('border-')
+                                   'border', 'border-color') or prop.startswith(('border-', 'background-'))
                 # Radius does not change the existence or color of a border.
                 if prop.startswith('border-') and prop.endswith('radius'):
                     tracked = False
                 geometry = prop.startswith('border-') and prop != 'border-color' and tracked
                 unknown = any(item.strip() not in known for item in selectors.split(','))
-                if tracked and (unknown or geometry or prop == 'all' or '!important' in value.lower()):
+                important = re.search(r'!\s*important\b', value, re.I)
+                palette_token = prop in ('--surface', '--backdrop', '--text', '--muted',
+                                         '--border', '--error')
+                if ((tracked and (unknown or geometry or prop == 'all' or
+                                  prop.startswith('background-') and prop != 'background-color'))
+                        or (important and (tracked or palette_token)) or '\\' in prop):
                     errors.append(f'{theme} unsupported {selectors} {prop}: {value}')
     # These exact declarations guard the relationships whose colors are measured.
     bindings = [
@@ -399,6 +404,8 @@ class ShellContrastTests(unittest.TestCase):
             'p.hint { color: var(--surface); }',
             '* { background-color: var(--muted); }',
             '.hint { color: var(--surface) !important; color: var(--muted); }',
+            ':root { --muted: #ffffff ! important; --muted: #4a566c; }',
+            '.hint { background-image: linear-gradient(white, white); }',
             '@supports (display: grid) { .hint { color: var(--surface); } }',
             '@media (min-width: 1px) { @supports (display: grid) { .hint { color: var(--surface); } } }',
         ):
