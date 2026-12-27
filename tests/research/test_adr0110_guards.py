@@ -324,18 +324,69 @@ class RolesDecisionGuards(unittest.TestCase):
     def test_restriction_targets_use_mapped_capabilities(self):
         order = section('### D2. Order of checks and public outcomes')
         restrictions = section('### D6. Restrictions and lockdown')
-        self.assertEqual(row(order, '`restriction.apply`, `restriction.lift` for `read` or `edit`')[2:], [
+        self.assertNotIn('`restriction.apply`, `restriction.lift`', order)
+        self.assertEqual(row(order, '`restriction.apply` for `read` or `edit`')[2:], [
             '`moderate`',
             'target is not the actor and its mapped union contains neither `moderate` nor `configure`',
         ])
-        self.assertEqual(row(order, '`restriction.apply`, `restriction.lift` for `moderate`')[2:], [
+        self.assertEqual(row(order, '`restriction.apply` for `moderate`')[2:], [
             '`configure`',
             'target is not the actor and its mapped union lacks `configure`',
         ])
         self.assertIn('before restrictions and grants', restrictions)
         self.assertIn('A `moderate` restriction therefore cannot make a mapped moderator eligible', restrictions)
-        self.assertIn('`FORBIDDEN`', row(section('### Abuse cases and expected outcomes'), '42')[-1])
+        case42 = row(section('### Abuse cases and expected outcomes'), '42')
+        self.assertIn('applies a `read` or `edit` restriction on a mapped moderator', case42[1])
+        self.assertIn('moderator without `configure` attempts to lift', case42[1])
+        self.assertIn('`FORBIDDEN`', case42[-1])
         self.assertIn('Allowed', row(section('### Abuse cases and expected outcomes'), '43')[-1])
+
+    def test_configure_can_lift_existing_restrictions_on_promoted_distinct_targets(self):
+        order = section('### D2. Order of checks and public outcomes')
+        restrictions = section('### D6. Restrictions and lockdown')
+        lift_re = row(order, '`restriction.lift` for `read` or `edit`')
+        self.assertEqual(lift_re[1:3], ['board', '`moderate` or `configure`'])
+        for phrase in (
+            'target is not the actor',
+            'without `configure`',
+            'contains neither `moderate` nor `configure`',
+            'a `configure` caller may lift any existing `read` or `edit` restriction on a distinct target '
+            "regardless of the target's current mapped roles",
+        ):
+            self.assertIn(phrase, lift_re[3])
+        lift_mod = row(order, '`restriction.lift` for `moderate`')
+        self.assertEqual(lift_mod[1:3], ['board', '`configure`'])
+        self.assertIn('target is not the actor', lift_mod[3])
+        self.assertIn("regardless of the target's current mapped roles", lift_mod[3])
+        self.assertNotIn('lacks `configure`', lift_mod[3])
+        self.assertIn('`restriction.apply` for `read` or `edit` still requires `moderate`', order)
+        for phrase in (
+            'For lifting an existing restriction (`restriction.lift`)',
+            'a caller with `configure` may lift any existing `read`, `edit` or `moderate` restriction '
+            "on a distinct target (`target != actor`) regardless of the target's current mapped roles",
+            'a caller acting on `moderate` without `configure` may lift only a `read` or `edit` restriction',
+            'forbidding self-lift',
+        ):
+            self.assertIn(phrase, restrictions)
+        case = row(section('### Abuse cases and expected outcomes'), '78')
+        for phrase in (
+            'indefinite `read` or `edit` restriction',
+            'gains `Moderator` or `Administrator`',
+            'indefinite `moderate` restriction',
+            'gains `Administrator`',
+            'Another administrator with `configure`',
+            'lift their own restriction',
+            '`moderate`-only caller',
+        ):
+            self.assertIn(phrase, case[1])
+        for outcome in (
+            'Allowed for the distinct `configure` caller',
+            'advancing B',
+            '`FORBIDDEN` for self-lift (`target == actor`)',
+            'for the `moderate`-only caller',
+            'restriction active and B unchanged',
+        ):
+            self.assertIn(outcome, case[-1])
 
     def test_adr_index_lists_each_record_once_in_numeric_order(self):
         records = sorted(path.name[:4] for path in (ROOT / 'docs/adr').glob('[0-9][0-9][0-9][0-9]-*.md'))
@@ -528,8 +579,11 @@ class RolesDecisionGuards(unittest.TestCase):
         )
         self.assertIn('recheck that capability alongside current read authority at the serialized release fence',
                       order)
-        self.assertIn('`moderate` or `configure` suffices only for engaging a board lockdown (`lockdown.engage`)',
-                      order)
+        self.assertIn(
+            '`moderate` or `configure` suffices only for engaging a board lockdown (`lockdown.engage`) '
+            'and lifting a `read` or `edit` restriction (`restriction.lift`',
+            order,
+        )
         self.assertIn('`configure` alone is denied (`FORBIDDEN`)', order)
         differences = section('### Differences from existing material')
         self.assertNotIn('shared board controls', differences)
@@ -641,6 +695,77 @@ class RolesDecisionGuards(unittest.TestCase):
             'fresh edit at the new generation is allowed',
         ):
             self.assertIn(outcome, grant_case[-1])
+
+    def test_edit_authorization_uses_mode_aware_matrix_a(self):
+        modes = (ROOT / 'docs/adr/0202-modes-and-presentation.md').read_text(encoding='utf-8')
+        writer_matrix_row = row(
+            modes,
+            'Writer (mapped T2 edit capability, no moderator authority or active grant)',
+        )
+        self.assertEqual(writer_matrix_row[1:4], ['**Allow**', '**Deny** (`FORBIDDEN`)', '**Deny** (`FORBIDDEN`)'])
+        self.assertNotIn('modeAllowsEdit', ADR)
+        constraints = section('## Question and constraints')
+        self.assertIn('ADR 0202 Matrix A', constraints)
+        self.assertIn('`open`, `moderated`, `locked`', constraints)
+        order = section('### D2. Order of checks and public outcomes')
+        step13 = row(order, '13')[1]
+        for phrase in (
+            'ADR 0202 Matrix A',
+            '`open` mode, mapped `edit` (grants are inactive)',
+            '`moderated` mode, either both effective `moderate` (no `moderate` restriction) and mapped `edit`',
+            'valid active grant (D5) for `(guildId, boardId, lineageId, modeEpoch)`',
+            '`locked` mode, deny all edits',
+        ):
+            self.assertIn(phrase, step13)
+        edit_needs = row(order, '`edit`')[2]
+        self.assertNotEqual(edit_needs, 'mapped `edit`, or a valid grant')
+        for phrase in (
+            'ADR 0202 Matrix A',
+            '`open` needs mapped `edit` (grants inactive)',
+            '`moderated` needs effective `moderate` and mapped `edit`, or a valid active grant for `(guildId, boardId, lineageId, modeEpoch)`',
+            '`locked` denies all',
+        ):
+            self.assertIn(phrase, edit_needs)
+        differences = section('### Differences from existing material')
+        self.assertIn('mode-aware edit rule', differences)
+        self.assertIn('ADR 0202 Matrix A', differences)
+        handoffs = section('## Needed from other parts')
+        t6 = next(line for line in handoffs.splitlines() if line.startswith('- T6.'))
+        self.assertIn('active board mode (`open`, `moderated` or `locked`)', t6)
+        self.assertIn("ADR 0202 Matrix A's mode-aware edit rule", t6)
+        cases = section('### Abuse cases and expected outcomes')
+        writer_case = row(cases, '76')
+        for phrase in (
+            'mapped `Writer`',
+            'no `moderate`',
+            'no active grant',
+            '`Writer`+`Administrator`',
+            '`moderated` mode',
+        ):
+            self.assertIn(phrase, writer_case[1])
+        for outcome in (
+            '`FORBIDDEN` at step 13',
+            'no command effects',
+            'Allowed in `open` mode',
+            'granted viewer and an unrestricted `Moderator`+`Writer` are allowed in `moderated` mode',
+            'all are `FORBIDDEN` in `locked` mode',
+        ):
+            self.assertIn(outcome, writer_case[-1])
+        restricted_mod_case = row(cases, '77')
+        for phrase in (
+            '`Moderator`+`Writer`',
+            'active `moderate` restriction',
+            'no active grant',
+            '`moderated` mode',
+        ):
+            self.assertIn(phrase, restricted_mod_case[1])
+        for outcome in (
+            '`FORBIDDEN` at step 13',
+            'no command effects',
+            'valid active grant in `moderated` mode',
+            'without a grant in `open` mode',
+        ):
+            self.assertIn(outcome, restricted_mod_case[-1])
 
 
 if __name__ == '__main__':
