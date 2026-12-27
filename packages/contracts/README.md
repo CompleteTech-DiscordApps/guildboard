@@ -12,5 +12,7 @@ reject duplicate keys at every nesting level. They accept already-decoded text;
 the transport must enforce frame and fragment limits and reject invalid UTF-8
 before handing it to these functions. These checks are not a substitute for the
 ADR 0200 WebSocket classifier or release fences. Numeric limits are defaults to
-be measured. Further recovery envelopes, canonical digests and canvas schemas
-remain to be implemented before protocol adoption.
+be measured. Viewport and server presence validators check only structural constraints; callers
+must still enforce session, scope, authority, stream sequence and release fences.
+Further recovery envelopes, canonical digests and canvas schemas remain to be
+implemented before protocol adoption.

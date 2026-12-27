@@ -83,12 +83,13 @@
     "packages/config/test/snapshots/config-invalid.json": "0763ec9d06acbea97bc822d774ad6c2ac13e9382137c4c89a720692f1bab765c",
     "packages/config/test/verify-parsers.test.ts": "af3d5c5aab4cc7be6c13ccc16cd83cee71adb948ba6b5b307e939399e8c371a2",
     "packages/config/tsconfig.json": "8abae0c9e7432ab3c97bf4e45cabd9c64c4ecf8777a2e345fc520f1f0b1b121e",
-    "packages/contracts/README.md": "92993d4801ec3a090a73a255c2d435135e846c2385093e5c93753b09bba09dc4",
+    "packages/contracts/README.md": "11417dcc3b47c2fcd4312db2b41f09629db0ce84f78b7ff3eff9ffbc9b8018f7",
     "packages/contracts/package.json": "52805826fd9d56e926ae0bcb2330ef7b47924984a24c33b8fe88f4d4430c571a",
     "packages/contracts/src/element.ts": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
-    "packages/contracts/src/index.ts": "e2878cb2b12b2a1544bd3d6a60f5a4b9fdbfe3a8991e8e15db03d7523f98d891",
+    "packages/contracts/src/index.ts": "b906c92ddcaee5df994ddda57a79aa7db55ec9c4aa9186a5776c919c22301cf1",
     "packages/contracts/src/modes.ts": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
     "packages/contracts/test/core.test.mjs": "fbd1007bf2cdfdc199a8cbec7236af947aaec58e441043ec7764bf3a8693db5d",
+    "packages/contracts/test/ephemeral.test.mjs": "d97460a125ac6ab7218eb02666d9dc39e1a628188dc1396fcdac5979a3434113",
     "packages/contracts/tsconfig.json": "af814ce87fe9582d3bec5140eab3576e3e58bd9530f8e1b537e229c530c3438d"
   }
 }
