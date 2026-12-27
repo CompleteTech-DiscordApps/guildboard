@@ -8,31 +8,31 @@ CONTROLS = ROOT / 'docs/architecture-controls'
 
 TRANSITIONS = (
     (
-        'DEC-0094',
+        'DEC-0096',
         'packages/auth/README.md',
         '47fe83bc4d21274a0a7221d7e1baba3b59010abca489b6c68bb963135eb99f54',
         'b5b2e4209d1fd2588996d2a98602ed8a7ad19177bf6fb36bb1979fe0cdec24a9',
     ),
     (
-        'DEC-0095',
+        'DEC-0097',
         'packages/auth/package.json',
         '6231e40c27900f9c77ba9faaf1a9a351c15464bb506bd79cce77c8e87044f3c3',
         '6e0926e27174d1af6cfc5dd63cab9b094e28c1116a7cb99daac0dd94a36fcf50',
     ),
     (
-        'DEC-0096',
+        'DEC-0098',
         'packages/auth/src/index.ts',
         '9bc09c5598267291cd1ee9db2c66e83c50d173f82cd3ae08753478ad1f68e67d',
         '415b6654982693335a85108a78fa4adb728990165df7b5ec78d9166da16e123b',
     ),
     (
-        'DEC-0097',
+        'DEC-0099',
         'packages/auth/test/decision.test.ts',
         None,
         '678441cb0d06a3b48be8209579ea6e2860657398da0305416276b0e950b2644f',
     ),
     (
-        'DEC-0098',
+        'DEC-0100',
         'packages/auth/tsconfig.json',
         '3bff4e05652baeac4a983156e420117f182bafe79b4268ee028fd393fc90d46d',
         'cd3b18fa59ccf1954ed8b41e0298856b6ad3e1be0c4afc06485321d29c462a42',
@@ -49,6 +49,14 @@ MAIN_CONFIG_DECISIONS = (
     ('DEC-0091', 'packages/config/src/index.ts'),
     ('DEC-0092', 'packages/config/test/config.test.ts'),
     ('DEC-0093', 'packages/config/test/service-profiles.test.ts'),
+)
+
+
+MAIN_ELEMENT_DECISIONS = (
+    ('DEC-0047', 'packages/contracts/src/element.ts'),
+    ('DEC-0048', 'packages/contracts/src/index.ts'),
+    ('DEC-0094', 'packages/contracts/src/version.ts'),
+    ('DEC-0095', 'packages/contracts/test/element.test.mjs'),
 )
 
 
@@ -89,7 +97,7 @@ class AuthDecisionRecordsTests(unittest.TestCase):
             with self.subTest(identity=identity):
                 self.assertEqual(len(boundaries), 1)
                 self.assertTrue(next(iter(boundaries)).startswith('database/'))
-        for decision_id, path in MAIN_MODE_DECISIONS + MAIN_CONFIG_DECISIONS:
+        for decision_id, path in MAIN_MODE_DECISIONS + MAIN_CONFIG_DECISIONS + MAIN_ELEMENT_DECISIONS:
             with self.subTest(decision_id=decision_id):
                 boundaries = {r['boundary'] for r in records if r['id'] == decision_id}
                 self.assertEqual(boundaries, {path})
