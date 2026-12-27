@@ -19,7 +19,7 @@ test("issuance stores a hash, authenticates both carriers and expires at the har
   const sessions = new SessionService(store, () => now);
   token = sessions.issue(binding);
   assert.match(token, /^[A-Za-z0-9_-]{43}$/);
-  assert.equal(JSON.stringify(store.get(digest(token))).includes(token), false);
+  assert.equal(JSON.stringify(store.get(digest(token), now)).includes(token), false);
   const http = authenticateHeader(sessions, `Bearer ${token}`);
   assert.equal(http.ok, true);
   assert.equal(http.session.guildId, "2");
@@ -35,7 +35,7 @@ test("refusals do not mutate storage and revocation rejects every carrier", () =
   const store = new MemorySessionStore(1);
   const sessions = new SessionService(store, () => now);
   token = sessions.issue(binding);
-  const before = store.get(digest(token));
+  const before = store.get(digest(token), now);
   for (const header of [undefined, "", `Basic ${token}`, `Bearer ${token} x`, "Bearer bad"]) {
     assert.equal(authenticateHeader(sessions, header).ok, false);
   }
@@ -46,9 +46,9 @@ test("refusals do not mutate storage and revocation rejects every carrier", () =
   ]) {
     assert.equal(authenticateFirstMessage(sessions, message, bytes, elapsed, codec).ok, false);
   }
-  assert.deepEqual(store.get(digest(token)), before);
+  assert.deepEqual(store.get(digest(token), now), before);
   assert.throws(() => sessions.issue(binding));
-  assert.deepEqual(store.get(digest(token)), before);
+  assert.deepEqual(store.get(digest(token), now), before);
   now++;
   assert.equal(sessions.revoke(token), true);
   assert.equal(sessions.revoke(token), false);
@@ -119,4 +119,34 @@ test("limits are validated and total capacity still includes inactive records", 
   sessions.issue(binding);
   now += 3600000;
   assert.throws(() => sessions.issue({ ...binding, userId: "5" }));
+});
+
+test("expiry and replacement cannot be undone by clock rollback across services", () => {
+  let now = 1000;
+  const store = new MemorySessionStore(4);
+  const firstService = new SessionService(store, () => now);
+  const secondService = new SessionService(store, () => now);
+  const first = firstService.issue(binding);
+  now += 3600000;
+  assert.equal(firstService.authenticate(first).ok, false);
+  const replacement = secondService.issue(binding);
+  now--;
+  assert.equal(firstService.authenticate(first).ok, false);
+  assert.equal(secondService.authenticate(replacement).ok, false);
+  assert.equal(firstService.revoke(first), false);
+  assert.throws(() => firstService.issue({ ...binding, userId: "5" }));
+  now++;
+  assert.equal(firstService.authenticate(first).ok, false);
+  assert.equal(secondService.authenticate(replacement).ok, true);
+});
+
+test("replacement issuance alone records expiry before a clock rollback", () => {
+  let now = 1000;
+  const store = new MemorySessionStore(3);
+  const sessions = new SessionService(store, () => now);
+  const first = sessions.issue(binding);
+  now += 3600000;
+  sessions.issue(binding);
+  now--;
+  assert.equal(sessions.authenticate(first).ok, false);
 });

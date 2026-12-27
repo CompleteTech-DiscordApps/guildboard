@@ -16,15 +16,18 @@ export type SessionRecord = SessionBinding &
     revokedAt: number | null;
   }>;
 
-// Implementations must enforce both limits and make insert and revoke atomic across workers.
+// All operations must atomically reject time rollback against a shared, continuous
+// high-water mark, as well as enforce both limits across workers. Persistent stores
+// must preserve that mark with the records and fail closed if continuity is lost.
 export interface SessionStore {
   insert(record: SessionRecord): boolean;
-  get(hash: string): SessionRecord | null;
+  get(hash: string, now: number): SessionRecord | null;
   revoke(hash: string, now: number): boolean;
 }
 
 export class MemorySessionStore implements SessionStore {
   private readonly records = new Map<string, SessionRecord>();
+  private lastTime = 0;
   constructor(
     private readonly limit: number,
     private readonly perUserLimit: number = 1,
@@ -33,7 +36,12 @@ export class MemorySessionStore implements SessionStore {
     if (!Number.isSafeInteger(perUserLimit) || perUserLimit < 1)
       throw new Error("Invalid per-user limit");
   }
+  private observe(now: number): void {
+    if (!Number.isSafeInteger(now) || now < this.lastTime) throw new Error("Invalid clock");
+    this.lastTime = now;
+  }
   insert(record: SessionRecord): boolean {
+    this.observe(record.issuedAt);
     if (this.records.size >= this.limit || this.records.has(record.hash)) return false;
     let live = 0;
     for (const existing of this.records.values()) {
@@ -50,10 +58,12 @@ export class MemorySessionStore implements SessionStore {
     this.records.set(record.hash, Object.freeze({ ...record }));
     return true;
   }
-  get(hash: string): SessionRecord | null {
+  get(hash: string, now: number): SessionRecord | null {
+    this.observe(now);
     return this.records.get(hash) ?? null;
   }
   revoke(hash: string, now: number): boolean {
+    this.observe(now);
     const record = this.records.get(hash);
     if (!record || record.revokedAt !== null || now < record.issuedAt || now >= record.expiresAt)
       return false;
@@ -73,6 +83,9 @@ const snowflake = (value: string): boolean =>
   /^[1-9][0-9]{0,19}$/.test(value) && BigInt(value) <= 18446744073709551615n;
 
 export class SessionService {
+  // The clock must be trusted, monotonic elapsed milliseconds in the same time
+  // domain for every service sharing a store, including time spent suspended.
+  // Wall clocks cannot bound lifetime. Lose clock continuity: invalidate sessions.
   constructor(
     private readonly store: SessionStore,
     private readonly clock: () => number,
@@ -120,7 +133,7 @@ export class SessionService {
     if (typeof token !== "string" || !tokenPattern.test(token)) return denied();
     try {
       const now = this.now();
-      const record = this.store.get(hashToken(token));
+      const record = this.store.get(hashToken(token), now);
       if (!record || record.revokedAt !== null || now < record.issuedAt || now >= record.expiresAt)
         return denied();
       const session = {
