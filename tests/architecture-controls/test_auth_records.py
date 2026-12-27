@@ -8,35 +8,40 @@ CONTROLS = ROOT / 'docs/architecture-controls'
 
 TRANSITIONS = (
     (
-        'DEC-0088',
+        'DEC-0090',
         'packages/auth/README.md',
         '47fe83bc4d21274a0a7221d7e1baba3b59010abca489b6c68bb963135eb99f54',
         'b5b2e4209d1fd2588996d2a98602ed8a7ad19177bf6fb36bb1979fe0cdec24a9',
     ),
     (
-        'DEC-0089',
+        'DEC-0091',
         'packages/auth/package.json',
         '6231e40c27900f9c77ba9faaf1a9a351c15464bb506bd79cce77c8e87044f3c3',
         '6e0926e27174d1af6cfc5dd63cab9b094e28c1116a7cb99daac0dd94a36fcf50',
     ),
     (
-        'DEC-0090',
+        'DEC-0092',
         'packages/auth/src/index.ts',
         '9bc09c5598267291cd1ee9db2c66e83c50d173f82cd3ae08753478ad1f68e67d',
         '415b6654982693335a85108a78fa4adb728990165df7b5ec78d9166da16e123b',
     ),
     (
-        'DEC-0091',
+        'DEC-0093',
         'packages/auth/test/decision.test.ts',
         None,
         '678441cb0d06a3b48be8209579ea6e2860657398da0305416276b0e950b2644f',
     ),
     (
-        'DEC-0092',
+        'DEC-0094',
         'packages/auth/tsconfig.json',
         '3bff4e05652baeac4a983156e420117f182bafe79b4268ee028fd393fc90d46d',
         'cd3b18fa59ccf1954ed8b41e0298856b6ad3e1be0c4afc06485321d29c462a42',
     ),
+)
+
+MAIN_MODE_DECISIONS = (
+    ('DEC-0088', 'packages/contracts/src/modes.ts'),
+    ('DEC-0089', 'packages/contracts/test/modes.test.mjs'),
 )
 
 
@@ -60,7 +65,7 @@ class AuthDecisionRecordsTests(unittest.TestCase):
                 self.assertIn('docs/adr/0110-roles-permissions-onboarding.md', matches[0]['controls'])
                 self.assertIn('packages/auth/test/decision.test.ts', matches[0]['test_evidence'])
 
-    def test_auth_decision_ids_are_exclusive_and_preserve_database_decisions(self):
+    def test_auth_decision_ids_are_exclusive_and_preserve_main_decisions(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
         identities = [(r['id'], r['revision']) for r in records]
         self.assertEqual(len(identities), len(set(identities)))
@@ -77,3 +82,7 @@ class AuthDecisionRecordsTests(unittest.TestCase):
             with self.subTest(identity=identity):
                 self.assertEqual(len(boundaries), 1)
                 self.assertTrue(next(iter(boundaries)).startswith('database/'))
+        for decision_id, path in MAIN_MODE_DECISIONS:
+            with self.subTest(decision_id=decision_id):
+                boundaries = {r['boundary'] for r in records if r['id'] == decision_id}
+                self.assertEqual(boundaries, {path})
