@@ -24,15 +24,18 @@ class PresenceRecordsTests(unittest.TestCase):
     def test_grants_sequencing_and_presence_keep_separate_first_revisions(self):
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
         expected = {
-            'packages/auth/src/grants.ts': 'DEC-0114',
-            'packages/auth/test/grants.test.ts': 'DEC-0115',
-            'packages/collaboration/src/sequencer.ts': 'DEC-0116',
-            'packages/collaboration/test/sequencer.test.ts': 'DEC-0117',
-            'packages/collaboration/test/presence.test.ts': 'DEC-0119',
+            'DEC-0063': 'packages/collaboration/src/sequencer.ts',
+            'DEC-0064': 'packages/collaboration/test/wiring.test.ts',
+            'DEC-0114': 'packages/auth/src/grants.ts',
+            'DEC-0115': 'packages/auth/test/grants.test.ts',
+            'DEC-0116': 'packages/collaboration/src/sequencer.ts',
+            'DEC-0117': 'packages/collaboration/test/sequencer.test.ts',
+            'DEC-0118': 'packages/collaboration/test/wiring.test.ts',
+            'DEC-0119': 'packages/collaboration/test/presence.test.ts',
         }
         self.assertCountEqual(
-            [(r['boundary'], r['id']) for r in records
-             if r['revision'] == 1 and r['boundary'] in expected],
+            [(r['id'], r['boundary']) for r in records
+             if r['revision'] == 1 and r['boundary'] in expected.values()],
             expected.items(),
         )
 
