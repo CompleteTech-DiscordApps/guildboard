@@ -8,13 +8,18 @@ CONTROLS = ROOT / 'docs/architecture-controls'
 
 
 class PresenceRecordsTests(unittest.TestCase):
+    def test_merged_decision_revisions_are_unique(self):
+        records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
+        keys = [(record['id'], record['revision']) for record in records]
+        self.assertEqual(len(keys), len(set(keys)))
+
     def test_presence_transitions_from_wiring(self):
         baseline = json.loads((CONTROLS / 'baseline.json').read_text())['boundaries']
         records = json.loads((CONTROLS / 'decisions.json').read_text())['records']
         for path, decision, revision in (
             ('packages/collaboration/src/presence.ts', 'DEC-0060', 2),
             ('packages/collaboration/test/wiring.test.ts', 'DEC-0064', 2),
-            ('packages/collaboration/test/presence.test.ts', 'DEC-0096', 1),
+            ('packages/collaboration/test/presence.test.ts', 'DEC-0106', 1),
         ):
             with self.subTest(path=path):
                 digest = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
