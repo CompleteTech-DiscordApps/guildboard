@@ -453,6 +453,30 @@ class RolesDecisionGuards(unittest.TestCase):
                      'require current board read on the frozen target'):
             self.assertIn(rule, order)
 
+    def test_guild_lockdown_outcome_visibility(self):
+        order = section('### D2. Order of checks and public outcomes')
+        mutations = order.split('For guild mutations,', 1)[1].split('\n\n', 1)[0]
+        self.assertIn("original actor's own board-free outcome", mutations)
+        self.assertIn('before receipt lookup and again at serialized release', mutations)
+        self.assertIn('Guild `lockdown.engage` and `lockdown.lift` require current `configure` '
+                      'regardless of lockdown state', mutations)
+        self.assertIn('Only a proven miss proceeds', mutations)
+
+    def test_guild_lockdown_first_commit_retry_and_revocation(self):
+        cases = section('### Abuse cases and expected outcomes')
+        _, scenario, result = row(cases, '72')
+        self.assertIn('guild `lockdown.engage` and `lockdown.lift`', scenario)
+        self.assertIn('proven miss', scenario)
+        self.assertIn('retry after the state changes', scenario)
+        self.assertIn('original receipt', result)
+        self.assertIn('one G advance and one audit event', result)
+        _, scenario, result = row(cases, '73')
+        self.assertIn('lose `configure` before lookup or after lookup but before release', scenario)
+        self.assertIn('no receipt access', result)
+        self.assertIn('`FORBIDDEN`', result)
+        self.assertIn('no disclosure', result)
+        self.assertIn('earlier commit stands', result)
+
     def test_denied_interaction_admission_is_private_and_frozen(self):
         order = ' '.join(section('### D2. Order of checks and public outcomes').split())
         self.assertIn('require current scoped read before first admission', order)
