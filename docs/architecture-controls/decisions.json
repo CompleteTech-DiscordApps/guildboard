@@ -2595,6 +2595,104 @@
         "packages/contracts/test/element.test.mjs",
         "tests/architecture-controls/test_element_records.py"
       ]
+    },
+    {
+      "id": "DEC-0096",
+      "revision": 1,
+      "boundary": "packages/auth/README.md",
+      "old_sha256": "47fe83bc4d21274a0a7221d7e1baba3b59010abca489b6c68bb963135eb99f54",
+      "new_sha256": "b5b2e4209d1fd2588996d2a98602ed8a7ad19177bf6fb36bb1979fe0cdec24a9",
+      "rationale": "Document the pure ADR 0110 authorization decision boundary and the mandatory caller obligations for server time, fresh evidence, receipt visibility, mode and target rules, initial setup stage state, and release fencing.",
+      "alternatives": [
+        "Leave the package README as a reserved stub and document caller obligations only in ADR 0110."
+      ],
+      "controls": [
+        "docs/adr/0110-roles-permissions-onboarding.md",
+        "docs/adr/0120-api-and-bot.md",
+        "docs/adr/0202-modes-and-presentation.md"
+      ],
+      "test_evidence": [
+        "packages/auth/test/decision.test.ts",
+        "tests/architecture-controls/test_auth_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0097",
+      "revision": 1,
+      "boundary": "packages/auth/package.json",
+      "old_sha256": "6231e40c27900f9c77ba9faaf1a9a351c15464bb506bd79cce77c8e87044f3c3",
+      "new_sha256": "6e0926e27174d1af6cfc5dd63cab9b094e28c1116a7cb99daac0dd94a36fcf50",
+      "rationale": "Expose the compiled auth decision entrypoint under dist/src and add build, typecheck, and Node test scripts for @guildboard/auth.",
+      "alternatives": [
+        "Keep the package unbuilt with no workspace test script and run auth tests only from the root harness."
+      ],
+      "controls": [
+        "docs/adr/0110-roles-permissions-onboarding.md"
+      ],
+      "test_evidence": [
+        "packages/auth/test/decision.test.ts",
+        "tests/engineering/build.test.mjs",
+        "tests/architecture-controls/test_auth_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0098",
+      "revision": 1,
+      "boundary": "packages/auth/src/index.ts",
+      "old_sha256": "9bc09c5598267291cd1ee9db2c66e83c50d173f82cd3ae08753478ad1f68e67d",
+      "new_sha256": "415b6654982693335a85108a78fa4adb728990165df7b5ec78d9166da16e123b",
+      "rationale": "Implement the pure ADR 0110 capability union and ordered decision engine, checking session liveness before time/deadline availability and evaluating the frozen initial-setup stage state ahead of step 12 generation checks.",
+      "alternatives": [
+        "Duplicate role union and check-ordering logic independently across apps/api, apps/bot, and packages/collaboration."
+      ],
+      "controls": [
+        "docs/adr/0110-roles-permissions-onboarding.md",
+        "docs/adr/0120-api-and-bot.md",
+        "docs/adr/0202-modes-and-presentation.md"
+      ],
+      "test_evidence": [
+        "packages/auth/test/decision.test.ts",
+        "tests/architecture-controls/test_auth_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0099",
+      "revision": 1,
+      "boundary": "packages/auth/test/decision.test.ts",
+      "old_sha256": null,
+      "new_sha256": "678441cb0d06a3b48be8209579ea6e2860657398da0305416276b0e950b2644f",
+      "rationale": "Add positive and negative unit tests covering all 29 enumerated ADR 0110 actions, role unions, check ordering, session liveness before time/deadline, frozen setup stage precedence, lockdown and restriction rules, scope mismatches, and unavailable dependencies.",
+      "alternatives": [
+        "Rely only on downstream transport integration tests without direct boundary tests for every enumerated action."
+      ],
+      "controls": [
+        "docs/adr/0110-roles-permissions-onboarding.md",
+        "docs/adr/0120-api-and-bot.md",
+        "docs/adr/0202-modes-and-presentation.md"
+      ],
+      "test_evidence": [
+        "packages/auth/test/decision.test.ts",
+        "tests/architecture-controls/test_auth_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0100",
+      "revision": 1,
+      "boundary": "packages/auth/tsconfig.json",
+      "old_sha256": "3bff4e05652baeac4a983156e420117f182bafe79b4268ee028fd393fc90d46d",
+      "new_sha256": "cd3b18fa59ccf1954ed8b41e0298856b6ad3e1be0c4afc06485321d29c462a42",
+      "rationale": "Include packages/auth/test TypeScript sources alongside src under rootDir '.' so typecheck and build compile the auth decision tests together with the library.",
+      "alternatives": [
+        "Maintain a separate tsconfig for tests or write auth tests in untyped JavaScript."
+      ],
+      "controls": [
+        "docs/adr/0110-roles-permissions-onboarding.md"
+      ],
+      "test_evidence": [
+        "packages/auth/test/decision.test.ts",
+        "tests/engineering/build.test.mjs",
+        "tests/architecture-controls/test_auth_records.py"
+      ]
     }
   ]
 }
