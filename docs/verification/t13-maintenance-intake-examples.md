@@ -50,12 +50,16 @@ summaries. Missing data is not zero.
 Pretend an intake owner and review date are designated and that a fictional
 release scope decision authorizes R1's surface and environment, and the sources'
 purpose, measures, UTC windows, access, retention and deletion. These are
-assumptions for the exercise only. The fictional release identity R1 is
-version `example-1`, source SHA `1111111111111111111111111111111111111111`,
-and artifact-index SHA-256 of 64 `a` characters. R2 retains the version and
-artifact digest but has a different full source SHA of 40 `2` characters.
-Treat each as a separate identity, not as a verified artifact. For this exercise,
-UTC days 1–4 are January 1–4, 2030; each day runs from 00:00 UTC to the
+assumptions for the exercise only. The fictional release identities are:
+
+- R1: version `0.1.0-example.1`, source SHA `1111111111111111111111111111111111111111`,
+  and artifact-index SHA-256 `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`.
+- R2: version `0.1.0-example.2`, source SHA `2222222222222222222222222222222222222222`,
+  and artifact-index SHA-256 `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`.
+
+R2 has a higher version and a distinct index digest as well as a different
+source revision. Treat each as a separate identity, not as a verified artifact.
+For this exercise, UTC days 1–4 are January 1–4, 2030; each day runs from 00:00 UTC to the
 next day at 00:00 UTC. All observations
 are synthetic, restricted to the imaginary intake owner and affected reviewer;
 their source references below are labels, not actual evidence locations.
