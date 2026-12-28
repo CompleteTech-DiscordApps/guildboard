@@ -23,13 +23,16 @@ class Node:
         self.attrs = {}
         for name, value in attrs:
             self.attrs.setdefault(name, value)
-        self.in_svg = tag == 'svg' or (parent is not None and parent.in_svg and
-                                      parent.tag != 'foreignobject')
+        self.namespace = parent.child_namespace(tag) if parent else 'html'
+        # Track foreign content in templates without exposing the fragment.
+        self.is_template = self.namespace == 'html' and tag == 'template'
+        self.in_template = self.is_template or (parent is not None and parent.in_template)
         # Supporting browsers suppress these elements' child text.
         self.hidden = (tag in ('audio', 'video', 'iframe', 'noembed', 'noframes', 'rp',
                                'datalist', 'progress', 'meter', 'title') or
-                       (self.in_svg and tag in ('desc', 'metadata', 'defs', 'symbol',
-                                                 'clippath', 'mask', 'marker', 'pattern')) or
+                       (self.namespace == 'svg' and tag in (
+                           'desc', 'metadata', 'defs', 'symbol', 'clippath', 'mask', 'marker',
+                           'pattern')) or
                        'hidden' in self.attrs or
                        'popover' in self.attrs or
                        (tag == 'dialog' and 'open' not in self.attrs) or
@@ -45,6 +48,22 @@ class Node:
                 self.hidden = True
         self.text = ''
         self.readable_text = ''
+
+    def child_namespace(self, tag):
+        # HTML children at foreign integration points follow HTML slash rules.
+        if self.namespace == 'svg' and self.tag not in ('foreignobject', 'desc', 'title'):
+            return 'svg'
+        if self.namespace == 'math':
+            if self.tag in ('mi', 'mo', 'mn', 'ms', 'mtext'):
+                if tag in ('mglyph', 'malignmark'):
+                    return 'math'
+            elif self.tag == 'annotation-xml':
+                encoding = (self.attrs.get('encoding') or '').lower()
+                if tag != 'svg' and encoding not in ('text/html', 'application/xhtml+xml'):
+                    return 'math'
+            else:
+                return 'math'
+        return tag if tag in ('svg', 'math') else 'html'
 
     def content(self, *, readable_only=False):
         text = self.readable_text if readable_only else self.text
@@ -72,53 +91,45 @@ class StartupParser(HTMLParser):
         self.stack = [self.root]
         self.nodes = []
         self.script_seen = False
-        self.template_depth = 0
         self.plaintext = False
 
-    def handle_starttag(self, tag, attrs):
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs, trailing_slash=True)
+
+    def handle_starttag(self, tag, attrs, *, trailing_slash=False):
         if self.script_seen or self.plaintext:
             return
+        node = Node(tag, attrs, self.stack[-1])
+        html = node.namespace == 'html'
+        # HTMLParser skips its usual text mode switch for slash-terminated tags.
+        if trailing_slash and html and tag in TEXT_ONLY:
+            self.set_cdata_mode(tag)
         # Even a literal </plaintext> cannot resume markup parsing.
-        self.plaintext = tag == 'plaintext'
-        # Template contents belong to a separate fragment, outside the startup DOM.
-        if tag == 'template':
-            self.template_depth += 1
-        if self.template_depth:
-            return
+        self.plaintext = html and tag == 'plaintext'
         # With scripting enabled, noscript descendants are text. Keep parsing
         # them for the fallback instruction, outside the startup element list.
-        in_fallback = any(node.tag == 'noscript' for node in self.stack)
-        if tag == 'script' and not in_fallback:
-            self.script_seen = True
-            return
-        node = Node(tag, attrs, self.stack[-1])
-        if not in_fallback:
+        in_fallback = any(ancestor.tag == 'noscript' for ancestor in self.stack)
+        if not node.in_template and not in_fallback:
+            if tag == 'script':
+                self.script_seen = True
+                return
             self.nodes.append(node)
-        if tag not in VOID:
+        # Only foreign elements honor the slash. HTML void elements never open.
+        if (html and tag not in VOID) or (not html and not trailing_slash):
             self.stack.append(node)
-
-    def handle_startendtag(self, tag, attrs):
-        self.handle_starttag(tag, attrs)
-        # A trailing slash on an HTML text element does not close it.
-        if tag in TEXT_ONLY and not self.stack[-1].in_svg:
-            self.set_cdata_mode(tag)
-        elif tag not in VOID:
-            self.handle_endtag(tag)
 
     def handle_endtag(self, tag):
         if self.script_seen or self.plaintext:
-            return
-        if self.template_depth:
-            if tag == 'template':
-                self.template_depth -= 1
             return
         for i in range(len(self.stack) - 1, 0, -1):
             if self.stack[i].tag == tag:
                 del self.stack[i:]
                 break
+            if self.stack[i].is_template:
+                break  # Fragment end tags cannot close outer elements.
 
     def handle_data(self, data):
-        if (not self.script_seen and not self.template_depth and
+        if (not self.script_seen and not self.stack[-1].in_template and
                 self.stack[-1].tag not in ('style', 'script')):
             # Bare text inside details also belongs to the disclosure body.
             current = self.stack[-1]
@@ -400,6 +411,34 @@ class StartupMarkupTests(unittest.TestCase):
             with self.subTest(tag=tag):
                 prefix = f'<{tag}><script></{tag}>'
                 self.assertEqual([], startup_errors(self.markup.replace(main, prefix + main)))
+
+    def test_trailing_slash_keeps_template_contents_inert(self):
+        button = '<button id="reject" type="button">Return confirmed rejection</button>'
+        self.assert_mutation(button, f'<template />{button}</template>',
+                             '#reject: expected exactly one element before script')
+
+    def test_trailing_slash_keeps_fallback_inside_hidden_parent(self):
+        fallback = '<noscript><p>Enable JavaScript to run the shell fixture.</p></noscript>'
+        for wrapper in ('<div hidden />{}</div>',
+                        '<svg><foreignObject><div hidden />{}</div></foreignObject></svg>',
+                        '<math><mtext><div hidden />{}</div></mtext></math>'):
+            with self.subTest(wrapper=wrapper):
+                self.assert_mutation(fallback, wrapper.format(fallback),
+                                     'noscript: readable JavaScript instruction required')
+
+    def test_self_closing_svg_title_does_not_swallow_template_end(self):
+        main = '<main id="shell">'
+        prefix = '<template /><svg><title/></svg></template>'
+        self.assertEqual([], startup_errors(self.markup.replace(main, prefix + main)))
+
+    def test_foreign_elements_self_close(self):
+        parser = StartupParser()
+        parser.feed('<svg><title/><defs/></svg><math><mi/></math><svg/><math/>')
+        self.assertEqual(['svg', 'title', 'defs', 'math', 'mi', 'svg', 'math'],
+                         [node.tag for node in parser.nodes])
+        self.assertEqual(['root', 'svg', 'svg', 'root', 'math', 'root', 'root'],
+                         [node.parent.tag for node in parser.nodes])
+        self.assertEqual([parser.root], parser.stack)
 
     def test_trailing_slash_does_not_close_html_text_element(self):
         main = '<main id="shell">'
