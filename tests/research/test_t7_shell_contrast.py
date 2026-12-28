@@ -21,6 +21,8 @@ class StyleReader(HTMLParser):
         self.styles = []
 
     def handle_starttag(self, tag, attrs):
+        if any(name == 'style' for name, _ in attrs):
+            raise ValueError(f'inline style attribute on <{tag}>')
         if tag == 'style':
             self.in_style = True
             self.styles.append('')
@@ -309,6 +311,12 @@ class ShellContrastTests(unittest.TestCase):
         errors = contrast_errors(self.markup.replace(old, new, 1))
         self.assertTrue(any(all(part in error for part in parts) for error in errors), errors)
         return errors
+
+    def test_inline_style_overrides_are_rejected(self):
+        self.assert_mutation('<p class="hint">', '<p class="hint" style="color: var(--surface)">',
+                             'unsupported', 'style attribute', '<p>')
+        self.assert_mutation('<body>', '<body STYLE="--muted: var(--surface)">',
+                             'unsupported', 'style attribute', '<body>')
 
     def test_light_muted_regression_does_not_implicate_dark(self):
         errors = self.assert_mutation('--muted: #4a566c;', '--muted: #eeeeee;',
