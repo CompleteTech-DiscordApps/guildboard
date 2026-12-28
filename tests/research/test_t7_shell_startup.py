@@ -25,7 +25,7 @@ class Node:
             self.attrs.setdefault(name, value)
         self.namespace = parent.child_namespace(tag) if parent else 'html'
         # Track foreign content in templates without exposing the fragment.
-        self.is_template = self.namespace == 'html' and tag == 'template'
+        self.is_template = self.is_html('template')
         self.in_template = self.is_template or (parent is not None and parent.in_template)
         # Supporting browsers suppress these elements' child text.
         self.hidden = (tag in ('audio', 'video', 'iframe', 'noembed', 'noframes', 'rp',
@@ -48,6 +48,16 @@ class Node:
                 self.hidden = True
         self.text = ''
         self.readable_text = ''
+
+    def is_html(self, tag):
+        return self.namespace == 'html' and self.tag == tag
+
+    def allows_text(self):
+        # SVG text spans and links need an enclosing text element.
+        node = self
+        while node.namespace == 'svg' and node.tag in ('tspan', 'textpath', 'a'):
+            node = node.parent
+        return node.namespace != 'svg' or node.tag in ('text', 'foreignobject')
 
     def child_namespace(self, tag):
         # HTML children at foreign integration points follow HTML slash rules.
@@ -108,7 +118,7 @@ class StartupParser(HTMLParser):
         self.plaintext = html and tag == 'plaintext'
         # With scripting enabled, noscript descendants are text. Keep parsing
         # them for the fallback instruction, outside the startup element list.
-        in_fallback = any(ancestor.tag == 'noscript' for ancestor in self.stack)
+        in_fallback = any(ancestor.is_html('noscript') for ancestor in self.stack)
         if not node.in_template and not in_fallback:
             if tag == 'script':
                 self.script_seen = True
@@ -133,9 +143,10 @@ class StartupParser(HTMLParser):
                 self.stack[-1].tag not in ('style', 'script')):
             # Bare text inside details also belongs to the disclosure body.
             current = self.stack[-1]
+            readable = not current.hidden and not current.closed_details and current.allows_text()
             for node in self.stack:
                 node.text += data
-                if not current.hidden and not current.closed_details:
+                if readable:
                     node.readable_text += data
 
 
@@ -154,7 +165,7 @@ def startup_errors(markup):
         return found[0] if len(found) == 1 else None
 
     require(parser.script_seen, 'missing initialization script')
-    noscripts = [n for n in parser.nodes if n.tag == 'noscript']
+    noscripts = [n for n in parser.nodes if n.is_html('noscript')]
     require(len(noscripts) == 1 and
             noscripts[0].content(readable_only=True) == 'Enable JavaScript to run the shell fixture.',
             'noscript: readable JavaScript instruction required')
@@ -165,18 +176,19 @@ def startup_errors(markup):
         require(bool(node and not node.content()), f'#{identifier}: must start empty')
 
     skip = target('skip-to-object')
-    require(bool(skip and skip.tag == 'a' and 'hidden' in skip.attrs and
+    require(bool(skip and skip.is_html('a') and 'hidden' in skip.attrs and
                  skip.attrs.get('href') == '#object-editor' and skip.content()),
             '#skip-to-object: hidden skip link required')
     details = target('board-details')
-    require(bool(details and details.tag == 'button' and 'hidden' in details.attrs and
+    require(bool(details and details.is_html('button') and 'hidden' in details.attrs and
                  details.attrs.get('type') == 'button' and details.content() == 'Board details'),
             '#board-details: hidden details trigger required')
 
     workspace = target('workspace')
     simulation = target('simulation')
-    require(bool(workspace and 'hidden' in workspace.attrs), '#workspace: must start hidden')
-    require(bool(simulation and 'hidden' in simulation.attrs), '#simulation: must start hidden')
+    for identifier, container in (('workspace', workspace), ('simulation', simulation)):
+        require(bool(container and container.namespace == 'html' and 'hidden' in container.attrs),
+                f'#{identifier}: must start hidden')
     for identifier in ('accepted-text', 'accepted-x', 'accepted-revision', 'object-editor',
                        'note-form', 'note-text', 'note-x', 'save'):
         node = target(identifier)
@@ -184,11 +196,11 @@ def startup_errors(markup):
                 f'#{identifier}: must remain inside hidden workspace')
     for identifier in SIMULATION:
         node = target(identifier)
-        require(bool(node and node.tag == 'button' and node.attrs.get('type') == 'button' and
+        require(bool(node and node.is_html('button') and node.attrs.get('type') == 'button' and
                      node.content() and simulation and node.inside(simulation)),
                 f'#{identifier}: must remain a control inside hidden simulation')
     form = target('note-form')
-    require(bool(form and form.tag == 'form'), '#note-form: form element required')
+    require(bool(form and form.is_html('form')), '#note-form: form element required')
 
     def in_note_form(control):
         # An explicit form attribute overrides ownership by the ancestor form.
@@ -197,18 +209,18 @@ def startup_errors(markup):
 
     for identifier in ('note-text', 'note-x'):
         node = target(identifier)
-        require(bool(node and node.tag == 'input' and 'readonly' in node.attrs and
+        require(bool(node and node.is_html('input') and 'readonly' in node.attrs and
                      not node.attrs.get('value', '') and in_note_form(node)),
                 f'#{identifier}: empty read-only input inside form required')
     save = target('save')
-    require(bool(save and save.tag == 'button' and save.attrs.get('type') == 'submit' and
+    require(bool(save and save.is_html('button') and save.attrs.get('type') == 'submit' and
                  save.attrs.get('aria-disabled') == 'true' and save.content() == 'Save note' and
                  in_note_form(save)), '#save: unavailable submit control required')
     dialog = target('details-dialog')
-    require(bool(dialog and dialog.tag == 'dialog' and 'open' not in dialog.attrs),
+    require(bool(dialog and dialog.is_html('dialog') and 'open' not in dialog.attrs),
             '#details-dialog: dialog must start closed')
     close = target('details-close')
-    require(bool(close and dialog and close.inside(dialog) and close.tag == 'button'),
+    require(bool(close and dialog and close.inside(dialog) and close.is_html('button')),
             '#details-close: must remain inside dialog')
     return errors
 
@@ -242,6 +254,39 @@ class StartupMarkupTests(unittest.TestCase):
                                                                '<main id="shell">' + button, 1)
         self.assertTrue(any('#accept: must remain a control inside hidden simulation' in e
                             for e in startup_errors(markup)))
+
+    def test_foreign_containers_cannot_hide_html_controls(self):
+        for identifier, opening, closing in (
+                ('workspace', '<div hidden id="workspace">', '</div>'),
+                ('simulation', '<section hidden id="simulation"', '</section>')):
+            with self.subTest(identifier=identifier):
+                start = self.markup.index(opening)
+                body = self.markup.index('>', start) + 1
+                end = self.markup.index(closing, body)
+                svg = (f'<svg hidden id="{identifier}"><foreignObject>'
+                       f'{self.markup[body:end]}</foreignObject></svg>')
+                self.assert_mutation(self.markup[start:end + len(closing)], svg,
+                                     f'#{identifier}: must start hidden')
+
+    def test_native_elements_require_html_namespace(self):
+        for identifier, end_tag, diagnostic in (
+                ('lose-read', '</button>', 'must remain a control inside hidden simulation'),
+                ('skip-to-object', '</a>', 'hidden skip link required'),
+                ('board-details', '</button>', 'hidden details trigger required'),
+                ('note-form', '</form>', 'form element required'),
+                ('note-x', '>', 'empty read-only input inside form required'),
+                ('save', '</button>', 'unavailable submit control required'),
+                ('details-dialog', '</dialog>', 'dialog must start closed'),
+                ('details-close', '</button>', 'must remain inside dialog')):
+            with self.subTest(identifier=identifier):
+                start = self.markup.rindex('<', 0, self.markup.index(f'id="{identifier}"'))
+                end = self.markup.index(end_tag, start) + len(end_tag)
+                element = self.markup[start:end]
+                for tag in ('svg', 'math'):
+                    self.assert_mutation(element, f'<{tag}>{element}</{tag}>',
+                                         f'#{identifier}: {diagnostic}')
+                embedded = f'<svg><foreignObject>{element}</foreignObject></svg>'
+                self.assertEqual([], startup_errors(self.markup.replace(element, embedded)))
 
     def test_prefilled_revision(self):
         self.assert_mutation('<dd id="accepted-revision"></dd>',
@@ -306,6 +351,30 @@ class StartupMarkupTests(unittest.TestCase):
                                      'noscript: readable JavaScript instruction required')
                 beside = wrapper.format('Ignored') + instruction
                 self.assertEqual([], startup_errors(self.markup.replace(instruction, beside)))
+
+    def test_svg_noscript_is_not_html_fallback(self):
+        instruction = 'Enable JavaScript to run the shell fixture.'
+        self.assert_mutation(f'<noscript><p>{instruction}</p></noscript>',
+                             f'<svg><noscript><text>{instruction}</text></noscript></svg>',
+                             'noscript:')
+
+    def test_bare_svg_text_is_ignored(self):
+        instruction = 'Enable JavaScript to run the shell fixture.'
+        for wrapper in ('<svg>{}</svg>', '<svg><g>{}</g></svg>',
+                        '<svg><tspan>{}</tspan></svg>', '<svg><a>{}</a></svg>'):
+            with self.subTest(wrapper=wrapper):
+                self.assert_mutation(instruction, wrapper.format(instruction), 'noscript:')
+                beside = wrapper.format('Ignored') + instruction
+                self.assertEqual([], startup_errors(self.markup.replace(instruction, beside)))
+
+    def test_svg_text_and_foreign_object_preserve_instruction(self):
+        instruction = 'Enable JavaScript to run the shell fixture.'
+        for wrapper in ('<text>{}</text>', '<text><a><tspan>{}</tspan></a></text>',
+                        '<foreignObject>{}</foreignObject>',
+                        '<foreignObject><span>{}</span></foreignObject>'):
+            with self.subTest(wrapper=wrapper):
+                svg = f'<svg>{wrapper.format(instruction)}</svg>'
+                self.assertEqual([], startup_errors(self.markup.replace(instruction, svg)))
 
     def test_svg_definitions_hide_fallback_inside_foreign_object(self):
         fallback = '<noscript><p>Enable JavaScript to run the shell fixture.</p></noscript>'
