@@ -34,6 +34,7 @@ class Node:
                        (self.namespace == 'svg' and tag in (
                            'desc', 'metadata', 'defs', 'symbol', 'clippath', 'mask', 'marker',
                            'pattern')) or
+                       (self.namespace == 'math' and tag == 'mphantom') or
                        (self.namespace == 'math' and parent.tag == 'semantics' and
                         tag in ('annotation', 'annotation-xml')) or
                        'hidden' in self.attrs or
@@ -104,6 +105,7 @@ class StartupParser(HTMLParser):
         self.root = Node('root', [], None)
         self.stack = [self.root]
         self.nodes = []
+        self.active_form = None
         self.script_seen = False
         self.plaintext = False
 
@@ -114,7 +116,6 @@ class StartupParser(HTMLParser):
         if self.script_seen or self.plaintext:
             return
         node = Node(tag, attrs, self.stack[-1])
-        node.parent.has_child_element = True
         html = node.namespace == 'html'
         # HTMLParser skips its usual text mode switch for slash-terminated tags.
         if trailing_slash and html and tag in TEXT_ONLY:
@@ -124,7 +125,15 @@ class StartupParser(HTMLParser):
         # With scripting enabled, noscript descendants are text. Keep parsing
         # them for the fallback instruction, outside the startup element list.
         in_fallback = any(ancestor.is_html('noscript') for ancestor in self.stack)
-        if not node.in_template and not in_fallback:
+        active = not node.in_template and not in_fallback
+        if active and node.is_html('form'):
+            # HTML ignores a second start tag while the form pointer is set,
+            # even if an ancestor end tag popped the form from the stack.
+            if self.active_form is not None:
+                return
+            self.active_form = node
+        node.parent.has_child_element = True
+        if active:
             if tag == 'script':
                 self.script_seen = True
                 return
@@ -137,11 +146,20 @@ class StartupParser(HTMLParser):
         if self.script_seen or self.plaintext:
             return
         for i in range(len(self.stack) - 1, 0, -1):
-            if self.stack[i].tag == tag:
-                del self.stack[i:]
-                break
-            if self.stack[i].is_template:
-                break  # Fragment end tags cannot close outer elements.
+            node = self.stack[i]
+            if node.tag == tag:
+                if node is self.active_form:
+                    # HTML removes just the form, leaving open children in place.
+                    self.active_form = None
+                    del self.stack[i]
+                else:
+                    del self.stack[i:]
+                return
+            if node.is_template or (tag == 'form' and node.is_html('noscript')):
+                return  # Inert markup cannot close an active form.
+        if tag == 'form':
+            # The active form may already have been popped with its parent.
+            self.active_form = None
 
     def handle_data(self, data):
         if (not self.script_seen and not self.stack[-1].in_template and
@@ -312,6 +330,14 @@ class StartupMarkupTests(unittest.TestCase):
     def test_prefilled_field_replacing_empty_region(self):
         self.assert_mutation('<p id="role-label"></p>', '<input id="role-label" value="Owner">',
                              '#role-label: must start empty')
+
+    def test_math_phantom_cannot_supply_fallback(self):
+        instruction = 'Enable JavaScript to run the shell fixture.'
+        phantom = '<math><mphantom><mtext>{}</mtext></mphantom></math>'
+        with self.subTest('concealed instruction'):
+            self.assert_mutation(instruction, phantom.format(instruction), 'noscript:')
+        beside = phantom.format('Ignored') + instruction
+        self.assertEqual([], startup_errors(self.markup.replace(instruction, beside)))
 
     def test_math_annotations_cannot_supply_fallback(self):
         instruction = 'Enable JavaScript to run the shell fixture.'
@@ -495,6 +521,29 @@ class StartupMarkupTests(unittest.TestCase):
         form = self.markup[start:end]
         div = form.replace('<form ', '<div ', 1).replace('</form>', '</div>')
         self.assert_mutation(form, div, '#note-form: form element required')
+
+    def test_nested_note_form_is_ignored(self):
+        start = self.markup.index('<form id="note-form"')
+        end = self.markup.index('</form>', start) + len('</form>')
+        form = self.markup[start:end]
+        for outer in ('<form id="outer">{}</form>', '<form /><div>{}</div></form>',
+                      '<div><form></div>{}</form>',
+                      '<form><svg><form></form></svg>{}</form>',
+                      '<form><template></form></template>{}</form>'):
+            with self.subTest(outer=outer):
+                self.assert_mutation(form, outer.format(form),
+                                     '#note-form: expected exactly one element before script')
+
+    def test_fallback_form_end_cannot_close_active_form(self):
+        markup = self.markup.replace('<noscript>', '<form><noscript></form>')
+        self.assertIn('#note-form: expected exactly one element before script',
+                      startup_errors(markup))
+
+    def test_inactive_forms_do_not_block_note_form(self):
+        opening = '<form id="note-form"'
+        for prefix in ('<form></form>', '<div><form></div></form>', '<template><form></template>', '<svg><form/></svg>'):
+            with self.subTest(prefix=prefix):
+                self.assertEqual([], startup_errors(self.markup.replace(opening, prefix + opening)))
 
     def test_controls_must_belong_to_note_form(self):
         for identifier in ('note-text', 'note-x', 'save'):
