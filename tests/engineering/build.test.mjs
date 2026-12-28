@@ -269,6 +269,11 @@ test("clean package consumers typecheck through fresh transitive declarations", 
     assert.equal(result.status, 0, result.stderr + result.stdout);
     assert.ok(fs.existsSync(path.join(dir, "packages/contracts/dist/index.d.ts")));
     assert.ok(fs.existsSync(path.join(dir, "packages/canvas/dist/index.d.ts")));
+    for (const target of ["packages/contracts", "apps/activity", "apps/api"]) {
+      assert.ok(
+        !fs.readdirSync(path.join(dir, target, "dist")).some((file) => file.endsWith(".js")),
+      );
+    }
     const build = run(dir);
     assert.equal(build.status, 0, build.stderr + build.stdout);
     const api = spawnSync(
@@ -282,6 +287,23 @@ test("clean package consumers typecheck through fresh transitive declarations", 
     clean(dir);
   }
 });
+test("typecheck rejects configuration diagnostics before emitting declarations", () => {
+  const dir = copy();
+  try {
+    linkDependencies(dir);
+    const file = path.join(dir, "packages/contracts/tsconfig.json");
+    const config = JSON.parse(fs.readFileSync(file));
+    config.compilerOptions.unknownFixtureOption = true;
+    fs.writeFileSync(file, JSON.stringify(config));
+    const result = typecheck(dir);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stdout + result.stderr, /TS5023/);
+    assert.ok(!fs.existsSync(path.join(dir, "packages/contracts/dist/index.d.ts")));
+  } finally {
+    clean(dir);
+  }
+});
+
 test("invalid consumer fails despite stale declarations and invalidates build completion", () => {
   const dir = copy();
   try {

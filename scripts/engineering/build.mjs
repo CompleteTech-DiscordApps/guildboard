@@ -57,14 +57,10 @@ try {
   if (hash(new URL(import.meta.url)) !== inputHashes[recipe])
     throw new Error("executed recipe differs from build input");
   for (const check of checks) {
-    const result = spawnSync(process.execPath, [check], { stdio: "inherit" });
+    const args = check === "scripts/engineering/typecheck.mjs" ? [check, "--build"] : [check];
+    const result = spawnSync(process.execPath, args, { stdio: "inherit" });
     if (result.error || result.status !== 0)
       throw new Error(`build check failed: ${check}: ${result.error || result.status}`);
-  }
-  for (const project of projects) {
-    const result = spawnSync(process.execPath, [compiler, "-p", project], { stdio: "inherit" });
-    if (result.error || result.status !== 0)
-      throw new Error(`build failed: ${project}: ${result.error || result.status}`);
   }
   // Vite selects the React runtime from NODE_ENV even in production mode.
   process.env.NODE_ENV = "production";
