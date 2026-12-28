@@ -18,8 +18,12 @@ SIMULATION = ('accept', 'reject', 'stale-receipt', 'interrupt', 'reconnect',
 class Node:
     def __init__(self, tag, attrs, parent):
         self.tag, self.attrs, self.parent = tag, dict(attrs), parent
+        self.in_svg = tag == 'svg' or (parent is not None and parent.in_svg and
+                                      parent.tag != 'foreignobject')
         # Supporting browsers suppress these elements' child text.
-        self.hidden = (tag in ('audio', 'video', 'iframe', 'noembed', 'rp', 'datalist') or
+        self.hidden = (tag in ('audio', 'video', 'iframe', 'noembed', 'rp', 'datalist',
+                               'progress', 'meter', 'title') or
+                       (self.in_svg and tag in ('desc', 'metadata')) or
                        'hidden' in self.attrs or
                        'popover' in self.attrs or
                        (tag == 'dialog' and 'open' not in self.attrs) or
@@ -256,6 +260,17 @@ class StartupMarkupTests(unittest.TestCase):
             with self.subTest(tag=tag):
                 self.assert_mutation(paragraph, f'<{tag}>{instruction}</{tag}>',
                                      'noscript: readable JavaScript instruction required')
+
+    def test_control_fallback_and_svg_metadata_are_not_instructions(self):
+        instruction = 'Enable JavaScript to run the shell fixture.'
+        for wrapper in ('<progress>{}</progress>', '<meter value="0.5">{}</meter>',
+                        '<svg><title>{}</title></svg>', '<svg><desc>{}</desc></svg>',
+                        '<svg><metadata>{}</metadata></svg>'):
+            with self.subTest(wrapper=wrapper):
+                self.assert_mutation(instruction, wrapper.format(instruction),
+                                     'noscript: readable JavaScript instruction required')
+                beside = wrapper.format('Ignored') + instruction
+                self.assertEqual([], startup_errors(self.markup.replace(instruction, beside)))
 
     def test_media_fallback_does_not_change_visible_instruction(self):
         paragraph = '<p>Enable JavaScript to run the shell fixture.</p>'
