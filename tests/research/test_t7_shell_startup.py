@@ -57,6 +57,17 @@ class Node:
     def is_html(self, tag):
         return self.namespace == 'html' and self.tag == tag
 
+    def is_submitter(self):
+        kind = (self.attrs.get('type') or '').lower()
+        if self.is_html('input'):
+            return kind in ('submit', 'image')
+        if not self.is_html('button') or kind in ('button', 'reset'):
+            return False
+        # In the Auto state, command buttons and select children do not submit.
+        return kind == 'submit' or ('command' not in self.attrs and
+                                    'commandfor' not in self.attrs and
+                                    not self.parent.is_html('select'))
+
     def allows_text(self):
         # SVG text spans and links need an enclosing text element.
         node = self
@@ -226,10 +237,20 @@ def startup_errors(markup):
     form = target('note-form')
     require(bool(form and form.is_html('form')), '#note-form: form element required')
 
+    def belongs_to_note_form(control):
+        # An explicit owner can point forward to a form anywhere in the document.
+        if 'form' in control.attrs:
+            return control.attrs['form'] == 'note-form'
+        return control.inside(form)
+
     def in_note_form(control):
-        # An explicit form attribute overrides ownership by the ancestor form.
-        return (form and control.inside(form) and
-                control.attrs.get('form', 'note-form') == 'note-form')
+        return control.inside(form) and belongs_to_note_form(control)
+
+    for control in parser.nodes:
+        if control.is_submitter() and belongs_to_note_form(control):
+            require(control.inside(workspace), '#note-form: submitter outside hidden workspace')
+            require('disabled' in control.attrs or control.attrs.get('aria-disabled') == 'true',
+                    '#note-form: submitter must start unavailable')
 
     for identifier in ('note-text', 'note-x'):
         node = target(identifier)
@@ -271,6 +292,36 @@ class StartupMarkupTests(unittest.TestCase):
                                                                '<main id="shell">' + button, 1)
         self.assertTrue(any('#save: must remain inside hidden workspace' in e
                             for e in startup_errors(markup)))
+
+    def test_external_note_submitters(self):
+        main = '<main id="shell">'
+        for control in ('<button type="submit" form="note-form">Save note</button>',
+                        '<button form="note-form">Save</button>',
+                        '<button type="unknown" form="note-form">Save</button>',
+                        '<input type="SUBMIT" form="note-form">',
+                        '<input type="image" form="note-form" alt="Save">'):
+            with self.subTest(control=control):
+                self.assert_mutation(main, main + control,
+                                     '#note-form: submitter outside hidden workspace')
+
+    def test_additional_note_submitter_must_start_unavailable(self):
+        control = '<button>Save again</button>'
+        self.assert_mutation('</form>', control + '</form>',
+                             '#note-form: submitter must start unavailable')
+
+    def test_unrelated_or_unavailable_controls(self):
+        main = '<main id="shell">'
+        for control in ('<button type="button" form="note-form">Help</button>',
+                        '<button commandfor="details-dialog" form="note-form">Open</button>',
+                        '<select><button form="note-form">Choose</button></select>',
+                        '<input type="reset" form="note-form">',
+                        '<button form="other">Submit</button>',
+                        '<template><button form="note-form">Save</button></template>'):
+            with self.subTest(control=control):
+                self.assertEqual([], startup_errors(self.markup.replace(main, main + control)))
+        for control in ('<button form="other">Submit</button>', '<input type="submit" disabled>'):
+            with self.subTest(control=control):
+                self.assertEqual([], startup_errors(self.markup.replace('</form>', control + '</form>')))
 
     def test_moved_simulation_action(self):
         button = '<button id="accept" type="button">Return accepted receipt</button>'
