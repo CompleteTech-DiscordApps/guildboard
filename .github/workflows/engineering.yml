@@ -5,25 +5,50 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.ref_type == 'branch' && github.ref != 'refs/heads/main') }}
 
 jobs:
   engineering:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+      - name: Check engineering inputs
+        id: scope
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Use the base policy. Its first installation or missing history runs all checks.
+          if git show "$BASE:scripts/verification/engineering_scope.py" > "$RUNNER_TEMP/scope.py"; then
+            python3 -I "$RUNNER_TEMP/scope.py" "$BASE" "$HEAD" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.scope.outputs.skip != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
-      - run: npm ci --ignore-scripts
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run format:check
-      - run: npm run boundaries
-      - run: npm run test:engineering
-      - run: npm run build
-      - run: npm run test:config
+      - if: steps.scope.outputs.skip != 'true'
+        run: npm ci --ignore-scripts
+      - if: steps.scope.outputs.skip != 'true'
+        run: npm run lint
+      - if: steps.scope.outputs.skip != 'true'
+        run: npm run typecheck
+      - if: steps.scope.outputs.skip != 'true'
+        run: npm run format:check
+      - if: steps.scope.outputs.skip != 'true'
+        run: npm run boundaries
+      - if: steps.scope.outputs.skip != 'true'
+        run: npm run test:engineering
+      - if: steps.scope.outputs.skip != 'true'
+        run: npm run build
+      - if: steps.scope.outputs.skip != 'true'
+        run: npm run test:config
       - name: Independent engineering acceptance
+        if: steps.scope.outputs.skip != 'true'
         run: node scripts/verification/verify_engineering.mjs
