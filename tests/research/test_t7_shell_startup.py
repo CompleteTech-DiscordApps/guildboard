@@ -23,7 +23,8 @@ class Node:
         # Supporting browsers suppress these elements' child text.
         self.hidden = (tag in ('audio', 'video', 'iframe', 'noembed', 'rp', 'datalist',
                                'progress', 'meter', 'title') or
-                       (self.in_svg and tag in ('desc', 'metadata')) or
+                       (self.in_svg and tag in ('desc', 'metadata', 'defs', 'symbol',
+                                                 'clippath', 'mask', 'marker', 'pattern')) or
                        'hidden' in self.attrs or
                        'popover' in self.attrs or
                        (tag == 'dialog' and 'open' not in self.attrs) or
@@ -271,6 +272,15 @@ class StartupMarkupTests(unittest.TestCase):
                                      'noscript: readable JavaScript instruction required')
                 beside = wrapper.format('Ignored') + instruction
                 self.assertEqual([], startup_errors(self.markup.replace(instruction, beside)))
+
+    def test_svg_definitions_hide_fallback_inside_foreign_object(self):
+        fallback = '<noscript><p>Enable JavaScript to run the shell fixture.</p></noscript>'
+        content = f'<foreignObject width="300" height="100">{fallback}</foreignObject>'
+        for tag in ('defs', 'symbol', 'clipPath', 'mask', 'marker', 'pattern'):
+            with self.subTest(tag=tag):
+                self.assert_mutation(fallback, f'<svg><{tag}>{content}</{tag}></svg>',
+                                     'noscript: readable JavaScript instruction required')
+        self.assertEqual([], startup_errors(self.markup.replace(fallback, f'<svg>{content}</svg>')))
 
     def test_media_fallback_does_not_change_visible_instruction(self):
         paragraph = '<p>Enable JavaScript to run the shell fixture.</p>'
