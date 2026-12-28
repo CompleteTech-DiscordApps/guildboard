@@ -55,6 +55,8 @@ def validate_run(label, run):
             if not isinstance(fields, dict):
                 errors.append(f'{location}.fields: missing or invalid fields')
             else:
+                if fields.keys() != {'text', 'x', 'y'}:
+                    errors.append(f'{location}.fields: expected exactly text, x and y')
                 for key, value in {'text': text, 'x': x, 'y': y}.items():
                     if fields.get(key) != value or type(fields.get(key)) is not str:
                         errors.append(f'{location}.fields.{key}: observation does not match fixture')

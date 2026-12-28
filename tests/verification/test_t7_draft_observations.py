@@ -55,6 +55,18 @@ class DraftObservationsTests(unittest.TestCase):
             self.assertTrue(any(label in e and 'correctedDraft' in e and 'x' in e for e in validate(self.data)))
             phase['fields']['x'] = '123'
 
+    def test_extra_field_despite_matching_flag(self):
+        for label, run in self.runs:
+            for stage, phase in self.case(run)['details'].items():
+                with self.subTest(run=label, stage=stage):
+                    phase['fields']['z'] = '100'
+                    try:
+                        self.assertIs(phase['fieldsMatch'], True)
+                        errors = validate(self.data)
+                        self.assertTrue(any(label in e and stage in e and 'fields' in e for e in errors), errors)
+                    finally:
+                        del phase['fields']['z']
+
     def test_missing_duplicate_and_bad_claims(self):
         for label, run in self.runs:
             case = self.case(run)
