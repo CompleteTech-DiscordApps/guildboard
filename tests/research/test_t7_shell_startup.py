@@ -22,6 +22,14 @@ class Node:
                        (tag == 'dialog' and 'open' not in self.attrs) or
                        (self.attrs.get('aria-hidden') or '').lower() == 'true' or
                        (parent is not None and parent.hidden))
+        self.closed_details = tag == 'details' and 'open' not in self.attrs
+        self.summary_seen = False
+        if parent is not None and parent.closed_details:
+            # Only the first direct summary escapes the collapsed body.
+            if tag == 'summary' and not parent.summary_seen:
+                parent.summary_seen = True
+            else:
+                self.hidden = True
         self.text = ''
         self.readable_text = ''
 
@@ -87,9 +95,11 @@ class StartupParser(HTMLParser):
     def handle_data(self, data):
         if (not self.script_seen and not self.template_depth and
                 self.stack[-1].tag not in ('style', 'script')):
+            # Bare text inside details also belongs to the disclosure body.
+            current = self.stack[-1]
             for node in self.stack:
                 node.text += data
-                if not self.stack[-1].hidden:
+                if not current.hidden and not current.closed_details:
                     node.readable_text += data
 
 
@@ -219,6 +229,26 @@ class StartupMarkupTests(unittest.TestCase):
     def test_closed_dialog_hides_fallback(self):
         fallback = '<noscript><p>Enable JavaScript to run the shell fixture.</p></noscript>'
         self.assert_mutation(fallback, f'<dialog>{fallback}</dialog>', 'noscript:')
+
+    def test_details_body_requires_open(self):
+        fallback = '<noscript><p>Enable JavaScript to run the shell fixture.</p></noscript>'
+        body = f'<summary>Help</summary>{fallback}'
+        self.assert_mutation(fallback, f'<details>{body}</details>', 'noscript:')
+        markup = self.markup.replace(fallback, f'<details open>{body}</details>')
+        self.assertEqual([], startup_errors(markup))
+
+    def test_closed_details_only_reads_first_direct_summary(self):
+        instruction = 'Enable JavaScript to run the shell fixture.'
+        paragraph = f'<p>{instruction}</p>'
+        disclosure = (f'<details>Ignored<summary><em>{instruction}</em></summary>'
+                      '<summary>Also ignored</summary>Ignored</details>')
+        self.assertEqual(1, self.markup.count(paragraph))
+        self.assertEqual([], startup_errors(self.markup.replace(paragraph, disclosure)))
+        for body in (instruction, f'<div><summary>{instruction}</summary></div>',
+                     f'<summary hidden>Help</summary><summary>{instruction}</summary>',
+                     f'<details open><summary>{instruction}</summary></details>'):
+            with self.subTest(body=body):
+                self.assert_mutation(paragraph, f'<details>{body}</details>', 'noscript:')
 
     def test_template_only_fallback(self):
         instruction = 'Enable JavaScript to run the shell fixture.'
