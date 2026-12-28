@@ -33,6 +33,8 @@ class Node:
                        (self.namespace == 'svg' and tag in (
                            'desc', 'metadata', 'defs', 'symbol', 'clippath', 'mask', 'marker',
                            'pattern')) or
+                       (self.namespace == 'math' and parent.tag == 'semantics' and
+                        tag in ('annotation', 'annotation-xml')) or
                        'hidden' in self.attrs or
                        'popover' in self.attrs or
                        (tag == 'dialog' and 'open' not in self.attrs) or
@@ -46,6 +48,7 @@ class Node:
                 parent.summary_seen = True
             else:
                 self.hidden = True
+        self.has_child_element = False
         self.text = ''
         self.readable_text = ''
 
@@ -110,6 +113,7 @@ class StartupParser(HTMLParser):
         if self.script_seen or self.plaintext:
             return
         node = Node(tag, attrs, self.stack[-1])
+        node.parent.has_child_element = True
         html = node.namespace == 'html'
         # HTMLParser skips its usual text mode switch for slash-terminated tags.
         if trailing_slash and html and tag in TEXT_ONLY:
@@ -173,7 +177,8 @@ def startup_errors(markup):
     for identifier in ('role-label', 'accepted-text', 'accepted-x', 'accepted-revision',
                        'save-status', 'save-error', 'details-status', 'details-error'):
         node = target(identifier)
-        require(bool(node and not node.content()), f'#{identifier}: must start empty')
+        require(bool(node and not node.has_child_element and not node.content() and
+                     not node.attrs.get('value')), f'#{identifier}: must start empty')
 
     skip = target('skip-to-object')
     require(bool(skip and skip.is_html('a') and 'hidden' in skip.attrs and
@@ -298,7 +303,30 @@ class StartupMarkupTests(unittest.TestCase):
                 start = self.markup.index(f'<p id="{identifier}"')
                 end = self.markup.index('</p>', start)
                 opening = self.markup[start:end]
-                self.assert_mutation(opening, opening + 'Saved', f'#{identifier}: must start empty')
+                for content in ('Saved', '<input readonly value="Saved">', '<span></span>'):
+                    with self.subTest(content=content):
+                        self.assert_mutation(opening, opening + content,
+                                             f'#{identifier}: must start empty')
+
+    def test_prefilled_field_replacing_empty_region(self):
+        self.assert_mutation('<p id="role-label"></p>', '<input id="role-label" value="Owner">',
+                             '#role-label: must start empty')
+
+    def test_math_annotations_cannot_supply_fallback(self):
+        instruction = 'Enable JavaScript to run the shell fixture.'
+        fallback = f'<noscript><p>{instruction}</p></noscript>'
+        alternative = ('<math><semantics><mi>x</mi><annotation-xml encoding="text/html">'
+                       f'{fallback}</annotation-xml></semantics></math>')
+        self.assert_mutation(fallback, alternative, 'noscript:')
+
+        for wrapper in ('<annotation>{}</annotation>',
+                        '<annotation-xml encoding="text/html"><em>{}</em></annotation-xml>',
+                        '<annotation-xml encoding="application/xhtml+xml">{}</annotation-xml>'):
+            with self.subTest(wrapper=wrapper):
+                math = f'<math><semantics><mrow/>{wrapper}</semantics></math>'
+                self.assert_mutation(instruction, math.format(instruction), 'noscript:')
+                beside = math.format('Ignored') + instruction
+                self.assertEqual([], startup_errors(self.markup.replace(instruction, beside)))
 
     def test_popover_hides_fallback(self):
         self.assert_mutation('<header class="panel">', '<header popover class="panel">',
