@@ -19,6 +19,7 @@ class Node:
     def __init__(self, tag, attrs, parent):
         self.tag, self.attrs, self.parent = tag, dict(attrs), parent
         self.hidden = (tag == 'datalist' or 'hidden' in self.attrs or
+                       'popover' in self.attrs or
                        (tag == 'dialog' and 'open' not in self.attrs) or
                        (self.attrs.get('aria-hidden') or '').lower() == 'true' or
                        (parent is not None and parent.hidden))
@@ -123,7 +124,8 @@ def startup_errors(markup):
             noscripts[0].content(readable_only=True) == 'Enable JavaScript to run the shell fixture.',
             'noscript: readable JavaScript instruction required')
 
-    for identifier in ('role-label', 'accepted-text', 'accepted-x', 'accepted-revision'):
+    for identifier in ('role-label', 'accepted-text', 'accepted-x', 'accepted-revision',
+                       'save-status', 'save-error', 'details-status', 'details-error'):
         node = target(identifier)
         require(bool(node and not node.content()), f'#{identifier}: must start empty')
 
@@ -209,6 +211,18 @@ class StartupMarkupTests(unittest.TestCase):
     def test_prefilled_revision(self):
         self.assert_mutation('<dd id="accepted-revision"></dd>',
                              '<dd id="accepted-revision">1</dd>', '#accepted-revision')
+
+    def test_prefilled_feedback(self):
+        for identifier in ('save-status', 'save-error', 'details-status', 'details-error'):
+            with self.subTest(identifier=identifier):
+                start = self.markup.index(f'<p id="{identifier}"')
+                end = self.markup.index('</p>', start)
+                opening = self.markup[start:end]
+                self.assert_mutation(opening, opening + 'Saved', f'#{identifier}: must start empty')
+
+    def test_popover_hides_fallback(self):
+        self.assert_mutation('<header class="panel">', '<header popover class="panel">',
+                             'noscript: readable JavaScript instruction required')
 
     def test_missing_fallback(self):
         self.assert_mutation('Enable JavaScript to run the shell fixture.', '', 'noscript')
