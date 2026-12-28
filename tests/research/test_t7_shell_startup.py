@@ -9,6 +9,8 @@ import unittest
 
 
 FIXTURE = Path(__file__).resolve().parents[2] / 'research-fixtures/t7-shell/index.html'
+INIT_ID = 'shell-init'
+INIT_TAG = f'<script id="{INIT_ID}">'
 VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link',
         'meta', 'param', 'source', 'track', 'wbr'}
 TEXT_ONLY = ('script', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'textarea', 'title')
@@ -66,11 +68,7 @@ class Node:
         return self.namespace == 'html' and self.tag == tag
 
     def initialization_kind(self):
-        if 'src' in self.attrs:
-            return None
-        # The offline fixture initializes the shell by revealing the workspace.
-        # This identifies its inline script without evaluating JavaScript.
-        if 'document.getElementById("workspace").hidden = false' not in self.text:
+        if self.attrs.get('id') != INIT_ID or 'src' in self.attrs or not self.text.strip():
             return None
         kind = self.attrs.get('type')
         if 'type' not in self.attrs and self.attrs.get('language'):
@@ -144,6 +142,7 @@ class StartupParser(HTMLParser):
         self.stack = [self.root]
         self.nodes = []
         self.active_form = None
+        self.init_id_count = 0
         self.script_seen = False
         self.module_seen = False
         self.plaintext = False
@@ -152,7 +151,7 @@ class StartupParser(HTMLParser):
         self.handle_starttag(tag, attrs, trailing_slash=True)
 
     def handle_starttag(self, tag, attrs, *, trailing_slash=False):
-        if self.script_seen or self.plaintext:
+        if self.plaintext:
             return
         node = Node(tag, attrs, self.stack[-1])
         html = node.namespace == 'html'
@@ -171,15 +170,19 @@ class StartupParser(HTMLParser):
             if self.active_form is not None:
                 return
             self.active_form = node
-        node.parent.has_child_element = True
-        if active:
-            self.nodes.append(node)
+        # Keep tracking ID uniqueness after a classic script, but freeze startup markup.
+        if active and node.attrs.get('id') == INIT_ID:
+            self.init_id_count += 1
+        if not self.script_seen:
+            node.parent.has_child_element = True
+            if active:
+                self.nodes.append(node)
         # Only foreign elements honor the slash. HTML void elements never open.
         if (html and tag not in VOID) or (not html and not trailing_slash):
             self.stack.append(node)
 
     def handle_endtag(self, tag):
-        if self.script_seen or self.plaintext:
+        if self.plaintext:
             return
         for i in range(len(self.stack) - 1, 0, -1):
             node = self.stack[i]
@@ -233,6 +236,7 @@ def startup_errors(markup):
         require(len(found) == 1, f'#{identifier}: expected exactly one element before script')
         return found[0] if len(found) == 1 else None
 
+    require(parser.init_id_count <= 1, 'duplicate #shell-init')
     require(parser.script_seen or parser.module_seen, 'missing initialization script')
     noscripts = [n for n in parser.nodes if n.is_html('noscript')]
     require(len(noscripts) == 1 and
@@ -344,27 +348,37 @@ class StartupMarkupTests(unittest.TestCase):
         for prefix in ('<script type="application/json">{}</script>',
                        '<script type="text/plain">example</script>',
                        '<script type="importmap">{}</script>',
-                       '<script></script>', '<script>console.log(1)</script>'):
+                       '<script></script>', '<script>console.log(1)</script>',
+                       '<script>/* document.getElementById("workspace").hidden = false */</script>',
+                       '''<script>'document.getElementById("workspace").hidden = false'</script>'''):
             with self.subTest(prefix=prefix):
-                self.assert_mutation('<script>', prefix + button + '<script>',
+                self.assert_mutation(INIT_TAG, prefix + button + INIT_TAG,
                                      '#note-form: submitter outside hidden workspace')
 
+    def test_initialization_requires_id(self):
+        self.assert_mutation(INIT_TAG, '<script>', 'missing initialization script')
+
+    def test_duplicate_initialization_id(self):
+        duplicate = INIT_TAG + '/* document.getElementById("workspace").hidden = false */</script>'
+        self.assert_mutation(INIT_TAG, duplicate + INIT_TAG, 'duplicate #shell-init')
+
     def test_inactive_script_cannot_initialize_shell(self):
+        self.assert_mutation(INIT_TAG, INIT_TAG + '</script><script>', 'missing initialization script')
         for attrs in ('type="application/json"', 'language="data"', 'nomodule',
                       'src="other.js"', 'type="text/plain" type="text/javascript"'):
             with self.subTest(attrs=attrs):
-                self.assert_mutation('<script>', f'<script {attrs}>',
+                self.assert_mutation(INIT_TAG, f'<script id="{INIT_ID}" {attrs}>',
                                      'missing initialization script')
 
     def test_classic_script_ends_startup(self):
         for attrs in ('type=" Text/JavaScript "', 'type=""', 'language="JavaScript"'):
             with self.subTest(attrs=attrs):
-                markup = self.markup.replace('<script>', f'<script {attrs}>')
+                markup = self.markup.replace(INIT_TAG, f'<script id="{INIT_ID}" {attrs}>')
                 after = '</script><button form="note-form">Save</button>'
                 self.assertEqual([], startup_errors(markup.replace('</script>', after)))
 
     def test_module_does_not_stop_parsing(self):
-        markup = self.markup.replace('<script>', '<script type="module">')
+        markup = self.markup.replace(INIT_TAG, f'<script id="{INIT_ID}" type="module">')
         self.assertEqual([], startup_errors(markup))
         after = '</script><button form="note-form">Save</button>'
         self.assertIn('#note-form: submitter outside hidden workspace',
