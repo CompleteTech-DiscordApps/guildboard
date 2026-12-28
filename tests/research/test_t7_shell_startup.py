@@ -13,6 +13,13 @@ INIT_ID = 'shell-init'
 INIT_TAG = f'<script id="{INIT_ID}">'
 VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link',
         'meta', 'param', 'source', 'track', 'wbr'}
+# HTML tree construction, "The rules for parsing tokens in foreign content".
+FOREIGN_BREAKOUT = {
+    'b', 'big', 'blockquote', 'body', 'br', 'center', 'code', 'dd', 'div', 'dl', 'dt',
+    'em', 'embed', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li',
+    'listing', 'menu', 'meta', 'nobr', 'ol', 'p', 'pre', 'ruby', 's', 'small', 'span',
+    'strong', 'strike', 'sub', 'sup', 'table', 'tt', 'u', 'ul', 'var',
+}
 TEXT_ONLY = ('script', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'textarea', 'title')
 # Classic JavaScript MIME types recognized by HTML.
 JAVASCRIPT_TYPES = {
@@ -147,12 +154,26 @@ class StartupParser(HTMLParser):
         self.module_seen = False
         self.plaintext = False
 
+    def set_cdata_mode(self, elem, **kwargs):
+        # HTMLParser switches by tag name alone, even for SVG title and style.
+        if self.stack[-1].namespace == 'html':
+            super().set_cdata_mode(elem, **kwargs)
+
+    def leave_foreign_content(self, tag):
+        # Breakout tags become HTML children at the nearest integration point
+        # or HTML ancestor, even through multiple levels of SVG or MathML.
+        while self.stack[-1].child_namespace(tag) != 'html':
+            self.stack.pop()
+
     def handle_startendtag(self, tag, attrs):
         self.handle_starttag(tag, attrs, trailing_slash=True)
 
     def handle_starttag(self, tag, attrs, *, trailing_slash=False):
         if self.plaintext:
             return
+        if tag in FOREIGN_BREAKOUT or (tag == 'font' and any(
+                name in ('color', 'face', 'size') for name, _ in attrs)):
+            self.leave_foreign_content(tag)
         node = Node(tag, attrs, self.stack[-1])
         html = node.namespace == 'html'
         # HTMLParser skips its usual text mode switch for slash-terminated tags.
@@ -184,6 +205,8 @@ class StartupParser(HTMLParser):
     def handle_endtag(self, tag):
         if self.plaintext:
             return
+        if tag in ('br', 'p'):
+            self.leave_foreign_content(tag)
         for i in range(len(self.stack) - 1, 0, -1):
             node = self.stack[i]
             if node.tag == tag:
@@ -342,6 +365,31 @@ class StartupMarkupTests(unittest.TestCase):
             with self.subTest(control=control):
                 self.assert_mutation(main, main + control,
                                      '#note-form: submitter outside hidden workspace')
+
+    def test_external_submitters_after_foreign_breakout(self):
+        button = '<button form="note-form">Save</button>'
+        for fragment in (
+                f'<svg><p>{button}</p></svg>',
+                '<svg><g><div><input type="submit" form="note-form"></div></g></svg>',
+                f'<math><mrow><span>{button}</span></mrow></math>',
+                f'<svg><font color="red">{button}</font></svg>',
+                f'<svg><style><br>{button}</style></svg>',
+                f'<svg><title>{button}</title></svg>',
+                f'<math></p>{button}</math>',
+                f'<svg></br>{button}</svg>'):
+            with self.subTest(fragment=fragment):
+                self.assert_mutation(INIT_TAG, fragment + INIT_TAG,
+                                     '#note-form: submitter outside hidden workspace')
+
+    def test_foreign_breakout_stops_at_integration_point(self):
+        parser = StartupParser()
+        parser.feed('<svg><foreignObject><math><mrow><div></div></foreignObject>'
+                    '<font><button/></font></svg>')
+        div, font, button = parser.nodes[-3:]
+        self.assertTrue(div.is_html('div'))
+        self.assertEqual('foreignobject', div.parent.tag)
+        self.assertEqual('svg', font.namespace)
+        self.assertFalse(button.is_submitter())
 
     def test_submitter_before_shell_initialization(self):
         button = '<button form="note-form">Save</button>'
