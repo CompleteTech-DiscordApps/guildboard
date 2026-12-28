@@ -67,6 +67,7 @@ class Node:
                 parent.summary_seen = True
             else:
                 self.hidden = True
+        self.implicit_form = None
         self.has_child_element = False
         self.text = ''
         self.readable_text = ''
@@ -192,6 +193,10 @@ class StartupParser(HTMLParser):
             if self.active_form is not None:
                 return
             self.active_form = node
+        if (active and html and 'form' not in node.attrs and
+                tag in ('button', 'fieldset', 'input', 'object', 'output', 'select', 'textarea')):
+            # The parser's form pointer can outlive the form's stack entry.
+            node.implicit_form = self.active_form
         # Keep tracking ID uniqueness after a classic script, but freeze startup markup.
         if active and node.attrs.get('id') == INIT_ID:
             self.init_id_count += 1
@@ -308,7 +313,7 @@ def startup_errors(markup):
         # An explicit owner can point forward to a form anywhere in the document.
         if 'form' in control.attrs:
             return control.attrs['form'] == 'note-form'
-        return control.inside(form)
+        return form is not None and control.implicit_form is form
 
     def in_note_form(control):
         return control.inside(form) and belongs_to_note_form(control)
@@ -446,6 +451,18 @@ class StartupMarkupTests(unittest.TestCase):
         control = '<button>Save again</button>'
         self.assert_mutation('</form>', control + '</form>',
                              '#note-form: submitter must start unavailable')
+
+    def test_implicit_submitter_after_workspace_pops_note_form(self):
+        simulation = '<section hidden id="simulation"'
+        markup = self.markup.replace('</form>', '')
+        for control in ('<button>Save</button>', '<input type="submit">', '<input type="image">'):
+            with self.subTest(control=control):
+                exposed = control + '</form>' + simulation
+                errors = startup_errors(markup.replace(simulation, exposed))
+                self.assertIn('#note-form: submitter outside hidden workspace', errors)
+                self.assertIn('#note-form: submitter must start unavailable', errors)
+                closed = '</form>' + control + simulation
+                self.assertEqual([], startup_errors(markup.replace(simulation, closed)))
 
     def test_unrelated_or_unavailable_controls(self):
         main = '<main id="shell">'
