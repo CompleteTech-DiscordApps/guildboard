@@ -44,9 +44,15 @@ class StartupParser(HTMLParser):
         self.stack = [self.root]
         self.nodes = []
         self.script_seen = False
+        self.template_depth = 0
 
     def handle_starttag(self, tag, attrs):
         if self.script_seen:
+            return
+        # Template contents belong to a separate fragment, outside the startup DOM.
+        if tag == 'template':
+            self.template_depth += 1
+        if self.template_depth:
             return
         if tag == 'script':
             self.script_seen = True
@@ -58,11 +64,15 @@ class StartupParser(HTMLParser):
 
     def handle_startendtag(self, tag, attrs):
         self.handle_starttag(tag, attrs)
-        if not self.script_seen and tag not in VOID:
-            self.stack.pop()
+        if tag not in VOID:
+            self.handle_endtag(tag)
 
     def handle_endtag(self, tag):
         if self.script_seen:
+            return
+        if self.template_depth:
+            if tag == 'template':
+                self.template_depth -= 1
             return
         for i in range(len(self.stack) - 1, 0, -1):
             if self.stack[i].tag == tag:
@@ -70,7 +80,7 @@ class StartupParser(HTMLParser):
                 break
 
     def handle_data(self, data):
-        if not self.script_seen and self.stack[-1].tag != 'style':
+        if not self.script_seen and not self.template_depth and self.stack[-1].tag != 'style':
             for node in self.stack:
                 node.text += data
                 if not self.stack[-1].hidden:
@@ -179,6 +189,25 @@ class StartupMarkupTests(unittest.TestCase):
 
     def test_missing_fallback(self):
         self.assert_mutation('Enable JavaScript to run the shell fixture.', '', 'noscript')
+
+    def test_template_only_fallback(self):
+        instruction = 'Enable JavaScript to run the shell fixture.'
+        self.assert_mutation(instruction, f'<template>{instruction}</template>', 'noscript:')
+
+    def test_template_contents_ignored_before_visible_fallback(self):
+        markup = self.markup.replace('<noscript><p>',
+                                     '<noscript><p><template><template>Ignored</template>'
+                                     '<em>Also ignored</em></template>')
+        self.assertEqual([], startup_errors(markup))
+
+    def test_template_cannot_supply_save_control(self):
+        button = '<button id="save" type="submit" aria-disabled="true">Save note</button>'
+        self.assert_mutation(button, f'<template>{button}</template>', '#save:')
+
+    def test_template_script_does_not_end_startup(self):
+        markup = self.markup.replace('<main id="shell">',
+                                     '<template><script></script></template><main id="shell">')
+        self.assertEqual([], startup_errors(markup))
 
     def test_hidden_fallback_paragraph(self):
         self.assert_mutation('<noscript><p>', '<noscript><p hidden>', 'noscript:')
