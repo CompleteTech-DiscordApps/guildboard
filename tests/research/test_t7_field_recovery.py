@@ -1,6 +1,8 @@
 """Keep the manual recovery walkthrough aligned with the local shell fixture."""
 from html.parser import HTMLParser
 from pathlib import Path
+import json
+import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -46,11 +48,24 @@ def validate_guide(guide, fixture):
         raise ValueError("recovery sequence changed")
     rows = [line for line in guide.splitlines() if line.startswith("| ")]
     for marker, examples in zip(expected, (("`101`",), (), ("`Review note`", "`101`"),
-                                           (), ("`35`",), ("`Planning note`", "`20`"),
-                                           ("`0.5`",), ("`0`", "`100`"))):
+                                           (), ("`35`",), (), ("`0.5`",), ())):
         row = next(line for line in rows if line.startswith(marker))
         if not all(example in row for example in examples):
             raise ValueError(f"missing example in {marker}")
+    initial = re.search(r'let accepted = \{ text: ("(?:[^"\\]|\\.)*"), x: (-?\d+), revision: "[^" ]+" \};', fixture)
+    if not initial:
+        raise ValueError("initial accepted values changed")
+    text = json.loads(initial.group(1))
+    position = initial.group(2)
+    actions = (
+        (expected[5], f"Restore text to `{text}` and position to `{position}`."),
+        (expected[6], f"Restore position to `{position}`;"),
+        (expected[7], f"each endpoint `{x['min']}` and `{x['max']}`."),
+    )
+    for marker, action in actions:
+        row = next(line for line in rows if line.startswith(marker))
+        if action not in row:
+            raise ValueError(f"incorrect action in {marker}")
     for fragment in ('Number.isInteger(x)', 'x < 0 || x > 100',
                      'input.setAttribute("aria-describedby", error.id)',
                      'input.removeAttribute("aria-invalid")',
@@ -67,6 +82,22 @@ class FieldRecoveryTest(unittest.TestCase):
 
     def test_documented_sequence_matches_fixture(self):
         validate_guide(self.guide, self.fixture)
+
+    def test_wrong_recovery_examples_are_rejected(self):
+        stale_guides = (
+            self.guide.replace("each endpoint `0` and `100`", "each endpoint `1` and `100`"),
+            self.guide.replace("each endpoint `0` and `100`", "each endpoint `0` and `99`"),
+            self.guide.replace("position to `20`. Focus", "position to `21`. Focus"),
+            self.guide.replace("Restore position to `20`;", "Restore position to `21`;"),
+            self.guide.replace("Restore text to `Planning note`", "Restore text to `Other note`"),
+        )
+        for index, stale in enumerate(stale_guides):
+            with self.subTest(case=index), self.assertRaises(ValueError):
+                validate_guide(stale, self.fixture)
+        for index, stale in enumerate((self.fixture.replace('x: 20, revision:', 'x: 21, revision:'),
+                                       self.fixture.replace('text: "Planning note", x:', 'text: "Other note", x:'))):
+            with self.subTest(case=index), self.assertRaises(ValueError):
+                validate_guide(self.guide, stale)
 
     def test_stale_references_are_rejected(self):
         stale_guides = (
