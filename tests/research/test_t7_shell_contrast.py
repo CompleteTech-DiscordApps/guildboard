@@ -146,10 +146,11 @@ def contrast_errors(markup):
     for theme, group in groups.items():
         for selectors, body in group:
             for prop, value in declaration_list(body):
-                # Any selector could fade a measured element or its ancestor.
-                # Only literal full opacity keeps the opaque contrast model valid.
+                # Any selector could affect a measured element or its ancestor.
+                # Text fill overrides color; only full opacity keeps the model valid.
                 full_opacity = r'(?:1(?:\.0+)?|100(?:\.0+)?%)'
-                if ((prop == 'opacity' and not re.fullmatch(full_opacity, value))
+                if (prop == '-webkit-text-fill-color'
+                        or (prop == 'opacity' and not re.fullmatch(full_opacity, value))
                         or (prop in ('filter', '-webkit-filter') and value != 'none')):
                     errors.append(f'{theme} unsupported {selectors} {prop}: {value}')
                 tracked = prop in ('all', 'color', 'background', 'background-color',
@@ -351,6 +352,20 @@ class ShellContrastTests(unittest.TestCase):
     def test_opacity_filters_are_rejected(self):
         self.assert_override_in_each_theme('main', 'filter', 'opacity(10%)', 'unsupported')
         self.assert_override_in_each_theme('input', '-webkit-filter', 'var(--effect)', 'unsupported')
+
+    def test_text_fill_overrides_are_rejected(self):
+        self.assert_mutation('cursor: default;',
+                             'cursor: default; -webkit-text-fill-color: var(--backdrop);',
+                             'button[aria-disabled="true"]', 'input[readonly]',
+                             '-webkit-text-fill-color', 'var(--backdrop)')
+        for selector in ('body', '.panel', 'main', '.hint', 'input',
+                         'button[aria-disabled="true"]'):
+            self.assert_override_in_each_theme(selector, '-webkit-text-fill-color',
+                                               'var(--backdrop)', 'unsupported')
+        self.assert_mutation('</style>',
+                             '@media (min-width: 48rem) { main { -WEBKIT-TEXT-FILL-COLOR: '
+                             'var(--backdrop) !important; } }</style>',
+                             'min-width', 'main', '-webkit-text-fill-color')
 
     def test_explicit_full_opacity_is_supported(self):
         rule = 'main { opacity: 100%; } input { opacity: 1.0; }'
