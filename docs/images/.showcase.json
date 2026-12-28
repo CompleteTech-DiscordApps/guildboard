@@ -1,12 +1,56 @@
 {
- "config_sha256": "06c33ba1e49aafdf8cd56813a9b1ac3c193bba6dc7d026f9adc9e6a12b142214",
- "fingerprint": "b35be097365c6a8b899a198e1e598b7e2456f25ead74691499a941c1b0bfd1c2",
+ "config_sha256": "9372e1d3d308adcf6d38edd4a30699f9ff8e768ce924a3eee25d11e67a0385b2",
+ "evidence": {
+  "config_sha256": "9372e1d3d308adcf6d38edd4a30699f9ff8e768ce924a3eee25d11e67a0385b2",
+  "inputs": {
+   "description": "Build a moderated, collaborative whiteboard for Discord; this repository holds the foundation, not yet a runnable app.",
+   "icon_sha256": "4677b031f7987234baee7d49814d9a693b6496a8a46903a97d3c8bc1bdd2d836",
+   "language": "Python",
+   "license": "MIT",
+   "override_sha256": "54703ac5142644da8ed0f2023867cfec0525a95ddc93d01e1f20cd9d5a929a46",
+   "owner": "CompleteTech-DiscordApps",
+   "repo": "guildboard",
+   "topics": [
+    "collaboration",
+    "discord",
+    "discord-activity",
+    "excalidraw",
+    "godaddy",
+    "moderation",
+    "open-source",
+    "react",
+    "realtime",
+    "self-hosted",
+    "typescript",
+    "websockets",
+    "whiteboard"
+   ],
+   "type": "workspace",
+   "visibility": "public"
+  },
+  "missing": [],
+  "outputs": {
+   "README.md": {
+    "sha256": "a495111d4a10a9da51de0e2fd89c64ed2223edd367764a0f0506fe99b4ad0541"
+   },
+   "docs/images/banner.png": {
+    "sha256": "e8f886a0fd1c1df7ef4bb57507f230da7ddcf94636e776798569b52e42c1784a"
+   },
+   "docs/images/card.svg": {
+    "sha256": "0d48339bbd2dfdc71fd952d2b14ef3e1d302c0b3ba9557e93769772bfcd81711"
+   }
+  },
+  "pending_jobs": false,
+  "scope": "recorded-outputs",
+  "version": 1
+ },
+ "fingerprint": "18eb1cc2728b4a67cd9d415806a1ce2d815da03051d3795e9cae4791a9a7ece1",
  "inputs": {
-  "description": "An open-source, real-time moderated whiteboard Discord Activity with collaborative drawing, Discord role-based editing, persistent boards, secure moderation, and GoDaddy self-hosting.",
+  "description": "Build a moderated, collaborative whiteboard for Discord; this repository holds the foundation, not yet a runnable app.",
   "icon_sha256": "4677b031f7987234baee7d49814d9a693b6496a8a46903a97d3c8bc1bdd2d836",
   "language": "Python",
   "license": "MIT",
-  "override_sha256": null,
+  "override_sha256": "54703ac5142644da8ed0f2023867cfec0525a95ddc93d01e1f20cd9d5a929a46",
   "owner": "CompleteTech-DiscordApps",
   "repo": "guildboard",
   "topics": [
@@ -29,51 +73,78 @@
  },
  "outputs": {
   "banner.png": {
-   "bytes": 195647,
+   "bytes": 155592,
    "chips": [
     {
      "box": [
       520,
-      266.9,
-      96.1,
+      243.0,
+      193.2,
       38
      ],
      "kind": "key",
-     "source": "cli",
-     "text": "Python"
+     "source": "override",
+     "text": "Foundation stage"
     },
     {
      "box": [
-      628.1,
-      266.9,
-      148.0,
+      725.2,
+      243.0,
+      118.7,
       38
      ],
      "kind": "attr",
-     "source": "cli",
-     "text": "Open source"
+     "source": "manifest",
+     "text": "Node 24+"
     },
     {
      "box": [
-      788.1,
-      266.9,
-      124.3,
+      855.9,
+      243.0,
+      63.6,
       38
      ],
      "kind": "attr",
-     "source": "cli",
-     "text": "Real-time"
+     "source": "license",
+     "text": "MIT"
     }
    ],
-   "fingerprint": "b35be097365c6a8b899a198e1e598b7e2456f25ead74691499a941c1b0bfd1c2",
-   "icon_source": "cli",
+   "fingerprint": "18eb1cc2728b4a67cd9d415806a1ce2d815da03051d3795e9cae4791a9a7ece1",
+   "icon_source": "repo",
    "px": [
     2560,
     720
    ],
    "repository_id": 1431740904,
    "scale": 2,
-   "sha256": "87009ff49c72d60da2776b100f53412344e3478510dbad8b67fd8709a5ced5f6"
+   "sha256": "e8f886a0fd1c1df7ef4bb57507f230da7ddcf94636e776798569b52e42c1784a"
+  },
+  "card.svg": {
+   "bytes": 25013,
+   "fingerprint": "18eb1cc2728b4a67cd9d415806a1ce2d815da03051d3795e9cae4791a9a7ece1",
+   "repository_id": 1431740904,
+   "sha256": "0d48339bbd2dfdc71fd952d2b14ef3e1d302c0b3ba9557e93769772bfcd81711"
+  }
+ },
+ "provenance": {
+  "fingerprint": "18eb1cc2728b4a67cd9d415806a1ce2d815da03051d3795e9cae4791a9a7ece1",
+  "first_run_at": "2026-12-28T23:18:18Z",
+  "last_changed_at": "2026-12-28T23:18:18Z",
+  "last_run_at": "2026-12-28T23:18:18Z",
+  "publisher": "CompleteTech LLC",
+  "run_count": 1,
+  "skill": "github-showcase-skill",
+  "skill_url": "https://github.com/CompleteTech-Skills/github-showcase-skill",
+  "skill_version": "1.0.0",
+  "standard": "ct-std-v1",
+  "surfaces": [
+   "README.md",
+   "docs/images/banner.png",
+   "docs/images/card.svg"
+  ],
+  "target": {
+   "id": "CompleteTech-DiscordApps/guildboard",
+   "kind": "repo"
   }
  },
  "schema": 1,
