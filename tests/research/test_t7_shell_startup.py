@@ -18,7 +18,11 @@ SIMULATION = ('accept', 'reject', 'stale-receipt', 'interrupt', 'reconnect',
 
 class Node:
     def __init__(self, tag, attrs, parent):
-        self.tag, self.attrs, self.parent = tag, dict(attrs), parent
+        self.tag, self.parent = tag, parent
+        # HTML ignores later occurrences of the same attribute.
+        self.attrs = {}
+        for name, value in attrs:
+            self.attrs.setdefault(name, value)
         self.in_svg = tag == 'svg' or (parent is not None and parent.in_svg and
                                       parent.tag != 'foreignobject')
         # Supporting browsers suppress these elements' child text.
@@ -402,6 +406,13 @@ class StartupMarkupTests(unittest.TestCase):
         errors = startup_errors(markup)
         self.assertIn('missing initialization script', errors)
         self.assertIn('#note-x: expected exactly one element before script', errors)
+
+    def test_first_duplicate_value_sets_initial_text(self):
+        field = 'id="note-text" type="text"'
+        self.assert_mutation(field, f'{field} value="Draft" value=""',
+                             '#note-text: empty read-only input inside form required')
+        markup = self.markup.replace(field, f'{field} value="" value="Draft"')
+        self.assertEqual([], startup_errors(markup))
 
     def test_input_and_save_unavailable(self):
         self.assert_mutation('<input readonly id="note-text"', '<input id="note-text"', '#note-text')
