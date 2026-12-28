@@ -18,11 +18,15 @@ SIMULATION = ('accept', 'reject', 'stale-receipt', 'interrupt', 'reconnect',
 class Node:
     def __init__(self, tag, attrs, parent):
         self.tag, self.attrs, self.parent = tag, dict(attrs), parent
-        self.children = []
+        self.hidden = ('hidden' in self.attrs or
+                       (self.attrs.get('aria-hidden') or '').lower() == 'true' or
+                       (parent is not None and parent.hidden))
         self.text = ''
+        self.readable_text = ''
 
-    def content(self):
-        return ' '.join((self.text + ' ' + ' '.join(c.content() for c in self.children)).split())
+    def content(self, *, readable_only=False):
+        text = self.readable_text if readable_only else self.text
+        return ' '.join(text.split())
 
     def inside(self, ancestor):
         node = self.parent
@@ -48,7 +52,6 @@ class StartupParser(HTMLParser):
             self.script_seen = True
             return
         node = Node(tag, attrs, self.stack[-1])
-        self.stack[-1].children.append(node)
         self.nodes.append(node)
         if tag not in VOID:
             self.stack.append(node)
@@ -68,7 +71,10 @@ class StartupParser(HTMLParser):
 
     def handle_data(self, data):
         if not self.script_seen and self.stack[-1].tag != 'style':
-            self.stack[-1].text += data
+            for node in self.stack:
+                node.text += data
+                if not self.stack[-1].hidden:
+                    node.readable_text += data
 
 
 def startup_errors(markup):
@@ -88,9 +94,7 @@ def startup_errors(markup):
     require(parser.script_seen, 'missing initialization script')
     noscripts = [n for n in parser.nodes if n.tag == 'noscript']
     require(len(noscripts) == 1 and
-            noscripts[0].content() == 'Enable JavaScript to run the shell fixture.' and
-            not any('hidden' in n.attrs or n.attrs.get('aria-hidden') == 'true'
-                    for n in [noscripts[0], *ancestors(noscripts[0])]),
+            noscripts[0].content(readable_only=True) == 'Enable JavaScript to run the shell fixture.',
             'noscript: readable JavaScript instruction required')
 
     for identifier in ('role-label', 'accepted-text', 'accepted-x', 'accepted-revision'):
@@ -139,14 +143,6 @@ def startup_errors(markup):
     return errors
 
 
-def ancestors(node):
-    result = []
-    while node.parent:
-        node = node.parent
-        result.append(node)
-    return result
-
-
 class StartupMarkupTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -183,6 +179,20 @@ class StartupMarkupTests(unittest.TestCase):
 
     def test_missing_fallback(self):
         self.assert_mutation('Enable JavaScript to run the shell fixture.', '', 'noscript')
+
+    def test_hidden_fallback_paragraph(self):
+        self.assert_mutation('<noscript><p>', '<noscript><p hidden>', 'noscript:')
+
+    def test_aria_hidden_fallback_text(self):
+        self.assert_mutation('Enable JavaScript to run the shell fixture.',
+                             'Enable JavaScript to run the '
+                             '<span aria-hidden="true"><em>shell fixture.</em></span>', 'noscript:')
+
+    def test_visible_fallback_with_inline_markup(self):
+        markup = self.markup.replace('Enable JavaScript to run the shell fixture.',
+                                     'Enable <em>JavaScript</em> to run the shell fixture.'
+                                     '<span hidden>Ignored</span>')
+        self.assertEqual([], startup_errors(markup))
 
     def test_input_and_save_unavailable(self):
         self.assert_mutation('<input readonly id="note-text"', '<input id="note-text"', '#note-text')
