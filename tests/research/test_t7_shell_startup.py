@@ -11,6 +11,7 @@ import unittest
 FIXTURE = Path(__file__).resolve().parents[2] / 'research-fixtures/t7-shell/index.html'
 VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link',
         'meta', 'param', 'source', 'track', 'wbr'}
+TEXT_ONLY = ('script', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'textarea', 'title')
 SIMULATION = ('accept', 'reject', 'stale-receipt', 'interrupt', 'reconnect',
               'lose-write', 'lose-read')
 
@@ -55,6 +56,12 @@ class Node:
 
 
 class StartupParser(HTMLParser):
+    # Older HTMLParser versions only tokenize script and style as text.
+    # Use their raw text mode for element detection, preserving native
+    # character reference handling where RCDATA is supported.
+    if not hasattr(HTMLParser, 'RCDATA_CONTENT_ELEMENTS'):
+        CDATA_CONTENT_ELEMENTS = TEXT_ONLY
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.root = Node('root', [], None)
@@ -62,10 +69,13 @@ class StartupParser(HTMLParser):
         self.nodes = []
         self.script_seen = False
         self.template_depth = 0
+        self.plaintext = False
 
     def handle_starttag(self, tag, attrs):
-        if self.script_seen:
+        if self.script_seen or self.plaintext:
             return
+        # Even a literal </plaintext> cannot resume markup parsing.
+        self.plaintext = tag == 'plaintext'
         # Template contents belong to a separate fragment, outside the startup DOM.
         if tag == 'template':
             self.template_depth += 1
@@ -85,11 +95,14 @@ class StartupParser(HTMLParser):
 
     def handle_startendtag(self, tag, attrs):
         self.handle_starttag(tag, attrs)
-        if tag not in VOID:
+        # A trailing slash on an HTML text element does not close it.
+        if tag in TEXT_ONLY and not self.stack[-1].in_svg:
+            self.set_cdata_mode(tag)
+        elif tag not in VOID:
             self.handle_endtag(tag)
 
     def handle_endtag(self, tag):
-        if self.script_seen:
+        if self.script_seen or self.plaintext:
             return
         if self.template_depth:
             if tag == 'template':
@@ -363,6 +376,32 @@ class StartupMarkupTests(unittest.TestCase):
                 self.assert_mutation(attr, f'{attr} form="other"', f'#{identifier}:')
                 self.assertEqual([], startup_errors(
                     self.markup.replace(attr, f'{attr} form="note-form"')))
+
+    def test_text_only_elements_cannot_supply_input(self):
+        field = '<input readonly id="note-x" type="number" min="0" max="100" step="1" required>'
+        for tag in ('textarea', 'title', 'style', 'xmp', 'iframe', 'noembed', 'noframes'):
+            with self.subTest(tag=tag):
+                self.assert_mutation(field, f'<{tag}>{field}</{tag}>',
+                                     '#note-x: expected exactly one element before script')
+
+    def test_script_text_does_not_end_startup(self):
+        main = '<main id="shell">'
+        for tag in ('textarea', 'title', 'style', 'xmp', 'iframe', 'noembed', 'noframes'):
+            with self.subTest(tag=tag):
+                prefix = f'<{tag}><script></{tag}>'
+                self.assertEqual([], startup_errors(self.markup.replace(main, prefix + main)))
+
+    def test_trailing_slash_does_not_close_html_text_element(self):
+        main = '<main id="shell">'
+        prefix = '<textarea/><script></textarea><iframe/><script></iframe>'
+        self.assertEqual([], startup_errors(self.markup.replace(main, prefix + main)))
+
+    def test_plaintext_consumes_rest_of_document(self):
+        main = '<main id="shell">'
+        markup = self.markup.replace(main, '<plaintext></plaintext>' + main)
+        errors = startup_errors(markup)
+        self.assertIn('missing initialization script', errors)
+        self.assertIn('#note-x: expected exactly one element before script', errors)
 
     def test_input_and_save_unavailable(self):
         self.assert_mutation('<input readonly id="note-text"', '<input id="note-text"', '#note-text')
