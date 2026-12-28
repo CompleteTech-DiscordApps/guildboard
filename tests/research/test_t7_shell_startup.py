@@ -143,8 +143,12 @@ class StartupParser(HTMLParser):
     if not hasattr(HTMLParser, 'RCDATA_CONTENT_ELEMENTS'):
         CDATA_CONTENT_ELEMENTS = TEXT_ONLY
 
-    def __init__(self):
+    def __init__(self, *, scripting=True):
         super().__init__(convert_charrefs=True)
+        # Use raw text even on Python versions without HTMLParser(scripting=...).
+        if scripting:
+            self.CDATA_CONTENT_ELEMENTS = (*self.CDATA_CONTENT_ELEMENTS, 'noscript')
+        self.check_startup = scripting
         self.root = Node('root', [], None)
         self.stack = [self.root]
         self.nodes = []
@@ -177,14 +181,11 @@ class StartupParser(HTMLParser):
         node = Node(tag, attrs, self.stack[-1])
         html = node.namespace == 'html'
         # HTMLParser skips its usual text mode switch for slash-terminated tags.
-        if trailing_slash and html and tag in TEXT_ONLY:
+        if trailing_slash and html and (tag in TEXT_ONLY or tag in self.CDATA_CONTENT_ELEMENTS):
             self.set_cdata_mode(tag)
         # Even a literal </plaintext> cannot resume markup parsing.
         self.plaintext = html and tag == 'plaintext'
-        # With scripting enabled, noscript descendants are text. Keep parsing
-        # them for the fallback instruction, outside the startup element list.
-        in_fallback = any(ancestor.is_html('noscript') for ancestor in self.stack)
-        active = not node.in_template and not in_fallback
+        active = not node.in_template
         if active and node.is_html('form'):
             # HTML ignores a second start tag while the form pointer is set,
             # even if an ancestor end tag popped the form from the stack.
@@ -210,7 +211,7 @@ class StartupParser(HTMLParser):
         for i in range(len(self.stack) - 1, 0, -1):
             node = self.stack[i]
             if node.tag == tag:
-                if node.is_html('script') and node in self.nodes:
+                if self.check_startup and node.is_html('script') and node in self.nodes:
                     kind = node.initialization_kind()
                     # Modules do not block parsing. Keep checking later markup.
                     if kind == 'module':
@@ -224,7 +225,7 @@ class StartupParser(HTMLParser):
                 else:
                     del self.stack[i:]
                 return
-            if node.is_template or (tag == 'form' and node.is_html('noscript')):
+            if node.is_template:
                 return  # Inert markup cannot close an active form.
         if tag == 'form':
             # The active form may already have been popped with its parent.
@@ -261,8 +262,12 @@ def startup_errors(markup):
 
     require(parser.init_id_count <= 1, 'duplicate #shell-init')
     require(parser.script_seen or parser.module_seen, 'missing initialization script')
-    noscripts = [n for n in parser.nodes if n.is_html('noscript')]
-    require(len(noscripts) == 1 and
+    # Only the scripting-disabled parse can tell which fallback text is readable.
+    fallback = StartupParser(scripting=False)
+    fallback.feed(markup)
+    noscripts = [n for n in fallback.nodes if n.is_html('noscript')]
+    require(sum(n.is_html('noscript') for n in parser.nodes) == 1 and
+            len(noscripts) == 1 and
             noscripts[0].content(readable_only=True) == 'Enable JavaScript to run the shell fixture.',
             'noscript: readable JavaScript instruction required')
 
@@ -545,6 +550,15 @@ class StartupMarkupTests(unittest.TestCase):
 
     def test_missing_fallback(self):
         self.assert_mutation('Enable JavaScript to run the shell fixture.', '', 'noscript')
+
+    def test_noscript_end_in_comment_exposes_submitter(self):
+        comment = '<!-- </noscript><button form="note-form">Save</button> -->'
+        for opening in ('<noscript>', '<noscript/>'):
+            with self.subTest(opening=opening):
+                markup = self.markup.replace('<noscript>', opening)
+                errors = startup_errors(markup.replace('</noscript>', comment + '</noscript>'))
+                self.assertIn('#note-form: submitter outside hidden workspace', errors)
+                self.assertFalse(any(e.startswith('noscript:') for e in errors), errors)
 
     def test_noscript_cannot_supply_workspace(self):
         fallback = '<noscript><p>Enable JavaScript to run the shell fixture.</p></noscript>'
