@@ -19,6 +19,7 @@ class Node:
     def __init__(self, tag, attrs, parent):
         self.tag, self.attrs, self.parent = tag, dict(attrs), parent
         self.hidden = ('hidden' in self.attrs or
+                       (tag == 'dialog' and 'open' not in self.attrs) or
                        (self.attrs.get('aria-hidden') or '').lower() == 'true' or
                        (parent is not None and parent.hidden))
         self.text = ''
@@ -54,11 +55,15 @@ class StartupParser(HTMLParser):
             self.template_depth += 1
         if self.template_depth:
             return
-        if tag == 'script':
+        # With scripting enabled, noscript descendants are text. Keep parsing
+        # them for the fallback instruction, outside the startup element list.
+        in_fallback = any(node.tag == 'noscript' for node in self.stack)
+        if tag == 'script' and not in_fallback:
             self.script_seen = True
             return
         node = Node(tag, attrs, self.stack[-1])
-        self.nodes.append(node)
+        if not in_fallback:
+            self.nodes.append(node)
         if tag not in VOID:
             self.stack.append(node)
 
@@ -80,7 +85,8 @@ class StartupParser(HTMLParser):
                 break
 
     def handle_data(self, data):
-        if not self.script_seen and not self.template_depth and self.stack[-1].tag != 'style':
+        if (not self.script_seen and not self.template_depth and
+                self.stack[-1].tag not in ('style', 'script')):
             for node in self.stack:
                 node.text += data
                 if not self.stack[-1].hidden:
@@ -189,6 +195,30 @@ class StartupMarkupTests(unittest.TestCase):
 
     def test_missing_fallback(self):
         self.assert_mutation('Enable JavaScript to run the shell fixture.', '', 'noscript')
+
+    def test_noscript_cannot_supply_workspace(self):
+        fallback = '<noscript><p>Enable JavaScript to run the shell fixture.</p></noscript>'
+        start = self.markup.index('<div hidden id="workspace">')
+        end = self.markup.index('<section hidden id="simulation"', start)
+        workspace = self.markup[start:end]
+        markup = self.markup.replace(fallback, '').replace(
+            workspace, fallback.replace('</noscript>', workspace + '</noscript>'))
+        errors = startup_errors(markup)
+        for identifier in ('workspace', 'note-form', 'save'):
+            self.assertIn(f'#{identifier}: expected exactly one element before script', errors)
+        self.assertFalse(any(e.startswith('noscript:') for e in errors), errors)
+
+    def test_noscript_duplicate_id_does_not_affect_startup(self):
+        markup = self.markup.replace('<noscript>', '<noscript><span id="save"></span>')
+        self.assertEqual([], startup_errors(markup))
+
+    def test_noscript_script_does_not_end_startup(self):
+        markup = self.markup.replace('<noscript>', '<noscript><script>ignored()</script>')
+        self.assertEqual([], startup_errors(markup))
+
+    def test_closed_dialog_hides_fallback(self):
+        fallback = '<noscript><p>Enable JavaScript to run the shell fixture.</p></noscript>'
+        self.assert_mutation(fallback, f'<dialog>{fallback}</dialog>', 'noscript:')
 
     def test_template_only_fallback(self):
         instruction = 'Enable JavaScript to run the shell fixture.'
