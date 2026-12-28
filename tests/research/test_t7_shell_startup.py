@@ -12,6 +12,14 @@ FIXTURE = Path(__file__).resolve().parents[2] / 'research-fixtures/t7-shell/inde
 VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link',
         'meta', 'param', 'source', 'track', 'wbr'}
 TEXT_ONLY = ('script', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'textarea', 'title')
+# Classic JavaScript MIME types recognized by HTML.
+JAVASCRIPT_TYPES = {
+    'application/ecmascript', 'application/javascript', 'application/x-ecmascript',
+    'application/x-javascript', 'text/ecmascript', 'text/javascript', 'text/javascript1.0',
+    'text/javascript1.1', 'text/javascript1.2', 'text/javascript1.3', 'text/javascript1.4',
+    'text/javascript1.5', 'text/jscript', 'text/livescript', 'text/x-ecmascript',
+    'text/x-javascript',
+}
 SIMULATION = ('accept', 'reject', 'stale-receipt', 'interrupt', 'reconnect',
               'lose-write', 'lose-read')
 
@@ -56,6 +64,25 @@ class Node:
 
     def is_html(self, tag):
         return self.namespace == 'html' and self.tag == tag
+
+    def initialization_kind(self):
+        if 'src' in self.attrs:
+            return None
+        # The offline fixture initializes the shell by revealing the workspace.
+        # This identifies its inline script without evaluating JavaScript.
+        if 'document.getElementById("workspace").hidden = false' not in self.text:
+            return None
+        kind = self.attrs.get('type')
+        if 'type' not in self.attrs and self.attrs.get('language'):
+            kind = 'text/' + self.attrs['language']
+        if not kind:
+            kind = 'text/javascript'
+        kind = kind.strip(' \t\n\r\f').lower()
+        if kind == 'module':
+            return 'module'
+        if kind in JAVASCRIPT_TYPES and 'nomodule' not in self.attrs:
+            return 'classic'
+        return None
 
     def is_submitter(self):
         kind = (self.attrs.get('type') or '').lower()
@@ -118,6 +145,7 @@ class StartupParser(HTMLParser):
         self.nodes = []
         self.active_form = None
         self.script_seen = False
+        self.module_seen = False
         self.plaintext = False
 
     def handle_startendtag(self, tag, attrs):
@@ -145,9 +173,6 @@ class StartupParser(HTMLParser):
             self.active_form = node
         node.parent.has_child_element = True
         if active:
-            if tag == 'script':
-                self.script_seen = True
-                return
             self.nodes.append(node)
         # Only foreign elements honor the slash. HTML void elements never open.
         if (html and tag not in VOID) or (not html and not trailing_slash):
@@ -159,6 +184,13 @@ class StartupParser(HTMLParser):
         for i in range(len(self.stack) - 1, 0, -1):
             node = self.stack[i]
             if node.tag == tag:
+                if node.is_html('script') and node in self.nodes:
+                    kind = node.initialization_kind()
+                    # Modules do not block parsing. Keep checking later markup.
+                    if kind == 'module':
+                        self.module_seen = True
+                    elif kind == 'classic':
+                        self.script_seen = True
                 if node is self.active_form:
                     # HTML removes just the form, leaving open children in place.
                     self.active_form = None
@@ -173,10 +205,13 @@ class StartupParser(HTMLParser):
             self.active_form = None
 
     def handle_data(self, data):
-        if (not self.script_seen and not self.stack[-1].in_template and
-                self.stack[-1].tag not in ('style', 'script')):
+        current = self.stack[-1]
+        if self.script_seen or current.in_template:
+            return
+        if current.tag == 'script':
+            current.text += data
+        elif current.tag != 'style':
             # Bare text inside details also belongs to the disclosure body.
-            current = self.stack[-1]
             readable = not current.hidden and not current.closed_details and current.allows_text()
             for node in self.stack:
                 node.text += data
@@ -198,7 +233,7 @@ def startup_errors(markup):
         require(len(found) == 1, f'#{identifier}: expected exactly one element before script')
         return found[0] if len(found) == 1 else None
 
-    require(parser.script_seen, 'missing initialization script')
+    require(parser.script_seen or parser.module_seen, 'missing initialization script')
     noscripts = [n for n in parser.nodes if n.is_html('noscript')]
     require(len(noscripts) == 1 and
             noscripts[0].content(readable_only=True) == 'Enable JavaScript to run the shell fixture.',
@@ -303,6 +338,42 @@ class StartupMarkupTests(unittest.TestCase):
             with self.subTest(control=control):
                 self.assert_mutation(main, main + control,
                                      '#note-form: submitter outside hidden workspace')
+
+    def test_submitter_before_shell_initialization(self):
+        button = '<button form="note-form">Save</button>'
+        for prefix in ('<script type="application/json">{}</script>',
+                       '<script type="text/plain">example</script>',
+                       '<script type="importmap">{}</script>',
+                       '<script></script>', '<script>console.log(1)</script>'):
+            with self.subTest(prefix=prefix):
+                self.assert_mutation('<script>', prefix + button + '<script>',
+                                     '#note-form: submitter outside hidden workspace')
+
+    def test_inactive_script_cannot_initialize_shell(self):
+        for attrs in ('type="application/json"', 'language="data"', 'nomodule',
+                      'src="other.js"', 'type="text/plain" type="text/javascript"'):
+            with self.subTest(attrs=attrs):
+                self.assert_mutation('<script>', f'<script {attrs}>',
+                                     'missing initialization script')
+
+    def test_classic_script_ends_startup(self):
+        for attrs in ('type=" Text/JavaScript "', 'type=""', 'language="JavaScript"'):
+            with self.subTest(attrs=attrs):
+                markup = self.markup.replace('<script>', f'<script {attrs}>')
+                after = '</script><button form="note-form">Save</button>'
+                self.assertEqual([], startup_errors(markup.replace('</script>', after)))
+
+    def test_module_does_not_stop_parsing(self):
+        markup = self.markup.replace('<script>', '<script type="module">')
+        self.assertEqual([], startup_errors(markup))
+        after = '</script><button form="note-form">Save</button>'
+        self.assertIn('#note-form: submitter outside hidden workspace',
+                      startup_errors(markup.replace('</script>', after)))
+
+    def test_data_block_before_workspace(self):
+        main = '<main id="shell">'
+        data = """<script type="application/json">"<button form='note-form'>"</script>"""
+        self.assertEqual([], startup_errors(self.markup.replace(main, data + main)))
 
     def test_additional_note_submitter_must_start_unavailable(self):
         control = '<button>Save again</button>'
