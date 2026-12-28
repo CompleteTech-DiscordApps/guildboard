@@ -18,7 +18,7 @@ SIMULATION = ('accept', 'reject', 'stale-receipt', 'interrupt', 'reconnect',
 class Node:
     def __init__(self, tag, attrs, parent):
         self.tag, self.attrs, self.parent = tag, dict(attrs), parent
-        self.hidden = ('hidden' in self.attrs or
+        self.hidden = (tag == 'datalist' or 'hidden' in self.attrs or
                        (tag == 'dialog' and 'open' not in self.attrs) or
                        (self.attrs.get('aria-hidden') or '').lower() == 'true' or
                        (parent is not None and parent.hidden))
@@ -151,15 +151,22 @@ def startup_errors(markup):
                      node.content() and simulation and node.inside(simulation)),
                 f'#{identifier}: must remain a control inside hidden simulation')
     form = target('note-form')
+    require(bool(form and form.tag == 'form'), '#note-form: form element required')
+
+    def in_note_form(control):
+        # An explicit form attribute overrides ownership by the ancestor form.
+        return (form and control.inside(form) and
+                control.attrs.get('form', 'note-form') == 'note-form')
+
     for identifier in ('note-text', 'note-x'):
         node = target(identifier)
         require(bool(node and node.tag == 'input' and 'readonly' in node.attrs and
-                     not node.attrs.get('value', '') and form and node.inside(form)),
+                     not node.attrs.get('value', '') and in_note_form(node)),
                 f'#{identifier}: empty read-only input inside form required')
     save = target('save')
     require(bool(save and save.tag == 'button' and save.attrs.get('type') == 'submit' and
                  save.attrs.get('aria-disabled') == 'true' and save.content() == 'Save note' and
-                 form and save.inside(form)), '#save: unavailable submit control required')
+                 in_note_form(save)), '#save: unavailable submit control required')
     dialog = target('details-dialog')
     require(bool(dialog and dialog.tag == 'dialog' and 'open' not in dialog.attrs),
             '#details-dialog: dialog must start closed')
@@ -226,6 +233,10 @@ class StartupMarkupTests(unittest.TestCase):
         markup = self.markup.replace('<noscript>', '<noscript><script>ignored()</script>')
         self.assertEqual([], startup_errors(markup))
 
+    def test_datalist_hides_fallback(self):
+        fallback = '<noscript><p>Enable JavaScript to run the shell fixture.</p></noscript>'
+        self.assert_mutation(fallback, f'<datalist>{fallback}</datalist>', 'noscript:')
+
     def test_closed_dialog_hides_fallback(self):
         fallback = '<noscript><p>Enable JavaScript to run the shell fixture.</p></noscript>'
         self.assert_mutation(fallback, f'<dialog>{fallback}</dialog>', 'noscript:')
@@ -282,6 +293,21 @@ class StartupMarkupTests(unittest.TestCase):
                                      'Enable <em>JavaScript</em> to run the shell fixture.'
                                      '<span hidden>Ignored</span>')
         self.assertEqual([], startup_errors(markup))
+
+    def test_note_form_requires_form_element(self):
+        start = self.markup.index('<form id="note-form"')
+        end = self.markup.index('</form>', start) + len('</form>')
+        form = self.markup[start:end]
+        div = form.replace('<form ', '<div ', 1).replace('</form>', '</div>')
+        self.assert_mutation(form, div, '#note-form: form element required')
+
+    def test_controls_must_belong_to_note_form(self):
+        for identifier in ('note-text', 'note-x', 'save'):
+            with self.subTest(identifier=identifier):
+                attr = f'id="{identifier}"'
+                self.assert_mutation(attr, f'{attr} form="other"', f'#{identifier}:')
+                self.assertEqual([], startup_errors(
+                    self.markup.replace(attr, f'{attr} form="note-form"')))
 
     def test_input_and_save_unavailable(self):
         self.assert_mutation('<input readonly id="note-text"', '<input id="note-text"', '#note-text')
