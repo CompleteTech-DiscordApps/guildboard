@@ -1,0 +1,199 @@
+"""Inspect the offline shell's initial markup, before its script executes.
+
+These checks do not establish computed visibility, assistive technology behavior,
+script execution, or server-side access control.
+"""
+from html.parser import HTMLParser
+from pathlib import Path
+import unittest
+
+
+FIXTURE = Path(__file__).resolve().parents[2] / 'research-fixtures/t7-shell/index.html'
+VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link',
+        'meta', 'param', 'source', 'track', 'wbr'}
+SIMULATION = ('accept', 'reject', 'stale-receipt', 'interrupt', 'reconnect',
+              'lose-write', 'lose-read')
+
+
+class Node:
+    def __init__(self, tag, attrs, parent):
+        self.tag, self.attrs, self.parent = tag, dict(attrs), parent
+        self.children = []
+        self.text = ''
+
+    def content(self):
+        return ' '.join((self.text + ' ' + ' '.join(c.content() for c in self.children)).split())
+
+    def inside(self, ancestor):
+        node = self.parent
+        while node:
+            if node is ancestor:
+                return True
+            node = node.parent
+        return False
+
+
+class StartupParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.root = Node('root', [], None)
+        self.stack = [self.root]
+        self.nodes = []
+        self.script_seen = False
+
+    def handle_starttag(self, tag, attrs):
+        if self.script_seen:
+            return
+        if tag == 'script':
+            self.script_seen = True
+            return
+        node = Node(tag, attrs, self.stack[-1])
+        self.stack[-1].children.append(node)
+        self.nodes.append(node)
+        if tag not in VOID:
+            self.stack.append(node)
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if not self.script_seen and tag not in VOID:
+            self.stack.pop()
+
+    def handle_endtag(self, tag):
+        if self.script_seen:
+            return
+        for i in range(len(self.stack) - 1, 0, -1):
+            if self.stack[i].tag == tag:
+                del self.stack[i:]
+                break
+
+    def handle_data(self, data):
+        if not self.script_seen and self.stack[-1].tag != 'style':
+            self.stack[-1].text += data
+
+
+def startup_errors(markup):
+    parser = StartupParser()
+    parser.feed(markup)
+    errors = []
+
+    def require(condition, message):
+        if not condition:
+            errors.append(message)
+
+    def target(identifier):
+        found = [n for n in parser.nodes if n.attrs.get('id') == identifier]
+        require(len(found) == 1, f'#{identifier}: expected exactly one element before script')
+        return found[0] if len(found) == 1 else None
+
+    require(parser.script_seen, 'missing initialization script')
+    noscripts = [n for n in parser.nodes if n.tag == 'noscript']
+    require(len(noscripts) == 1 and
+            noscripts[0].content() == 'Enable JavaScript to run the shell fixture.' and
+            not any('hidden' in n.attrs or n.attrs.get('aria-hidden') == 'true'
+                    for n in [noscripts[0], *ancestors(noscripts[0])]),
+            'noscript: readable JavaScript instruction required')
+
+    for identifier in ('role-label', 'accepted-text', 'accepted-x', 'accepted-revision'):
+        node = target(identifier)
+        require(bool(node and not node.content()), f'#{identifier}: must start empty')
+
+    skip = target('skip-to-object')
+    require(bool(skip and skip.tag == 'a' and 'hidden' in skip.attrs and
+                 skip.attrs.get('href') == '#object-editor' and skip.content()),
+            '#skip-to-object: hidden skip link required')
+    details = target('board-details')
+    require(bool(details and details.tag == 'button' and 'hidden' in details.attrs and
+                 details.attrs.get('type') == 'button' and details.content() == 'Board details'),
+            '#board-details: hidden details trigger required')
+
+    workspace = target('workspace')
+    simulation = target('simulation')
+    require(bool(workspace and 'hidden' in workspace.attrs), '#workspace: must start hidden')
+    require(bool(simulation and 'hidden' in simulation.attrs), '#simulation: must start hidden')
+    for identifier in ('accepted-text', 'accepted-x', 'accepted-revision', 'object-editor',
+                       'note-form', 'note-text', 'note-x', 'save'):
+        node = target(identifier)
+        require(bool(node and workspace and node.inside(workspace)),
+                f'#{identifier}: must remain inside hidden workspace')
+    for identifier in SIMULATION:
+        node = target(identifier)
+        require(bool(node and node.tag == 'button' and node.attrs.get('type') == 'button' and
+                     node.content() and simulation and node.inside(simulation)),
+                f'#{identifier}: must remain a control inside hidden simulation')
+    form = target('note-form')
+    for identifier in ('note-text', 'note-x'):
+        node = target(identifier)
+        require(bool(node and node.tag == 'input' and 'readonly' in node.attrs and
+                     not node.attrs.get('value', '') and form and node.inside(form)),
+                f'#{identifier}: empty read-only input inside form required')
+    save = target('save')
+    require(bool(save and save.tag == 'button' and save.attrs.get('type') == 'submit' and
+                 save.attrs.get('aria-disabled') == 'true' and save.content() == 'Save note' and
+                 form and save.inside(form)), '#save: unavailable submit control required')
+    dialog = target('details-dialog')
+    require(bool(dialog and dialog.tag == 'dialog' and 'open' not in dialog.attrs),
+            '#details-dialog: dialog must start closed')
+    close = target('details-close')
+    require(bool(close and dialog and close.inside(dialog) and close.tag == 'button'),
+            '#details-close: must remain inside dialog')
+    return errors
+
+
+def ancestors(node):
+    result = []
+    while node.parent:
+        node = node.parent
+        result.append(node)
+    return result
+
+
+class StartupMarkupTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.markup = FIXTURE.read_text(encoding='utf-8')
+
+    def test_fixture(self):
+        self.assertEqual([], startup_errors(self.markup))
+
+    def assert_mutation(self, old, new, diagnostic):
+        self.assertEqual(1, self.markup.count(old))
+        errors = startup_errors(self.markup.replace(old, new, 1))
+        self.assertTrue(any(diagnostic in error for error in errors), errors)
+
+    def test_exposed_control(self):
+        self.assert_mutation('<div hidden id="workspace">', '<div id="workspace">', '#workspace')
+
+    def test_moved_workspace_action(self):
+        button = '<button id="save" type="submit" aria-disabled="true">Save note</button>'
+        markup = self.markup.replace(button, '', 1).replace('<main id="shell">',
+                                                               '<main id="shell">' + button, 1)
+        self.assertTrue(any('#save: must remain inside hidden workspace' in e
+                            for e in startup_errors(markup)))
+
+    def test_moved_simulation_action(self):
+        button = '<button id="accept" type="button">Return accepted receipt</button>'
+        markup = self.markup.replace(button, '', 1).replace('<main id="shell">',
+                                                               '<main id="shell">' + button, 1)
+        self.assertTrue(any('#accept: must remain a control inside hidden simulation' in e
+                            for e in startup_errors(markup)))
+
+    def test_prefilled_revision(self):
+        self.assert_mutation('<dd id="accepted-revision"></dd>',
+                             '<dd id="accepted-revision">1</dd>', '#accepted-revision')
+
+    def test_missing_fallback(self):
+        self.assert_mutation('Enable JavaScript to run the shell fixture.', '', 'noscript')
+
+    def test_input_and_save_unavailable(self):
+        self.assert_mutation('<input readonly id="note-text"', '<input id="note-text"', '#note-text')
+        self.assert_mutation('id="save" type="submit" aria-disabled="true"',
+                             'id="save" type="submit" aria-disabled="false"', '#save')
+
+    def test_dialog_closed_and_skip_hidden(self):
+        self.assert_mutation('<dialog id="details-dialog"', '<dialog open id="details-dialog"',
+                             '#details-dialog')
+        self.assert_mutation('<a hidden class="skip-link"', '<a class="skip-link"', '#skip-to-object')
+
+
+if __name__ == '__main__':
+    unittest.main()
