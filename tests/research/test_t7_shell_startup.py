@@ -27,9 +27,10 @@ class Node:
         # Track foreign content in templates without exposing the fragment.
         self.is_template = self.is_html('template')
         self.in_template = self.is_template or (parent is not None and parent.in_template)
-        # Supporting browsers suppress these elements' child text.
+        # Require the instruction outside selects, regardless of option state.
+        # Supporting browsers suppress the other elements' child text.
         self.hidden = (tag in ('audio', 'video', 'iframe', 'noembed', 'noframes', 'rp',
-                               'datalist', 'progress', 'meter', 'title') or
+                               'select', 'datalist', 'progress', 'meter', 'title') or
                        (self.namespace == 'svg' and tag in (
                            'desc', 'metadata', 'defs', 'symbol', 'clippath', 'mask', 'marker',
                            'pattern')) or
@@ -418,6 +419,14 @@ class StartupMarkupTests(unittest.TestCase):
         media = '<audio controls><em>Audio unavailable</em></audio>'
         self.assertEqual(1, self.markup.count(paragraph))
         self.assertEqual([], startup_errors(self.markup.replace(paragraph, media + paragraph)))
+
+    def test_select_options_do_not_supply_or_change_fallback(self):
+        instruction = 'Enable JavaScript to run the shell fixture.'
+        paragraph = f'<p>{instruction}</p>'
+        select = '<select><option selected></option><option>{}</option></select>'
+        self.assert_mutation(paragraph, select.format(instruction), 'noscript:')
+        beside = select.format('Ignored') + paragraph
+        self.assertEqual([], startup_errors(self.markup.replace(paragraph, beside)))
 
     def test_datalist_hides_fallback(self):
         fallback = '<noscript><p>Enable JavaScript to run the shell fixture.</p></noscript>'
