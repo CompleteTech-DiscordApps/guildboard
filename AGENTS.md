@@ -193,6 +193,15 @@ each campaign; no standing delegation or default permissions are implied.
   Required native approvals, prerequisite gates and passing CI remain separate.
   Never bypass branch protection, use an administrator override, weaken tests or
   relabel blockers to manufacture readiness. Merge only with explicit authority.
+- Reviewed pull requests may land together in one joined pull request, by
+  decision of the code owner on 2026-12-29. Every member needs two fresh
+  independent reviews without an open blocking finding on its own full head SHA.
+  The members must join current `main` without a conflict and without any edit
+  made for the join. The joined pull request lists each member with its number
+  and is squash-merged once every check on its exact head is green. The member
+  reviews then cover the joined head; the rule above about repeating a review
+  after a head change applies to a member whose own content changed. Leave out
+  held members, and split the join when a check fails.
 - Link the relevant issue without closing directives until its full Definition
   of Done is satisfied. Do not close parent issues with incomplete mandatory
   descendants or claim a production release/deployment without dated evidence.
