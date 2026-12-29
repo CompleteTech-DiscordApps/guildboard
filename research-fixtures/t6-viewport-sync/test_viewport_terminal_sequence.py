@@ -69,8 +69,6 @@ class TerminalSequenceTests(unittest.TestCase):
         wrapped = self.packet(0, (0, 0, 1))
         self.assertTrue(admitted(self.authority, wrapped,
                                  session_valid=True, read_allowed=True))
-        self.assertTrue(admitted(self.authority, wrapped,
-                                 session_valid=True, read_allowed=True))
         self.assertEqual(receive(viewer, wrapped), viewer)
 
         viewer = unfollow(follow(viewer))
@@ -78,6 +76,8 @@ class TerminalSequenceTests(unittest.TestCase):
         viewer = snapshot(viewer, self.authority)
         self.assertEqual(viewer.sequence, MAX_SEQUENCE)
         self.assertEqual(viewer.presenter_view, (30, 31, 2))
+        self.assertTrue(admitted(self.authority, wrapped,
+                                 session_valid=True, read_allowed=True))
         self.assertEqual(receive(viewer, wrapped), viewer)
         followed = follow(viewer)
         self.assertEqual(followed.displayed, (30, 31, 2))
