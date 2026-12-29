@@ -197,11 +197,14 @@ each campaign; no standing delegation or default permissions are implied.
   decision of the code owner on 2026-12-29. Every member needs two fresh
   independent reviews without an open blocking finding on its own full head SHA.
   The members must join current `main` without a conflict and without any edit
-  made for the join. The joined pull request lists each member with its number
-  and is squash-merged once every check on its exact head is green. The member
-  reviews then cover the joined head; the rule above about repeating a review
-  after a head change applies to a member whose own content changed. Leave out
-  held members, and split the join when a check fails.
+  made for the join, and the joined pull request lists each member with its number.
+  One more fresh reviewer, independent of every member, then reviews the exact
+  joined head for function and security: what the members change in each other,
+  not their contents again. This review and green checks on the same head are
+  required before the squash merge. After any change to the joined head both
+  start again. A member's own two reviews stay valid while its content is
+  unchanged. Leave out held members, and split the join when a check or the
+  joined review fails.
 - Link the relevant issue without closing directives until its full Definition
   of Done is satisfied. Do not close parent issues with incomplete mandatory
   descendants or claim a production release/deployment without dated evidence.
