@@ -31,27 +31,38 @@ test("changed Discord claims have current status, specific handoffs and companio
 });
 
 test("Discord guides distinguish the T8 upgrade fixture from v1 first-message authentication", () => {
-  const sections = [
-    guide.split("## Planned OpenAPI and WebSocket contract")[1],
-    companion.split("## T8 transport slice")[1],
-  ];
-  for (const section of sections) {
-    assert.ok(section);
-    const text = section.split("\n## ")[0].replace(/\s+/g, " ");
+  function sectionText(document, heading) {
+    const section = document.split(`## ${heading}`)[1]?.split("\n## ")[0];
+    assert.ok(section, `${heading} section is present`);
+    return section.replace(/\s+/g, " ");
+  }
+  const contract = sectionText(guide, "Planned OpenAPI and WebSocket contract");
+  const transport = sectionText(companion, "T8 transport slice");
+  for (const text of [contract, transport]) {
     assert.doesNotMatch(text, /validate origin and session at upgrade/i);
     assert.ok(text.includes("(workstreams/T8.md#websocket-version-and-bounds)"));
     assert.ok(text.includes("(adr/0120-api-and-bot.md)"));
     assert.ok(text.includes("(adr/0100-identity-membership-sessions.md)"));
     assert.match(text, /Origin.*`guildboard\.v1`.*`101` before session authentication/);
-    assert.match(text, /closed `AuthV1` first message.*4 KiB.*10 seconds/);
+    assert.match(
+      text,
+      /closed `AuthV1` first message.*at most 4 KiB across all fragments.*within 10 seconds of upgrade/,
+    );
     assert.match(
       text,
       /scoped board-read authorization before.*room join.*command dispatch.*protected delivery/,
     );
     assert.match(text, /repeat both checks on every reconnect/i);
   }
+  assert.match(contract, /socket must stay disabled pending T8 and security agreement on/);
+  assert.match(transport, /socket must remain disabled until T8 and security agree on/);
   assert.match(
-    companion.replace(/\s+/g, " "),
+    transport,
+    /Timeout, an invalid first message or authorization failure closes the socket with `1008`/,
+  );
+  assert.match(transport, /excess size closes it with `1009`/);
+  assert.match(
+    transport,
     /offline fixture\]\(workstreams\/T8\.md#websocket-version-and-bounds\) authenticates at upgrade/,
   );
 });
