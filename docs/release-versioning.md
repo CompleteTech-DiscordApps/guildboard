@@ -74,9 +74,10 @@ does not increase precedence.
 ## Verification handoff
 
 The [synthetic candidate notes][example] demonstrate the header and note
-contents with fictional payload bytes. [#445][automation] assembles the notes
-in that format during local dry-run staging. [#442][verification] verifies the
-policy and final notes and records raw outcomes, defects, the tested revision
+contents with fictional payload bytes. The [`stage` command][staging] from
+[#445][automation] assembles the notes in that format. `dry-run` verifies the
+staged candidate without rewriting the notes. [#442][verification] verifies
+the policy and final notes and records raw outcomes, defects, the tested revision
 and environment. The [T13 contract acceptance][acceptance] records the prior
 model outcomes and their scope.
 
