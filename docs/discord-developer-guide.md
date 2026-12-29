@@ -39,7 +39,7 @@ owner and consumer review remains pending.
 | Claim anchor | Current status | Verification follow-up |
 | --- | --- | --- |
 | [discord-registration-mappings](#discord-registration-mappings) | unresolved | Under [#428](https://github.com/CompleteTech-DiscordApps/guildboard/issues/428), T1 identity and T10 deployment owners and client and security consumers must review the redirect and transaction binding guidance in [T1 exchange and refresh](discord-transport-candidates.md#t1-exchange-and-refresh), and verify provider behavior, the approved redirect and mappings in the real environment. |
-| [discord-http-wss-contract](#discord-http-wss-contract) | unresolved | Under [#428](https://github.com/CompleteTech-DiscordApps/guildboard/issues/428), T1 identity and T8 transport owners and client and security consumers must review the candidate routes and schemas, subprotocol and identity boundaries in the [T8 transport slice](discord-transport-candidates.md#t8-transport-slice) and [T1 exchange and refresh](discord-transport-candidates.md#t1-exchange-and-refresh), and verify runtime authentication, interface compatibility and HTTP/WSS behavior against running services and real clients and proxy. |
+| [discord-http-wss-contract](#discord-http-wss-contract) | unresolved | Under [#428](https://github.com/CompleteTech-DiscordApps/guildboard/issues/428), T1 identity and T8 transport owners and client and security consumers must review the candidate routes and schemas, subprotocol and identity boundaries in the [T8 transport slice](discord-transport-candidates.md#t8-transport-slice) and [T1 exchange and refresh](discord-transport-candidates.md#t1-exchange-and-refresh), and verify runtime authentication (including the first message on each connection and reconnect), interface compatibility and HTTP/WSS behavior against running services and real clients and proxy. |
 
 The dated source review, SDK archive/helper experiment and configuration
 checks below retain their original scope. Local helper execution and pure
@@ -180,16 +180,24 @@ describes Guildboard logical envelope
 `version: 1`. The [transport candidate](discord-transport-candidates.md)
 documents the checked-in T8 OpenAPI 3.1 slice, `/v1` routes and
 `guildboard.v1` subprotocol, alongside the T1 identity boundaries. These are
-candidates, not supported runtime interfaces. The runtime authentication
-carrier, published OpenAPI artifact and supported compatibility window remain
-open.
+not supported runtime interfaces. Runtime verification, a published OpenAPI
+artifact and a supported compatibility window remain open.
 [Discord OAuth2][oauth] · [System contract §4](specifications/GB-T0-S1-system-contract.md#4-versioned-command-receipt-and-error-shapes)
 
 | Planned surface | Candidate scope and remaining verification |
 | --- | --- |
 | HTTP/OpenAPI | The candidate covers a board read and synthetic operation using shared schemas. Extend and review session/auth, guild operations, moderation, imports/exports and assets with their owners. Publish the version and compatibility rules, request and response schemas, input limits and safe request-correlated errors. Reject malformed or unsupported versions before side effects. |
-| WSS | Validate origin and session at upgrade, authorize scoped joins and each action, and recheck read authority at delivery. Build on the candidate command/receipt/rejection slice and define versioned join/recovery, durable event and ephemeral presence messages, encoded bounds, queue limits and reconnect behavior. Preserve server revisions, idempotency, lineage and commit-before-ACK. |
-| Errors | Use bounded, safe rejections with a request ID. The logical design maps unauthenticated requests to 401, unknown and foreign resources to the same 404, throttling to 429 and unavailable dependencies to 503. WSS uses the same logical error codes. A lost ACK requires reconciliation under current read authorization. Rejection and transport failure must never expose a token, raw input or another tenant's data. |
+| WSS | Require session authentication and scoped board-read authorization before any room join, command dispatch or protected delivery. Repeat both checks on every reconnect. Authorize each action and recheck read authority at delivery. Build on the candidate command/receipt/rejection slice and define versioned join/recovery, durable event and ephemeral presence messages, encoded bounds, queue limits and reconnect behavior. Preserve server revisions, idempotency, lineage and commit-before-ACK. |
+| Errors | Use bounded, safe rejections with a request ID. The logical design maps unauthenticated requests to 401, unknown and foreign resources to the same 404, throttling to 429 and unavailable dependencies to 503. WSS command rejections use the same logical error codes. A lost ACK requires reconciliation under current read authorization. Rejection and transport failure must never expose a token, raw input or another tenant's data. |
+
+The [T8 upgrade-authentication fixture](workstreams/T8.md#websocket-version-and-bounds)
+is historical. For the v1 browser board socket, [ADR 0120 §1](adr/0120-api-and-bot.md)
+and [ADR 0100 §4](adr/0100-identity-membership-sessions.md) require the exact
+Origin and single `guildboard.v1` subprotocol at upgrade under trusted proxy
+rules. The server returns `101` before session authentication or board lookup.
+A closed `AuthV1` first message (at most 4 KiB across all fragments) must carry
+the in-memory session token within 10 seconds of upgrade. The socket must stay
+disabled pending T8 and security agreement on the [bootstrap and fixtures](discord-transport-candidates.md#t8-transport-slice).
 
 [System contract §§3–6](specifications/GB-T0-S1-system-contract.md#3-identity-and-authorization-invariant) ·
 [T8 scope](workstreams/T8.md#api-compatibility)
