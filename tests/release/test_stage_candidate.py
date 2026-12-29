@@ -142,6 +142,23 @@ class StageCandidateTests(unittest.TestCase):
         self.assertEqual((original / release.NOTES).read_bytes(), first[release.NOTES])
         self.assertFalse((original / release.RECEIPT).exists())
 
+    def test_assembly_accepts_only_the_body_of_the_synthetic_notes_example(self):
+        example = Path(__file__).resolve().parents[2] / "docs/releases/synthetic-candidate-notes.md"
+        full_example = example.read_bytes()
+        with self.assertRaisesRegex(release.Invalid, "^notes$"):
+            self.assemble(body=full_example)
+
+        sample_header, body = full_example.split(b"\n\n", 1)
+        bundle = self.assemble(body=body)
+        manifest = json.loads(bundle[release.MANIFEST])
+        expected_header = (
+            f'Version: {manifest["version"]}\n'
+            f'Revision: {manifest["revision"]}\n'
+            f'Artifact SHA-256: {manifest["artifactSha256"]}'
+        ).encode()
+        self.assertNotEqual(expected_header, sample_header)
+        self.assertEqual(bundle[release.NOTES], expected_header + b"\n\n" + body)
+
     def test_assembly_uses_literal_git_objects_for_source_provenance(self):
         with patch.object(release.subprocess, "run", wraps=subprocess.run) as run:
             self.assemble()

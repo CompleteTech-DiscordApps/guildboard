@@ -52,9 +52,11 @@ does not increase precedence.
    [security policy][security] and the contract's disclosure requirements when
    preparing public notes and references.
 4. Stage the payload and compute the SHA-256 of the verified `SHA256SUMS`
-   index per the contract. Write UTF-8 notes within the 256 KiB limit.
-   Start with these three lines in order, each terminated by LF, followed by a
-   blank line and the notes body.
+   index per the contract. For [candidate staging][staging], the `--notes-body`
+   file contains only the reviewed body that follows the separating blank line.
+   Staging generates the header and blank line during assembly. The complete
+   UTF-8 notes (up to 256 KiB) begin with these three LF-terminated lines in
+   order, followed by a blank line and the body.
 
    ```text
    Version: <version>
@@ -72,8 +74,8 @@ does not increase precedence.
 ## Verification handoff
 
 The [synthetic candidate notes][example] demonstrate the header and note
-contents with fictional payload bytes. [#445][automation] consumes the exact
-contract format for local dry-run staging. [#442][verification] verifies the
+contents with fictional payload bytes. [#445][automation] assembles the notes
+in that format during local dry-run staging. [#442][verification] verifies the
 policy and final notes and records raw outcomes, defects, the tested revision
 and environment. The [T13 contract acceptance][acceptance] records the prior
 model outcomes and their scope.
@@ -101,4 +103,5 @@ git diff --check
 [workstream]: workstreams/T13.md
 [changelog]: ../CHANGELOG.md#unreleased
 [security]: ../SECURITY.md
+[staging]: release-automation.md#stage-the-candidate
 [example]: releases/synthetic-candidate-notes.md
