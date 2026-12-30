@@ -12,15 +12,9 @@ function createMeasuredConsumer(clock, { cancelPending = true } = {}) {
     const { width, height } = measurement.viewport;
     const { safeArea, shell } = measurement.layout;
     const horizontal =
-      (safeArea.left ?? 0) +
-      (safeArea.right ?? 0) +
-      (shell.left ?? 0) +
-      (shell.right ?? 0);
+      (safeArea.left ?? 0) + (safeArea.right ?? 0) + (shell.left ?? 0) + (shell.right ?? 0);
     const vertical =
-      (safeArea.top ?? 0) +
-      (safeArea.bottom ?? 0) +
-      (shell.top ?? 0) +
-      (shell.bottom ?? 0);
+      (safeArea.top ?? 0) + (safeArea.bottom ?? 0) + (shell.top ?? 0) + (shell.bottom ?? 0);
     return {
       width: Math.max(0, width - horizontal),
       height: Math.max(0, height - vertical),
