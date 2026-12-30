@@ -16,6 +16,7 @@ SOURCES = {
     "t11": "docs/specifications/GB-T11-S1-sre-operations-contract.md#indicators-and-alert-evaluation",
     "t12": "docs/specifications/GB-T12-S1-verification-evidence-contract.md#environment-and-load-matrix",
     "matrix": "planning/MVP-ACCEPTANCE.md",
+    "t12_matrix": "docs/research/t12-validation-matrix.json",
     "fixture": "docs/research/t11-asset-capacity-fixture.md",
 }
 
@@ -97,14 +98,14 @@ CANDIDATES: list[dict[str, Any]] = [
         "profile": "T12 proposed small/baseline/stress workload",
         "workload": "small 4 ops/s for 300s; baseline 96 ops/s for 900s; stress 800 ops/s for 60s",
         "metric": "peer visibility",
-        "endpoint": "accepted edit -> eligible peer visibility; clock/observation endpoint not fully aligned to T11",
+        "endpoint": "source send -> accepted peer projection; instrumented shared clock uncertainty; report clock error separately; do not subtract proxy/network time",
         "statistic": "p95/p99",
         "values": [500, 1000],
         "unit": "ms",
         "window": "60-second warmup; at least 900 seconds steady; three baseline repetitions",
         "cohort": "peer-visible collaborative profile; exact cohort mapping unspecified",
         "minimum_samples": "at least 10,000 measured new commands per run",
-        "source": SOURCES["t12"],
+        "source": SOURCES["t12_matrix"],
     },
     {
         "id": "t12-available-memory",
@@ -137,6 +138,17 @@ CANDIDATES: list[dict[str, Any]] = [
 ]
 
 
+def _is_unresolved(value: Any) -> bool:
+    if value is None:
+        return True
+    if not isinstance(value, str):
+        return False
+    normalized = value.strip().lower()
+    return not normalized or normalized == "unknown" or any(
+        marker in normalized for marker in ("unspecified", "not specified")
+    )
+
+
 def compare(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
     """Compare two definitions without equating similar names or endpoints."""
     fields = ("metric", "endpoint", "unit", "window", "cohort", "minimum_samples")
@@ -147,7 +159,7 @@ def compare(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
     ]
     missing = [
         field for field in fields
-        if left.get(field) in (None, "", "unknown") or right.get(field) in (None, "", "unknown")
+        if _is_unresolved(left.get(field)) or _is_unresolved(right.get(field))
     ]
     return {
         "left": left.get("id", "synthetic-left"),
@@ -166,10 +178,7 @@ def crosswalk(candidates: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     unmatched = []
     for row in rows:
         for field in ("endpoint", "window", "cohort", "unit", "minimum_samples"):
-            value = str(row.get(field, "")).lower()
-            if row.get(field) in (None, "", "unknown") or any(
-                marker in value for marker in ("unspecified", "not specified")
-            ):
+            if _is_unresolved(row.get(field)):
                 unmatched.append({"candidate": row["id"], "field": field,
                                   "reason": "source does not fully specify this input"})
     return {

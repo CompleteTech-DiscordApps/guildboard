@@ -9,7 +9,7 @@ class ProfileCrosswalkTest(unittest.TestCase):
     def test_checked_in_candidates_keep_sources_and_report_unmatched_inputs(self):
         report = crosswalk.crosswalk()
         self.assertEqual(report["stable_id"], "GB-T11.02.02.T1")
-        self.assertEqual(set(report["sources"]), {"t11", "t12", "matrix", "fixture"})
+        self.assertEqual(set(report["sources"]), {"t11", "t12", "matrix", "t12_matrix", "fixture"})
         self.assertTrue(report["unmatched_inputs"])
         self.assertIsNone(report["capacity_verdict"])
         self.assertFalse(report["shared_threshold_selected"])
@@ -19,6 +19,21 @@ class ProfileCrosswalkTest(unittest.TestCase):
         report = crosswalk.crosswalk()
         unmatched = {(row["candidate"], row["field"]) for row in report["unmatched_inputs"]}
         self.assertIn(("t12-durable-ack", "endpoint"), unmatched)
+
+    def test_peer_visibility_uses_matrix_send_boundary_and_clock_conditions(self):
+        peer = next(row for row in crosswalk.CANDIDATES if row["id"] == "t12-peer-visibility")
+        self.assertEqual(peer["source"], "docs/research/t12-validation-matrix.json")
+        self.assertEqual(
+            peer["endpoint"],
+            "source send -> accepted peer projection; instrumented shared clock uncertainty; "
+            "report clock error separately; do not subtract proxy/network time",
+        )
+
+    def test_matching_unresolved_inputs_remain_missing_in_comparison(self):
+        candidate = crosswalk.CANDIDATES[4]
+        result = crosswalk.compare(candidate, {**candidate, "id": "other"})
+        self.assertEqual(result["status"], "unmatched")
+        self.assertEqual(result["missing_fields"], ["endpoint", "cohort"])
 
     def test_changed_units_are_unmatched(self):
         left = {"id": "left", "metric": "latency", "endpoint": "a -> b", "unit": "ms",
