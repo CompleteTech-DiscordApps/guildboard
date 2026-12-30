@@ -24,13 +24,15 @@ export function attachViewerContextMenuEscape({
     : () => {},
 }) {
   let disposed = false;
-  let scheduledId = null;
+  let scheduled = null;
 
-  function focusCanvas() {
-    if (disposed) return;
-    const container = getContainer?.();
+  function canvasIn(container) {
     const canvasContainer = container?.querySelector?.('.excalidraw') ?? container;
-    if (!canvasContainer || canvasContainer.isConnected === false) return;
+    return canvasContainer;
+  }
+
+  function focusCanvas(canvasContainer) {
+    if (disposed || !canvasContainer || canvasContainer.isConnected === false) return;
     canvasContainer.focus?.();
   }
 
@@ -49,25 +51,48 @@ export function attachViewerContextMenuEscape({
     const editor = getEditor?.();
     const state = editor?.getAppState?.();
     if (!shouldDismissViewerContextMenu(event, state)) return;
+    const canvasContainer = canvasIn(container);
     event.preventDefault();
     editor.updateScene({
       appState: {contextMenu: null},
       captureUpdate,
     });
-    focusCanvas();
-    if (scheduledId !== null) cancelFocus(scheduledId);
-    scheduledId = scheduleFocus(() => {
-      scheduledId = null;
-      focusCanvas();
+    focusCanvas(canvasContainer);
+    if (scheduled !== null) {
+      if (scheduled.id !== null) cancelFocus(scheduled.id);
+      scheduled = null;
+    }
+    const pending = {id: null};
+    scheduled = pending;
+    pending.id = scheduleFocus(() => {
+      if (disposed || scheduled !== pending) return;
+      scheduled = null;
+      if (getEditor?.() !== editor || getContainer?.() !== container) return;
+      const currentState = editor?.getAppState?.();
+      if (
+        !currentState?.viewModeEnabled ||
+        currentState?.contextMenu ||
+        currentState?.openDialog
+      ) return;
+      const currentCanvas = canvasIn(container);
+      if (currentCanvas !== canvasContainer) return;
+      const activeElement = target?.activeElement;
+      if (
+        activeElement != null &&
+        activeElement !== canvasContainer &&
+        activeElement !== target?.body &&
+        activeElement !== target?.documentElement
+      ) return;
+      focusCanvas(canvasContainer);
     });
   }
 
   target.addEventListener('keydown', handleKeyDown);
   return () => {
     disposed = true;
-    if (scheduledId !== null) {
-      cancelFocus(scheduledId);
-      scheduledId = null;
+    if (scheduled !== null) {
+      if (scheduled.id !== null) cancelFocus(scheduled.id);
+      scheduled = null;
     }
     target.removeEventListener('keydown', handleKeyDown);
   };
