@@ -14,6 +14,8 @@ def classify(*, authorized, lookup, receipt_lineage, current_lineage_validated,
         return "unknown"
     if lookup == "unavailable":
         return "unknown"
+    if lookup == "incomplete_inventory" or not inventory_complete:
+        return "stop_escalate"
     if lookup == "matching":
         if receipt_lineage == "retired":
             return "historical_only"
@@ -24,8 +26,6 @@ def classify(*, authorized, lookup, receipt_lineage, current_lineage_validated,
         return "stop_escalate"
     if lookup == "no_match":
         return "unknown"  # No-match, especially across a DR gap, is not rollback.
-    if lookup == "incomplete_inventory" or not inventory_complete:
-        return "stop_escalate"
     return "stop_escalate"
 
 
@@ -56,6 +56,17 @@ class UnknownCommitTabletopTest(unittest.TestCase):
                                   receipt_lineage=None, current_lineage_validated=False,
                                   inventory_complete=True), "unknown")
         self.assertEqual(classify(authorized=True, lookup="incomplete_inventory",
+                                  receipt_lineage=None, current_lineage_validated=False,
+                                  inventory_complete=False), "stop_escalate")
+
+    def test_incomplete_inventory_escalates_even_with_matching_or_no_match_lookup(self):
+        self.assertEqual(classify(authorized=True, lookup="matching",
+                                  receipt_lineage="active", current_lineage_validated=True,
+                                  inventory_complete=False), "stop_escalate")
+        self.assertEqual(classify(authorized=True, lookup="matching",
+                                  receipt_lineage="active", current_lineage_validated=False,
+                                  inventory_complete=False), "stop_escalate")
+        self.assertEqual(classify(authorized=True, lookup="no_match",
                                   receipt_lineage=None, current_lineage_validated=False,
                                   inventory_complete=False), "stop_escalate")
 

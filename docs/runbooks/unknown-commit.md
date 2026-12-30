@@ -39,9 +39,10 @@ replay the operation into a document.
 
 ## Synthetic timelines
 
-All names and timestamps below are invented. The “operator view” is suitable
-for a customer-facing status update; restricted details stay in the authorized
-evidence record.
+All names and timestamps below are invented. This table contains restricted
+operator classifications and next steps; it is not customer-facing copy.
+Customer updates must use the redacted guidance in the Evidence boundary
+section below.
 
 | UTC | Synthetic event | Operator classification and next step |
 | --- | --- | --- |
