@@ -1,7 +1,7 @@
 """Offline checks for the '## T0 integration and handoff' section of docs/workstreams/T0.md.
 
 Stdlib only, repository-root relative, no network. Run from the repository root:
-    python3 -B -m unittest discover -s tests/verification -v
+    python3 -B -m unittest discover -s tests/verification -p test_t0_handoff.py -v
 For isolated Python, use the Git-checked bootstrap in the T0 qualification guide.
 Every check returns a list of error strings; mutation tests call checks on altered text.
 """
@@ -468,7 +468,7 @@ def check_operator_coverage(section):
     }
     required = (
         'python3 scripts/github-bootstrap/validate.py',
-        'python3 -m unittest discover -s tests/verification -v',
+        '"$VERIFICATION_PYTHON" -m unittest discover -s tests/verification -v',
         'python3 scripts/verification/check_licenses.py',
         'python3 scripts/verification/verify_requirements.py',
         'python3 scripts/verification/verify_architecture.py',

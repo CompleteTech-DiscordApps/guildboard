@@ -2,7 +2,7 @@
 
 Status: policy and an offline lockfile gate. It is not legal clearance, not independent review and not evidence that any shipped asset is licensed. A workflow step, `.github/workflows/license-policy.yml`, runs the gate on pull requests and on pushes to main that change a lockfile, the checker, the exceptions file or the workflow. That step exists, but its result is not recorded here and no native CI result is claimed. A PASS from the gate is not approval or legal clearance: the three committed canvas exceptions were decided by the coordinator on 2026-11-16 under delegated section authority, scoped to the research-only canvas fixture; they are not legal sign-off and need re-review before any product distribution. Discord, GoDaddy VPS and legal sign-off are out of scope.
 
-Gate: `python3 scripts/verification/check_licenses.py` (stdlib only; run from the repository root). Tests: `python3 -m unittest discover -s tests/verification -v`. Exceptions and verified license overrides: `docs/evidence/license-exceptions.json`.
+Gate: `python3 scripts/verification/check_licenses.py` (stdlib only; run from the repository root). Before running the full suite, [prepare and export `VERIFICATION_PYTHON`](workstreams/T0.md#operator-and-contributor-steps). Run `"$VERIFICATION_PYTHON" -m unittest discover -s tests/verification -v`. Exceptions and verified license overrides: `docs/evidence/license-exceptions.json`.
 
 The [draft #482 source evidence](research/license-source-evidence.md) records artifact-specific findings for future adoption and distribution review.
 

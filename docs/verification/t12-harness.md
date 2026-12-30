@@ -1,6 +1,6 @@
 # T12 offline fixture harness
 
-This foundation covers the fixture portion of [GB-T12.01.01.T1](https://github.com/CompleteTech-DiscordApps/guildboard/issues/392) under the [accepted T12 evidence contract](../specifications/GB-T12-S1-verification-evidence-contract.md). It uses Python's standard library. Run from the repository root on Linux with procfs mounted at `/proc`.
+This foundation covers the fixture portion of [GB-T12.01.01.T1](https://github.com/CompleteTech-DiscordApps/guildboard/issues/392) under the [accepted T12 evidence contract](../specifications/GB-T12-S1-verification-evidence-contract.md). It uses Python's standard library. Run from the repository root on Linux with procfs mounted at `/proc`. Before running the full suite, [prepare and export `VERIFICATION_PYTHON`](../workstreams/T0.md#operator-and-contributor-steps).
 
 ```sh
 python3 -m unittest discover -s tests/verification -p test_t12_fixture_harness.py -v
@@ -8,7 +8,7 @@ python3 -O -m unittest discover -s tests/verification -p test_t12_fixture_harnes
 python3 -m unittest discover -s tests/verification -p test_t12_worker_overlap.py -v
 python3 -O -m unittest discover -s tests/verification -p test_t12_worker_overlap.py -v
 python3 scripts/verification/run_offline_fixtures.py
-python3 -m unittest discover -s tests/verification -v
+"$VERIFICATION_PYTHON" -m unittest discover -s tests/verification -v
 python3 scripts/github-bootstrap/validate.py
 ```
 
