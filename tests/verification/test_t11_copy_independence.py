@@ -76,6 +76,21 @@ class CopyIndependenceTests(unittest.TestCase):
         self.assertEqual(result["items"][2]["status"], "unknown_domain")
         self.assertEqual(result["items"][2]["unknown_domain_locations"], ["opaque-location"])
 
+    def test_unknown_alias_prevents_known_domain_from_proving_independence(self):
+        for known_domain in ("region-b", "source-vps"):
+            with self.subTest(known_domain=known_domain):
+                copies = [copy for copy in complete_copies() if copy.item_id != "db"] + [
+                    CopyObservation("db", "cut-7", "remote-db", known_domain, True),
+                    CopyObservation("db", "cut-7", "remote-db", None, True),
+                ]
+                result = review_copy_independence(REQUIRED, copies, "source-vps")
+                database = result["items"][0]
+                self.assertFalse(result["recoverable"])
+                self.assertEqual(database["status"], "unknown_domain")
+                self.assertEqual(database["independent_locations"], [])
+                self.assertEqual(database["unknown_domain_locations"], ["remote-db"])
+                self.assertEqual(database["removed_source_locations"], [])
+
     def test_conflicting_alias_domain_evidence_is_unknown(self):
         copies = [
             CopyObservation("db", "cut-7", "shared-id", "source-vps", True),

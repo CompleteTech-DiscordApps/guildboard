@@ -77,8 +77,11 @@ def review_copy_independence(
             raise ValueError("invalid copy observation fields")
 
     by_location: dict[str, set[str]] = {}
+    unknown_domain_locations: set[str] = set()
     for copy in copies:
-        if copy.failure_domain is not None:
+        if copy.failure_domain is None:
+            unknown_domain_locations.add(copy.location_id)
+        else:
             by_location.setdefault(copy.location_id, set()).add(copy.failure_domain)
 
     results: list[dict[str, str]] = []
@@ -92,7 +95,9 @@ def review_copy_independence(
         removed = []
         for copy in readable:
             domains = by_location.get(copy.location_id, set())
-            if domains == {source_failure_domain}:
+            if copy.location_id in unknown_domain_locations:
+                unknown.append(copy.location_id)
+            elif domains == {source_failure_domain}:
                 removed.append(copy.location_id)
             elif len(domains) == 1 and source_failure_domain not in domains:
                 independent.append(copy.location_id)
