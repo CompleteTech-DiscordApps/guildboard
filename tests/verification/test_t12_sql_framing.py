@@ -77,6 +77,21 @@ class SqlFramingTests(unittest.TestCase):
         self.assertEqual(pipes.read_sizes, [4096, 4096, 4096])
         self.assertFalse(session.tainted)
 
+    def test_consecutive_marker_only_responses_return_empty_lists(self):
+        first, second = self.marker("a"), self.marker("b")
+        first_sql, second_sql = "SELECT 1 WHERE FALSE", "SELECT 2 WHERE FALSE"
+        responses = [first + b"\n", second + b"\n"]
+        for chunks in (responses, [b"".join(responses)]):
+            with self.subTest(reads=len(chunks)):
+                self.tokens = iter(["a" * 32, "b" * 32])
+                session, pipes = self.session(chunks)
+                self.assertEqual(session.query(first_sql), [])
+                self.assertEqual(session.query(second_sql), [])
+                self.assertEqual(bytes(pipes.written),
+                                 self.request(first_sql, first) + self.request(second_sql, second))
+                self.assertEqual(pipes.read_sizes, [4096] * len(chunks))
+                self.assertFalse(session.tainted)
+
     def test_response_ceiling_includes_marker_and_newlines(self):
         marker = self.marker("a")
         row = b"x" * (65536 - len(marker) - 2)
