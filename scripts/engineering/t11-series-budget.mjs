@@ -1,7 +1,5 @@
 import { OPERATIONAL_METRICS_V1 } from "../../apps/api/src/operational-metrics.ts";
 
-const MAX_SAFE = Number.MAX_SAFE_INTEGER;
-
 function ownRecord(value, name) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     throw new TypeError(`${name} must be an object`);
