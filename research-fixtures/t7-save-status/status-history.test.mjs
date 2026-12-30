@@ -120,4 +120,3 @@ test("context loss clears private history; labels never expose identity or note 
   assert.deepEqual(history.entries(), []);
   assert.equal(history.omitted(), 0);
 });
-
