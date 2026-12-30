@@ -23,6 +23,45 @@ class FenceControlTests(unittest.TestCase):
         self.assertEqual(set(result["boards"]), {("g-a", "board"), ("g-b", "board")})
         self.assertEqual(result["boards"][("g-a", "board")]["after"]["accepted"], 1)
         self.assertEqual(result["boards"][("g-b", "board")]["after"]["accepted"], 2)
+        self.assertEqual(result["independent_control_progress"], 1)
+
+    def test_control_progress_requires_post_fence_witness_and_other_guild(self):
+        cases = (
+            ("before", "g-b", 1),
+            ("ambiguous", "g-b", None),
+            ("same-guild", "g-a", 3),
+        )
+        for name, control_guild, control_witness in cases:
+            with self.subTest(name=name):
+                result = analyze(
+                    observations=[
+                        Observation("g-a", "hot", "affected-after", 3, "missing", 2),
+                        Observation(control_guild, "ctl", "control", control_witness,
+                                    "accepted", 2),
+                    ],
+                    fences=[Fence("g-a", "hot", 2, 2)],
+                    offered_schedule={
+                        ("g-a", "hot"): (Offer("affected-after", 3),),
+                        (control_guild, "ctl"): (Offer("control", control_witness),),
+                    },
+                )
+                self.assertEqual(result["independent_control_progress"], 0)
+                self.assertFalse(result["control_stalled"])
+
+    def test_no_post_fence_offer_is_not_a_stall(self):
+        result = analyze(
+            observations=[
+                Observation("g-a", "hot", "affected-before", 1, "accepted", 1),
+                Observation("g-b", "ctl", "control-after", 3, "accepted", 2),
+            ],
+            fences=[Fence("g-a", "hot", 2, 2)],
+            offered_schedule={
+                ("g-a", "hot"): (Offer("affected-before", 1),),
+                ("g-b", "ctl"): (Offer("control-after", 3),),
+            },
+        )
+        self.assertEqual(result["independent_control_progress"], 1)
+        self.assertFalse(result["control_stalled"])
 
     def test_fence_during_burst_distinguishes_old_refusal_and_prior_acceptance(self):
         result = analyze(
@@ -73,7 +112,7 @@ class FenceControlTests(unittest.TestCase):
             },
         )
         self.assertFalse(result["control_stalled"])
-        self.assertEqual(result["independent_control_progress"], 2)
+        self.assertEqual(result["independent_control_progress"], 1)
 
     def test_invalid_duplicate_or_unscoped_inputs_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "duplicate observation"):

@@ -176,20 +176,40 @@ def analyze(
     affected_progress = sum(
         partitions[scope]["after"]["accepted"] for scope in fence_by_scope
     )
-    control_progress = sum(
-        partition["after"]["accepted"]
-        for scope, partition in partitions.items()
-        if scope not in fence_by_scope
-    )
+    # A control is independent only when it belongs to another guild and its
+    # explicit ordering witness is after the fence. Keep the count scoped to
+    # each fence so a control for one fenced guild cannot validate another.
+    control_progress_by_fence: dict[Scope, int] = {}
+    for fence_scope, fence in fence_by_scope.items():
+        control_progress_by_fence[fence_scope] = sum(
+            1 for observation in observations
+            if observation.outcome == "accepted"
+            and observation.guild_id != fence.guild_id
+            and observation.ordering_witness is not None
+            and observation.ordering_witness > fence.ordering_witness
+        )
+    independent_control_progress = len({
+        (observation.scope, observation.observation_id)
+        for observation in observations
+        if observation.outcome == "accepted"
+        and observation.ordering_witness is not None
+        and any(
+            observation.guild_id != fence.guild_id
+            and observation.ordering_witness > fence.ordering_witness
+            for fence in fence_by_scope.values()
+        )
+    })
     stalled = any(
-        len(offered_schedule[scope]) > 0
+        any(offer.ordering_witness is not None
+            and offer.ordering_witness > fence_by_scope[scope].ordering_witness
+            for offer in offered_schedule[scope])
         and partitions[scope]["after"]["accepted"] == 0
-        and control_progress > 0
+        and control_progress_by_fence[scope] > 0
         for scope in fence_by_scope
     )
     return {
         "boards": boards,
         "affected_post_fence_progress": affected_progress,
-        "independent_control_progress": control_progress,
+        "independent_control_progress": independent_control_progress,
         "control_stalled": stalled,
     }
