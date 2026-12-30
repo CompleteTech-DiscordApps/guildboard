@@ -41,6 +41,32 @@ test('single point and zero-length runs produce a sensible dot', () => {
   close(bounds(repeated).maxX, 7);
 });
 
+test('near-equal neighbours collapse before segment construction', () => {
+  const cases = [
+    [
+      { x: 0, y: 0, radius: 2 },
+      { x: 5e-13, y: 0, radius: 2 },
+      { x: 10, y: 0, radius: 2 },
+    ],
+    [
+      { x: 0, y: 0, radius: 2 },
+      { x: 10, y: 0, radius: 2 },
+      { x: 10 + 5e-13, y: 0, radius: 2 },
+    ],
+    [
+      { x: 0, y: 0, radius: 2 },
+      { x: 5e-13, y: 0, radius: 2 },
+      { x: 5e-13, y: 10, radius: 2 },
+    ],
+  ];
+
+  for (const points of cases) {
+    const outline = buildPenOutline(points);
+    assert.ok(outline.length > 0);
+    assert.ok(outline.every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y)));
+  }
+});
+
 test('right-angle join stays within the capped miter distance', () => {
   const outline = buildPenOutline([
     { x: 0, y: 0, radius: 3 },

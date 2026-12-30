@@ -31,7 +31,7 @@ export function buildPenOutline(samples) {
       throw new RangeError('sample coordinates and radius must be finite and within bounds');
     }
     const last = points.at(-1);
-    if (last && last.x === sample.x && last.y === sample.y) {
+    if (last && Math.hypot(last.x - sample.x, last.y - sample.y) <= EPSILON) {
       last.radius = Math.max(last.radius, sample.radius);
     } else {
       points.push({ x: sample.x, y: sample.y, radius: sample.radius });
