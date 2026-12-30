@@ -60,7 +60,7 @@ function flattenCapture(capture) {
       ...Object.fromEntries(Object.entries(viewport).map(([k, v]) => [`viewport.${k}`, v])),
       ...Object.fromEntries(Object.entries(appState).map(([k, v]) => [`appState.${k}`, v])),
     },
-    unknown: Object.keys(capture.appState).filter(key => !APP_STATE_SET.has(key)).map(key => `appState.${key}`),
+    unknown: Object.keys(capture.appState).filter(key => !APP_STATE_SET.has(key) && !VIEWPORT_SET.has(key)).map(key => `appState.${key}`),
   };
 }
 
@@ -129,7 +129,7 @@ export function compareCanvasEditorStateCapture({input, captures} = {}) {
 export async function collectCanvasEditorStateDiff(page, frame = () => Promise.resolve()) {
   if (!page || typeof page.evaluate !== 'function') throw new TypeError('an open fixture page is required');
   await frame();
-  const captures = await page.evaluate(async () => {
+  const captures = await page.evaluate(async ({viewportFields, appStateFields}) => {
     const editor = window.editor;
     const api = window.assetSerialization;
     if (!editor || !api || typeof api.serializeAsJSON !== 'function' || typeof api.loadFromBlob !== 'function') {
@@ -140,12 +140,12 @@ export async function collectCanvasEditorStateDiff(page, frame = () => Promise.r
       viewport: {},
       appState: {},
     };
-    for (const key of VIEWPORT_FIELDS) {
+    for (const key of viewportFields) {
       if (!Object.hasOwn(state, key)) continue;
       const value = state[key];
       input.viewport[key] = key === 'zoom' && value && typeof value === 'object' ? value.value : value;
     }
-    for (const key of APP_STATE_FIELDS) {
+    for (const key of appStateFields) {
       if (!Object.hasOwn(state, key)) continue;
       const value = state[key];
       input.appState[key] = key === 'activeTool' && value && typeof value === 'object' ? value.type : value;
@@ -154,12 +154,21 @@ export async function collectCanvasEditorStateDiff(page, frame = () => Promise.r
       const json = api.serializeAsJSON(editor.getSceneElements(), state, editor.getFiles(), type);
       const serialized = JSON.parse(json);
       const loaded = await api.loadFromBlob(new Blob([json], {type: 'application/json'}), null, null);
+      const captureState = appState => ({
+        viewport: Object.fromEntries(viewportFields.filter(key => Object.hasOwn(appState, key)).map(key => [
+          key,
+          key === 'zoom' && appState[key] && typeof appState[key] === 'object' ? appState[key].value : appState[key],
+        ])),
+        appState: Object.fromEntries(Object.entries(appState).filter(([key]) => !viewportFields.includes(key))),
+      });
+      const serializedCapture = captureState(serialized.appState);
+      const loadedCapture = captureState(loaded.appState);
       return {
-        serialized: JSON.stringify({viewport: serialized.appState, appState: serialized.appState}),
-        loaded: {viewport: loaded.appState, appState: loaded.appState},
+        serialized: JSON.stringify(serializedCapture),
+        loaded: loadedCapture,
       };
     };
     return {input, local: await roundTrip('local'), database: await roundTrip('database')};
-  });
+  }, {viewportFields: [...VIEWPORT_FIELDS], appStateFields: [...APP_STATE_FIELDS]});
   return compareCanvasEditorStateCapture({input: captures.input, captures});
 }

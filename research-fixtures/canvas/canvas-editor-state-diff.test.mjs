@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compareCanvasEditorStateCapture} from './canvas-editor-state-diff.mjs';
+import {runInNewContext} from 'node:vm';
+import {collectCanvasEditorStateDiff, compareCanvasEditorStateCapture} from './canvas-editor-state-diff.mjs';
 
 const input = Object.freeze({
   viewport: Object.freeze({scrollX: 0, scrollY: -12, zoom: 1}),
@@ -143,4 +144,47 @@ test('does not reuse classifications across independent runs', () => {
   assert.deepEqual(stage(secondResult, 'local', 'serialized').changed, []);
   assert.deepEqual(stage(secondResult, 'local', 'serialized').preserved,
     ['appState.activeTool', 'appState.isLoading', 'appState.openMenu', 'appState.selectedElementIds', 'appState.theme', 'viewport.scrollX', 'viewport.scrollY', 'viewport.zoom']);
+});
+
+test('collector passes field lists into the isolated page and separates viewport from app state', async () => {
+  const state = {
+    scrollX: 8,
+    scrollY: -4,
+    zoom: {value: 1.25},
+    activeTool: {type: 'selection'},
+    selectedElementIds: {},
+    theme: 'dark',
+    isLoading: false,
+    openMenu: null,
+    currentItemFontFamily: 3,
+  };
+  const editor = {
+    getAppState: () => state,
+    getSceneElements: () => [],
+    getFiles: () => ({}),
+  };
+  const assetSerialization = {
+    serializeAsJSON: (_elements, appState) => JSON.stringify({appState}),
+    loadFromBlob: async blob => JSON.parse(await blob.text()),
+  };
+  const page = {
+    evaluate: (fn, argument) => runInNewContext(`(${fn.toString()})(argument)`, {
+      argument,
+      Blob,
+      window: {editor, assetSerialization},
+    }),
+  };
+
+  const result = await collectCanvasEditorStateDiff(page);
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.unknownFields.input, []);
+  assert.deepEqual(result.unknownFields.local, ['appState.currentItemFontFamily']);
+  assert.deepEqual(result.unknownFields.database, ['appState.currentItemFontFamily']);
+  for (const path of ['local', 'database']) {
+    assert.deepEqual(stage(result, path, 'serialized').changed, []);
+    assert.deepEqual(stage(result, path, 'loaded').changed, []);
+    assert.ok(stage(result, path, 'serialized').preserved.includes('viewport.scrollX'));
+    assert.ok(stage(result, path, 'serialized').preserved.includes('viewport.scrollY'));
+    assert.ok(stage(result, path, 'serialized').preserved.includes('viewport.zoom'));
+  }
 });
