@@ -103,3 +103,59 @@ test("invalid windows and caller-controlled accessors fail closed without runnin
   const proxy = new Proxy({}, { ownKeys() { throw new Error("opaque"); } });
   assert.deepEqual(reconcile(proxy).reasons, ["invalid_input"]);
 });
+
+test("rejected safety and ordinary observations are recorder loss even with matching counters", () => {
+  for (const safety of [false, true]) {
+    const report = reconcile(base(
+      [expected(50, "api", "rejected", safety)], [], { api: counters({ rejected: 1 }) },
+    ));
+    assert.equal(report.coverage, "unknown");
+    assert.deepEqual(report.reasons, ["rejected_observation"]);
+  }
+});
+
+test("array entries are bounded own data properties and iteration hooks never run", () => {
+  for (const field of ["expected", "deliveries"]) {
+    let calls = 0;
+    const accessor = [];
+    Object.defineProperty(accessor, "0", { get() { calls++; return expected(1); } });
+    const input = base([], [], {});
+    input[field] = accessor;
+    assert.deepEqual(reconcile(input).reasons, ["invalid_input"]);
+    assert.equal(calls, 0);
+
+    const iterator = [];
+    iterator[Symbol.iterator] = function* () { calls++; yield expected(1); };
+    input[field] = iterator;
+    assert.deepEqual(reconcile(input).reasons, ["invalid_input"]);
+    assert.equal(calls, 0);
+
+    input[field] = new Proxy([], { getPrototypeOf() { calls++; return Array.prototype; } });
+    assert.deepEqual(reconcile(input).reasons, ["invalid_input"]);
+    assert.equal(calls, 0);
+    input[field] = new Array(4097);
+    assert.deepEqual(reconcile(input).reasons, ["invalid_input"]);
+    input[field] = new Array(1);
+    assert.deepEqual(reconcile(input).reasons, ["invalid_input"]);
+  }
+});
+
+test("non-enumerable component counters contribute loss evidence", () => {
+  const accounting = {};
+  Object.defineProperty(accounting, "api", {
+    value: counters({ saturated: 1, deliveryUnknown: true }),
+  });
+  const report = reconcile(base([], [], accounting));
+  assert.equal(report.coverage, "unknown");
+  assert.deepEqual(report.reasons, ["saturation", "unknown_delivery"]);
+});
+
+test("windows require real UTC calendar dates", () => {
+  for (const invalid of ["2026-02-30T10:00:00Z", "2026-02-29T10:00:00.000Z", "2026-12-29T24:00:00Z"]) {
+    assert.deepEqual(reconcile({ ...base([], [], {}), startUtc: invalid }).reasons, ["invalid_input"]);
+    assert.deepEqual(reconcile({ ...base([], [], {}), endUtc: invalid }).reasons, ["invalid_input"]);
+  }
+  assert.equal(reconcile({
+    ...base([], [], {}), startUtc: "2024-02-29T00:00:00Z", endUtc: "2024-02-29T00:00:00.001Z",
+  }).coverage, "complete");
+});

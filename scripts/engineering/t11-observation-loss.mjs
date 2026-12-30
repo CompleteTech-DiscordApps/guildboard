@@ -1,3 +1,5 @@
+import { types } from "node:util";
+
 const LIMIT = 4096;
 const COMPONENTS = new Set([
   "activity",
@@ -15,7 +17,7 @@ const ID = /^[a-f0-9]{32}$/;
 const UTC = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/;
 
 function record(value, keys) {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  if (value === null || typeof value !== "object" || types.isProxy(value) || Array.isArray(value)) return false;
   const proto = Object.getPrototypeOf(value);
   if (proto !== Object.prototype && proto !== null) return false;
   const own = Reflect.ownKeys(value);
@@ -32,12 +34,27 @@ function safeCount(value) {
   return Number.isSafeInteger(value) && value >= 0 && value <= LIMIT;
 }
 
+function arrayValues(value) {
+  if (types.isProxy(value) || !Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype ||
+      Object.hasOwn(value, Symbol.iterator) || value.length > LIMIT) return null;
+  const values = [];
+  for (let i = 0; i < value.length; i++) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, String(i));
+    if (!descriptor || !Object.hasOwn(descriptor, "value")) return null;
+    values.push(descriptor.value);
+  }
+  return values;
+}
+
 function validWindow(startUtc, endUtc) {
   if (typeof startUtc !== "string" || typeof endUtc !== "string") return false;
   if (!UTC.test(startUtc) || !UTC.test(endUtc)) return false;
   const start = Date.parse(startUtc);
   const end = Date.parse(endUtc);
-  return Number.isFinite(start) && Number.isFinite(end) && start < end;
+  const canonical = (value) => value.length === 20 ? value.replace("Z", ".000Z") : value;
+  return Number.isFinite(start) && Number.isFinite(end) &&
+    new Date(start).toISOString() === canonical(startUtc) &&
+    new Date(end).toISOString() === canonical(endUtc) && start < end;
 }
 
 const result = (reasons, counts) => Object.freeze({
@@ -53,17 +70,16 @@ function reconcile(input) {
   if (
     !record(input, ["startUtc", "endUtc", "expected", "accounting", "deliveries"]) ||
     !validWindow(input.startUtc, input.endUtc) ||
-    !Array.isArray(input.expected) ||
-    !Array.isArray(input.deliveries) ||
-    !record(input.accounting, [...COMPONENTS]) ||
-    input.expected.length > LIMIT ||
-    input.deliveries.length > LIMIT
+    !record(input.accounting, [...COMPONENTS])
   ) {
     return result(["invalid_input"], empty);
   }
+  const expectedItems = arrayValues(input.expected);
+  const deliveryItems = arrayValues(input.deliveries);
+  if (!expectedItems || !deliveryItems) return result(["invalid_input"], empty);
 
   const totals = {
-    expected: input.expected.length,
+    expected: expectedItems.length,
     admitted: 0,
     sampled: 0,
     rejected: 0,
@@ -81,7 +97,7 @@ function reconcile(input) {
     totals[outcome]++;
   };
 
-  for (const item of input.expected) {
+  for (const item of expectedItems) {
     if (
       !record(item, ["id", "component", "outcome", "safety"]) ||
       typeof item.id !== "string" ||
@@ -96,12 +112,13 @@ function reconcile(input) {
     if (expectedById.has(item.id)) reasons.push("duplicate_expected");
     else expectedById.set(item.id, item);
     if (item.safety && item.outcome === "sampled") reasons.push("safety_sampling");
+    if (item.outcome === "rejected") reasons.push("rejected_observation");
     addExpected(item.component, item.outcome);
   }
 
   const seen = new Set();
   const deliveredByComponent = new Map();
-  for (const delivery of input.deliveries) {
+  for (const delivery of deliveryItems) {
     if (
       !record(delivery, ["id", "component"]) ||
       typeof delivery.id !== "string" ||
@@ -125,7 +142,7 @@ function reconcile(input) {
     if (item.outcome === "admitted" && !seen.has(item.id)) reasons.push("missing_delivery");
   }
 
-  const allComponents = new Set([...byComponent.keys(), ...Object.keys(input.accounting)]);
+  const allComponents = new Set([...byComponent.keys(), ...Reflect.ownKeys(input.accounting)]);
   for (const component of allComponents) {
     const actual = input.accounting[component];
     const expected = byComponent.get(component) ?? { admitted: 0, sampled: 0, rejected: 0 };
