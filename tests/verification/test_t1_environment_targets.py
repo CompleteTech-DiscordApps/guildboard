@@ -50,6 +50,39 @@ class EnvironmentTargetTests(unittest.TestCase):
                             and item['kind'] == 'api'
                             for item in result['unexpected']))
 
+    def test_mixed_case_shared_host_is_reported_canonically_and_matches_expectation(self):
+        envs = [
+            environment('dev', 'Shared.Example.test', '/dev'),
+            environment('stage', 'shared.example.test', '/stage'),
+        ]
+        result = targets.analyze(fixture(envs))
+        api = next(item for item in result['unexpected'] if item['kind'] == 'api')
+        self.assertEqual(api['type'], 'shared_host_distinct_directories')
+        self.assertEqual(api['host'], 'shared.example.test')
+        expected = [{'kind': 'api', 'host': 'SHARED.EXAMPLE.TEST',
+                     'directories': ['/dev/api', '/stage/api'],
+                     'environments': ['dev', 'stage'],
+                     'type': 'shared_host_distinct_directories'}]
+        matched = targets.analyze(fixture(envs, expected))
+        self.assertFalse(any(item['kind'] == 'api' for item in matched['unexpected']))
+        self.assertEqual(matched['unused_expectations'], [])
+
+    def test_mixed_case_exact_reuse_is_reported_canonically_and_matches_expectation(self):
+        envs = [
+            environment('dev', 'Shared.Example.test'),
+            environment('stage', 'shared.example.test'),
+        ]
+        result = targets.analyze(fixture(envs))
+        api = next(item for item in result['unexpected'] if item['kind'] == 'api')
+        self.assertEqual(api['type'], 'exact_reuse')
+        self.assertEqual(api['host'], 'shared.example.test')
+        expected = [{'kind': 'api', 'host': 'SHARED.EXAMPLE.TEST',
+                     'directories': ['/api'], 'environments': ['dev', 'stage'],
+                     'type': 'exact_reuse'}]
+        matched = targets.analyze(fixture(envs, expected))
+        self.assertFalse(any(item['kind'] == 'api' for item in matched['unexpected']))
+        self.assertEqual(matched['unused_expectations'], [])
+
     def test_shared_host_expectation_matches_exact_environment_and_directories(self):
         envs = [environment('dev', 'shared.example.test', '/dev'),
                 environment('stage', 'shared.example.test', '/stage')]

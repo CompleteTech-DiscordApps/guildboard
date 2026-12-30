@@ -34,11 +34,11 @@ def object_pairs(pairs):
 
 def _destination(value):
     host, separator, directory = value.partition('/')
-    return host, ('/' + directory) if separator else ''
+    return host.lower(), ('/' + directory) if separator else ''
 
 
 def _expected_key(item):
-    return (item['type'], item['kind'], item['host'],
+    return (item['type'], item['kind'], item['host'].lower(),
             tuple(item['directories']), tuple(item['environments']))
 
 
@@ -60,14 +60,15 @@ def _validate_expected(items, labels):
         require(isinstance(item['kind'], str) and
                 item['kind'] in preflight.KINDS | {'other'},
                 'invalid expectation kind')
-        require(isinstance(item['host'], str) and
-                preflight.target(item['host']), 'invalid expectation host')
+        host = item['host']
+        require(isinstance(host, str) and
+                preflight.target(host.lower()), 'invalid expectation host')
         require('/' not in item['host'], 'expectation host must not include a directory')
         directories = item['directories']
         require(isinstance(directories, list) and directories and
                 all(isinstance(path, str) and
                     (path == '' or (path.startswith('/') and
-                     preflight.target(item['host'] + path))) for path in directories),
+                    preflight.target(host.lower() + path))) for path in directories),
                 'invalid expectation directories')
         require(directories == sorted(set(directories)),
                 'expectation directories must be unique and sorted')
