@@ -2,17 +2,22 @@
 
 The pull request workflow scans the checked-out source with Gitleaks 8.24.2,
 runs Semgrep 1.140.0 (with Pydantic 2.12.5 pinned for compatibility) with the two rules in the runner (dynamic evaluation and
-selected shell calls), and audits the root and canvas lockfiles at low severity
-and above. This is a small static rule set, not a comprehensive security review.
+selected shell calls), and audits the root, canvas and database lockfiles at low
+severity and above. This is a small static rule set, not a comprehensive security review.
 The runner captures output and emits only counts and SHA-256 finding fingerprints;
 scanner failures, invalid reports and expired exceptions fail the job. Four exact, expiring secret-scan exceptions cover a published hash, two synthetic configuration fixtures and recovery-contract prose. A proposed exception must name the scanner and exact
 fingerprint, give a reason and ISO expiry, and receive appropriate review. The
 expiry is inclusive. Do not put secret values in an exception or its rationale.
 The fingerprints include the full scanner finding, so changes to its details can
-invalidate an exception. Root and canvas exceptions are distinct.
+invalidate an exception. Audit exceptions apply only to the named scope:
+`audit-root`, `audit-canvas` or `audit-database`.
 
 Gitleaks scans the checkout's files rather than full Git history. Its default
-exclusions and Semgrep's default file selection apply. The runner rejects checkout .semgrepignore files and disables inline Semgrep suppressions and rule-ID rewriting. The runner explicitly uses the pinned Gitleaks built-in profile, rejects a root .gitleaksignore and ignores inline allow comments. It rejects project .npmrc files at the root and canvas paths, isolates user/global npm configuration, and requests all dependency types from the public npm registry using lockfiles. Each audit requires regular local `package.json` and `package-lock.json` files
+exclusions and Semgrep's default file selection apply. The runner rejects checkout .semgrepignore files and disables inline Semgrep suppressions and rule-ID rewriting. The runner explicitly uses the pinned Gitleaks built-in profile, rejects a root .gitleaksignore and ignores inline allow comments. Each audit rejects project `.npmrc` files or symlinks at the repository root.
+The canvas audit also rejects them in `research-fixtures` and `research-fixtures/canvas`,
+and the database audit rejects them in `database`. The runner isolates user/global
+npm configuration and requests all dependency types from the public npm registry
+using lockfiles. Each audit requires regular local `package.json` and `package-lock.json` files
 and passes the absolute project directory as `--prefix` so npm cannot select a
 parent workspace. Symlinks in either input path are rejected. Each audit rejects an `npm-shrinkwrap.json` file or symlink in its project directory because npm gives it precedence over `package-lock.json`. Scanner installation and npm audit
 need network access; tools and actions are version pinned, but the scanners'
