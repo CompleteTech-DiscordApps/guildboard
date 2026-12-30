@@ -30,9 +30,7 @@ async function executeSchedule(asynchronous, chunks) {
   const checkpoints = [];
   let elapsed = 0;
   for (const amount of chunks) {
-    const fired = asynchronous
-      ? await clock.advanceByAsync(amount)
-      : clock.advanceBy(amount);
+    const fired = asynchronous ? await clock.advanceByAsync(amount) : clock.advanceBy(amount);
     elapsed += amount;
     checkpoints.push({
       elapsed,
