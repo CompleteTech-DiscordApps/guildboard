@@ -46,7 +46,9 @@ export function distributeSelection(scene, selectedIds, axis, bounds) {
     if (!SHAPES.has(element.type)) return invalid("unsupported-element");
     if (element.angle !== undefined && element.angle !== 0) return invalid("rotated-element");
     if ((Array.isArray(element.groupIds) && element.groupIds.length > 0) ||
-        element.startBinding != null || element.endBinding != null) {
+        element.startBinding != null || element.endBinding != null ||
+        element.boundTextId != null || element.containerId != null ||
+        (Array.isArray(element.boundElements) && element.boundElements.length > 0)) {
       return invalid("group-or-binding");
     }
     selected.push({ element, sceneIndex: positions.get(id) });

@@ -114,6 +114,9 @@ test("groups and bindings are rejected as a unit", () => {
   for (const extra of [
     { groupIds: ["group-1"] },
     { startBinding: { elementId: "target" } },
+    { boundTextId: "sticky-text" },
+    { containerId: "sticky-rectangle" },
+    { boundElements: [{ id: "sticky-text", type: "text" }] },
   ]) {
     const scene = base.map((item) => item.id === "b" ? { ...item, ...extra } : item);
     const before = structuredClone(scene);
