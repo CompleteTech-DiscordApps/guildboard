@@ -11,16 +11,12 @@ const out = mkdtempSync(path.join(os.tmpdir(), "gb-board-count-"));
 after(() => rmSync(out, { recursive: true, force: true }));
 writeFileSync(path.join(out, "package.json"), '{"type":"module"}');
 const localCompiler = path.resolve("node_modules/typescript/lib/tsc.js");
-const installedCompiler = path.join(
-  os.homedir(),
-  "tools/belts/node_modules/typescript/lib/tsc.js",
-);
+const installedCompiler = path.join(os.homedir(), "tools/belts/node_modules/typescript/lib/tsc.js");
 const compilerPath = existsSync(localCompiler) ? localCompiler : installedCompiler;
 const ts = createRequire(import.meta.url)(path.join(path.dirname(compilerPath), "typescript.js"));
-const compiled = ts.transpileModule(
-  readFileSync("apps/api/src/limits-profile.ts", "utf8"),
-  { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } },
-);
+const compiled = ts.transpileModule(readFileSync("apps/api/src/limits-profile.ts", "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+});
 writeFileSync(path.join(out, "limits-profile.js"), compiled.outputText);
 const { LIMITS_V1, evaluateBoardSize } = await import(
   pathToFileURL(path.join(out, "limits-profile.js"))
@@ -70,7 +66,9 @@ test("complete element sets reject missing and duplicate identities", () => {
 });
 
 test("a compound replace fits at capacity and recounts the final projection", () => {
-  const before = Array.from({ length: LIMITS_V1.boardElements }, (_, index) => live(`old-${index}`));
+  const before = Array.from({ length: LIMITS_V1.boardElements }, (_, index) =>
+    live(`old-${index}`),
+  );
   const after = [...before.slice(1), live("replacement")];
   const result = evaluate(before, after);
 
@@ -80,10 +78,10 @@ test("a compound replace fits at capacity and recounts the final projection", ()
 });
 
 test("a net reduction from an oversized synthetic board is accepted", () => {
-  const before = Array.from({ length: LIMITS_V1.boardElements + 2 }, (_, index) => live(`oversized-${index}`));
-  const after = before.map((element, index) =>
-    index < 2 ? deleted(element.id) : element,
+  const before = Array.from({ length: LIMITS_V1.boardElements + 2 }, (_, index) =>
+    live(`oversized-${index}`),
   );
+  const after = before.map((element, index) => (index < 2 ? deleted(element.id) : element));
   const result = evaluate(before, after);
 
   assert.deepEqual(result.decision, { ok: true });
@@ -129,7 +127,9 @@ test("a failed batch member rolls back all earlier staged members", () => {
 });
 
 test("two writers are recomputed against the first accepted full projection", () => {
-  const before = Array.from({ length: LIMITS_V1.boardElements - 1 }, (_, index) => live(`slot-${index}`));
+  const before = Array.from({ length: LIMITS_V1.boardElements - 1 }, (_, index) =>
+    live(`slot-${index}`),
+  );
   const firstAccepted = [...before, live("writer-a")];
   const secondFromOriginal = [...before, live("writer-b")];
 
