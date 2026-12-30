@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { summarizeSyntheticJourneyCoverageV1 } from "../../scripts/engineering/t11-synthetic-journey-coverage.mjs";
+import { evaluateSyntheticJourneyWindowsV1 } from "../../scripts/engineering/t11-synthetic-journey-windows.mjs";
 
 const noExclusions = () => ({ authorizationDenied: 0, abuse: 0, outOfProfile: 0 });
 const input = (overrides = {}) => ({
-  journey: "board-open",
+  journey: "board_open",
   good: 0,
   bad: 0,
   eligibleUnknown: 0,
@@ -23,6 +24,43 @@ test("eligible unknown outcomes widen exact bounds and prevent a complete result
   assert.equal(result.eligible, 5);
   assert.equal(result.unknownEligibility, 3);
   assert.equal(result.complete, false);
+});
+
+test("coverage output joins the window evaluator using the canonical board_open journey", () => {
+  const coverage = summarizeSyntheticJourneyCoverageV1(input({ good: 18, bad: 2 }));
+  assert.equal(coverage.journey, "board_open");
+  assert.equal(
+    summarizeSyntheticJourneyCoverageV1(input({ journey: "board-open", good: 18, bad: 2 })),
+    undefined,
+  );
+
+  const evaluated = evaluateSyntheticJourneyWindowsV1([
+    {
+      profile: "pilot",
+      journey: coverage.journey,
+      start: 0,
+      eligible: coverage.eligible,
+      bad: coverage.bad,
+      complete: coverage.complete,
+    },
+    {
+      profile: "pilot",
+      journey: coverage.journey,
+      start: 5 * 60_000,
+      eligible: coverage.eligible,
+      bad: coverage.bad,
+      complete: coverage.complete,
+    },
+  ]);
+
+  assert.deepEqual(evaluated.series[0], {
+    profile: "pilot",
+    journey: "board_open",
+    rateStreak: 2,
+    coverageStreak: 0,
+    ratePage: true,
+    coverageIncident: false,
+  });
 });
 
 test("unknown eligibility and excluded reasons stay outside the eligible denominator", () => {

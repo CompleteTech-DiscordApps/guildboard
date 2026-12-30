@@ -26,7 +26,7 @@ export function summarizeSyntheticJourneyCoverageV1(input) {
   const eligibleUnknown = ownValue(input, "eligibleUnknown");
   const unknownEligibility = ownValue(input, "unknownEligibility");
   const excluded = ownValue(input, "excluded");
-  if (journey !== "board-open" && journey !== "edit") return undefined;
+  if (journey !== "board_open" && journey !== "edit") return undefined;
   if (![good, bad, eligibleUnknown, unknownEligibility].every(isCount)) return undefined;
   if (!isRecord(excluded)) return undefined;
 
