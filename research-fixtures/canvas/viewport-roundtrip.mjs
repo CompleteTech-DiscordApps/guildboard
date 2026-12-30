@@ -86,4 +86,3 @@ export function compareViewportRoundTrip({before, after, tolerance = 0} = {}) {
     withinTolerance: driftDistance <= tolerance,
   };
 }
-

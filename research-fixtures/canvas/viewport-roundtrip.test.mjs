@@ -92,4 +92,3 @@ test('rejects invalid zoom scales, tolerance, and nonfinite coordinates', () => 
     assert.throws(() => compareViewportRoundTrip({before: observation, after: observation, tolerance}), RangeError);
   }
 });
-
