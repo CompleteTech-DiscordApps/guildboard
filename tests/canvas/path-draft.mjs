@@ -60,6 +60,7 @@ export function createPathDraft(samples, template, { cancelled = false } = {}) {
     y: minY,
     width,
     height,
+    angle: 0,
     points,
   };
   if (!validateElementV1(element)) return failure("INVALID_CANDIDATE");

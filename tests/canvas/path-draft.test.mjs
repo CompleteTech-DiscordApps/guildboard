@@ -66,6 +66,20 @@ test("preserves path order for reversed and repeated points and reconstructs wor
   assert.deepEqual(reversed.element.points, [[5, 3], [0, 0], [0, 0], [7, 7]]);
 });
 
+test("uses sampled board-space direction when the template has a rotation", () => {
+  const samples = [[0, 0], [10, 0]];
+  const rotatedTemplate = { ...template("line"), angle: Math.PI / 2 };
+  const result = createPathDraft(samples, rotatedTemplate);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.element.angle, 0);
+  assert.deepEqual(result.element.points, [[0, 0], [10, 0]]);
+  assert.deepEqual(
+    result.element.points.map(([x, y]) => [x + result.element.x, y + result.element.y]),
+    samples,
+  );
+});
+
 test("does not mutate caller samples or template", () => {
   const samples = [[-5, 9], [3, -4]];
   const identity = template("arrow");
