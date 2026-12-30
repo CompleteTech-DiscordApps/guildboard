@@ -10,8 +10,22 @@ class LocalElement {
     this.attributes = new Map();
     this.listeners = new Map();
     this.parentNode = null;
-    this.disabled = false;
+    this._disabled = false;
     this.textContent = "";
+  }
+  get disabled() { return this._disabled; }
+  set disabled(value) {
+    this._disabled = value;
+    if (value && this.ownerDocument.activeElement === this) this.ownerDocument.activeElement = null;
+  }
+  contains(node) { return this === node || this.children.some((child) => child.contains(node)); }
+  insertBefore(node, reference) {
+    if (node.parentNode) node.parentNode.removeChild(node);
+    const index = reference === null ? this.children.length : this.children.indexOf(reference);
+    if (index < 0) throw new Error("reference is not a child");
+    this.children.splice(index, 0, node);
+    node.parentNode = this;
+    return node;
   }
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
@@ -24,6 +38,7 @@ class LocalElement {
   }
   removeChild(node) {
     const index = this.children.indexOf(node);
+    if (node.contains(this.ownerDocument.activeElement)) this.ownerDocument.activeElement = null;
     if (index !== -1) this.children.splice(index, 1);
     node.parentNode = null;
     return node;
@@ -143,7 +158,7 @@ test("a pending request keeps the received order visible until accepted refresh"
   assert.match(text(control.element.children[3]), /position 1 of 3/);
 });
 
-test("an intervening remote reorder preserves active identity and the pending request", () => {
+test("an intervening remote reorder preserves row identity and the pending request", () => {
   const calls = [];
   const { control } = makeControl(items(["a", "Alpha"], ["b", "Beta"], ["c", "Gamma"]), (request) => calls.push(request));
   bindIds(control, { Alpha: "a", Beta: "b", Gamma: "c" });
@@ -154,7 +169,7 @@ test("an intervening remote reorder preserves active identity and the pending re
   control.refresh(items(["c", "Gamma"], ["b", "Beta"], ["a", "Alpha"]));
   bindIds(control, { Alpha: "a", Beta: "b", Gamma: "c" });
   assert.equal(row(control, "b"), beta);
-  assert.equal(control.element.ownerDocument.activeElement, beta.children[2]);
+  assert.equal(control.element.ownerDocument.activeElement, control.element);
   assert.deepEqual(rows(control).map((entry) => entry.layerId), ["c", "b", "a"]);
   assert.match(text(control.element.children[3]), /Waiting for confirmation/);
   assert.ok(itemRows(control).every(({ earlier, later }) => earlier.disabled && later.disabled));
@@ -187,7 +202,7 @@ test("target disappearance cancels its pending request and reports why", () => {
   assert.equal(calls.length, 1);
 });
 
-test("viewer mode disables requests and cancels a pending editor request", () => {
+test("viewer mode disables requests and retains correlation for late outcomes", () => {
   const calls = [];
   const { control } = makeControl(items(["a", "Alpha"], ["b", "Beta"]), (request) => calls.push(request));
   bindIds(control, { Alpha: "a", Beta: "b" });
@@ -200,9 +215,59 @@ test("viewer mode disables requests and cancels a pending editor request", () =>
   itemRows(control)[0].later.click();
   assert.equal(calls.length, 1);
   control.setMode("viewer");
-  assert.match(text(control.element.children[3]), /stopped because the board is now read only/);
+  assert.match(text(control.element.children[3]), /Waiting for confirmation/);
+  itemRows(control)[0].later.click();
+  assert.equal(calls.length, 1);
+  control.refresh(items(["b", "Beta"], ["a", "Alpha"]), { requestId: "unrelated", accepted: true });
+  assert.match(text(control.element.children[3]), /Waiting for confirmation/);
+  control.refresh(items(["b", "Beta"], ["a", "Alpha"]), { requestId: calls[0].requestId, accepted: true });
+  assert.match(text(control.element.children[3]), /Move confirmed.*position 2 of 2/);
+  assert.ok(itemRows(control).every(({ earlier, later }) => earlier.disabled && later.disabled));
 });
 
 function describe(item) {
   return item ? `“${item.label}” (position ${item.index})` : "the layer";
 }
+
+
+test("refresh preserves or redirects focus when rows move, disappear, or become disabled", () => {
+  const initial = items(["a", "Alpha"], ["b", "Beta"], ["c", "Gamma"]);
+  const { control, document } = makeControl(initial);
+  const betaLater = itemRows(control)[1].later;
+  betaLater.focus();
+  control.refresh(items(["b", "Beta"], ["a", "Alpha"], ["c", "Gamma"]));
+  assert.equal(document.activeElement, betaLater);
+  control.refresh(initial);
+  const betaEarlier = itemRows(control)[1].earlier;
+  betaEarlier.focus();
+  control.refresh(initial);
+  assert.equal(document.activeElement, betaEarlier);
+  control.refresh(items(["b", "Beta"], ["a", "Alpha"], ["c", "Gamma"]));
+  assert.equal(document.activeElement, itemRows(control)[0].later);
+  const alphaEarlier = itemRows(control)[1].earlier;
+  alphaEarlier.focus();
+  control.refresh(items(["a", "Alpha"], ["c", "Gamma"], ["b", "Beta"]));
+  assert.equal(document.activeElement, itemRows(control)[0].later);
+  itemRows(control)[2].earlier.focus();
+  control.refresh(items(["a", "Alpha"], ["c", "Gamma"]));
+  assert.equal(document.activeElement, itemRows(control)[0].later);
+  control.setMode("viewer");
+  assert.equal(document.activeElement, control.element);
+});
+
+test("viewer mode announces a late denial and releases the pending request", () => {
+  const calls = [];
+  const initial = items(["a", "Alpha"], ["b", "Beta"]);
+  const { control } = makeControl(initial, (request) => calls.push(request));
+  itemRows(control)[0].later.click();
+  control.setMode("viewer");
+  control.setMode("editor");
+  itemRows(control)[0].later.click();
+  assert.equal(calls.length, 1);
+  control.setMode("viewer");
+  control.refresh(initial, { requestId: calls[0].requestId, accepted: false });
+  assert.match(text(control.element.children[3]), /Move denied/);
+  control.setMode("editor");
+  itemRows(control)[0].later.click();
+  assert.equal(calls.length, 2);
+});

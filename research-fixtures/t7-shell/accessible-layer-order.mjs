@@ -10,6 +10,7 @@ export function createLayerOrderControl({ document, items, mode = "editor", onRe
 
   const root = document.createElement("section");
   root.setAttribute("aria-labelledby", "layer-order-title");
+  root.setAttribute("tabindex", "-1");
   const title = document.createElement("h2");
   title.setAttribute("id", "layer-order-title");
   title.textContent = "Layer order";
@@ -60,6 +61,9 @@ export function createLayerOrderControl({ document, items, mode = "editor", onRe
   }
 
   function render() {
+    const active = document.activeElement;
+    const focusedRecord = [...rows.values()].find(({ earlier, later }) =>
+      active === earlier || active === later);
     modeNotice.textContent = currentMode === "viewer"
       ? "Layer order is read only in viewer mode."
       : "Use Earlier or Later to request a layer position change.";
@@ -83,9 +87,18 @@ export function createLayerOrderControl({ document, items, mode = "editor", onRe
       record.later.setAttribute("aria-label", laterLabel);
       record.earlier.disabled = currentMode !== "editor" || Boolean(pending) || index === 0;
       record.later.disabled = currentMode !== "editor" || Boolean(pending) || index === order.length - 1;
-      // Appending an existing node moves it without replacing the focused control.
-      list.append(record.row);
+      const atIndex = list.children[index];
+      if (atIndex !== record.row) list.insertBefore(record.row, atIndex ?? null);
     });
+
+    if (focusedRecord && (document.activeElement !== active || active.disabled)) {
+      const surviving = rows.get(focusedRecord.item.id);
+      const candidates = [active, surviving?.earlier, surviving?.later,
+        ...[...rows.values()].flatMap(({ earlier, later }) => [earlier, later])];
+      const target = candidates.find((button) => button && !button.disabled &&
+        [...rows.values()].some(({ earlier, later }) => button === earlier || button === later));
+      (target ?? root).focus();
+    }
   }
 
   function refresh(nextItems, outcome = {}) {
@@ -111,10 +124,6 @@ export function createLayerOrderControl({ document, items, mode = "editor", onRe
       throw new TypeError("mode must be editor or viewer");
     }
     currentMode = nextMode;
-    if (nextMode === "viewer" && pending) {
-      pending = null;
-      status.textContent = "Move request stopped because the board is now read only.";
-    }
     render();
   }
 
