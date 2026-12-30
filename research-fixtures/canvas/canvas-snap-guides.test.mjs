@@ -44,6 +44,30 @@ test('axes choose independently when different stationary shapes are closest', (
   assert.deepEqual(result.guides.map(({axis}) => axis), ['x', 'y']);
 });
 
+test('chosen guide spans include the fully translated moving bounds', () => {
+  for (const {targets, offset, endpoints} of [
+    {
+      targets: [target('x-target', 13, -100), target('y-target', 100, 14)],
+      offset: {x: 3, y: 4},
+      endpoints: [[{x: 13, y: -100}, {x: 13, y: 14}], [{x: 3, y: 14}, {x: 110, y: 14}]],
+    },
+    {
+      targets: [target('x-target', -13, 100), target('y-target', -100, -14)],
+      offset: {x: -3, y: -4},
+      endpoints: [[{x: -3, y: -4}, {x: -3, y: 110}], [{x: -100, y: -4}, {x: 7, y: -4}]],
+    },
+    {
+      targets: [target('x-target', 13, -100)],
+      offset: {x: 3, y: 0},
+      endpoints: [[{x: 13, y: -100}, {x: 13, y: 10}]],
+    },
+  ]) {
+    const result = run({stationaryBounds: targets});
+    assert.deepEqual(result.offset, offset);
+    assert.deepEqual(result.guides.map(({start, end}) => [start, end]), endpoints);
+  }
+});
+
 test('coincident edges produce zero offset and complete guide endpoints', () => {
   const result = run({
     movingBounds: box(2, 3, 10, 12),
@@ -53,8 +77,9 @@ test('coincident edges produce zero offset and complete guide endpoints', () => 
     axis === 'x' && movingAnchor === 'left' && stationaryAnchor === 'left');
   assert.ok(guide);
   assert.equal(guide.offset, 0);
+  assert.equal(result.offset.y, -2);
   assert.deepEqual(guide.start, {x: 2, y: -4});
-  assert.deepEqual(guide.end, {x: 2, y: 15});
+  assert.deepEqual(guide.end, {x: 2, y: 13});
 });
 
 test('selected and deleted stationary shapes are excluded', () => {

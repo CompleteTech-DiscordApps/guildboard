@@ -138,11 +138,18 @@ export function snapSelectionPreview({
     y: candidates.y[0] ?? null,
   };
   const offset = {x: chosen.x?.offset ?? 0, y: chosen.y?.offset ?? 0};
+  const translated = {...moving, x: moving.x + offset.x, y: moving.y + offset.y};
+  const guides = [chosen.x, chosen.y].filter(Boolean).map(candidate => {
+    const target = stationary.find(item => item.id === candidate.stationaryId);
+    const {start, end} = makeCandidate(candidate.axis, translated, target,
+      candidate.movingAnchor, candidate.stationaryAnchor, 0);
+    return {...candidate, start, end};
+  });
   return {
     offset,
     toleranceBoard,
     candidates,
-    guides: [chosen.x, chosen.y].filter(Boolean),
+    guides,
     selection: selection.map((element, index) => ({
       ...element,
       x: selectedBounds[index].x + offset.x,
