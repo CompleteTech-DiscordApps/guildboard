@@ -42,6 +42,21 @@ test('preserves the pointer anchor after zoom clamps at either bound', () => {
   }
 });
 
+test('keeps non-power-of-two zoom clamps in bounds for subsequent wheel events', () => {
+  const input = {...base, zoomBounds: {min: 0.3, max: 10}};
+  for (const [deltaY, bound] of [[1e6, input.zoomBounds.min], [-1e6, input.zoomBounds.max]]) {
+    const clamped = normalizeWheelNavigation({...input, event: wheel(0, deltaY), action: 'zoom'});
+    assert.equal(clamped.viewport.zoom, bound);
+    assert.ok(clamped.viewport.zoom >= input.zoomBounds.min && clamped.viewport.zoom <= input.zoomBounds.max);
+
+    for (const action of ['pan', 'zoom']) {
+      const next = normalizeWheelNavigation({...input, viewport: clamped.viewport, event: wheel(1, 1), action});
+      assert.equal(next.handled, true);
+      assert.ok(next.viewport.zoom >= input.zoomBounds.min && next.viewport.zoom <= input.zoomBounds.max);
+    }
+  }
+});
+
 test('bounds extreme finite deltas without producing nonfinite viewport values', () => {
   for (const action of ['pan', 'zoom']) {
     const result = normalizeWheelNavigation({...base, event: wheel(Number.MAX_VALUE, -Number.MAX_VALUE), action});

@@ -55,7 +55,7 @@ export function normalizeWheelNavigation({
 
   const logMin = Math.log(min);
   const logMax = Math.log(max);
-  const nextZoom = Math.exp(clamp(Math.log(zoom) - yPixels * Math.LN2 / ZOOM_STEPS_PER_OCTAVE, logMin, logMax));
+  const nextZoom = clamp(Math.exp(clamp(Math.log(zoom) - yPixels * Math.LN2 / ZOOM_STEPS_PER_OCTAVE, logMin, logMax)), min, max);
   const nextScrollX = pointerX / nextZoom - anchorX;
   const nextScrollY = pointerY / nextZoom - anchorY;
   if (![nextZoom, nextScrollX, nextScrollY].every(finite)) return {handled: false};
