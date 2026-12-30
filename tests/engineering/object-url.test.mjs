@@ -37,10 +37,7 @@ test("allocates separate opaque handles for one native Blob and records counts o
     capacity: 64,
     disposed: false,
   });
-  assert.equal(
-    JSON.stringify(urls.stats()).includes("synthetic preview payload"),
-    false,
-  );
+  assert.equal(JSON.stringify(urls.stats()).includes("synthetic preview payload"), false);
 
   urls.URL.revokeObjectURL(first);
   assert.equal(urls.resolve(first), undefined);
@@ -121,13 +118,8 @@ test("failed decoding revokes its allocation", async () => {
 test("bounded capacity is reusable over repeated create and release cycles", () => {
   const urls = createObjectUrlDouble({ capacity: 2 });
   for (let cycle = 0; cycle < 20; cycle += 1) {
-    const handles = [0, 1].map(() =>
-      urls.URL.createObjectURL(new Blob([`cycle ${cycle}`])),
-    );
-    assert.throws(
-      () => urls.URL.createObjectURL(new Blob(["overflow"])),
-      /capacity 2/,
-    );
+    const handles = [0, 1].map(() => urls.URL.createObjectURL(new Blob([`cycle ${cycle}`])));
+    assert.throws(() => urls.URL.createObjectURL(new Blob(["overflow"])), /capacity 2/);
     for (const handle of handles) urls.URL.revokeObjectURL(handle);
     urls.assertNoOutstanding();
   }
@@ -138,19 +130,10 @@ test("bounded capacity is reusable over repeated create and release cycles", () 
 });
 
 test("invalid capacity, non-Blob input, and allocation after disposal fail clearly", () => {
-  assert.throws(
-    () => createObjectUrlDouble({ capacity: 0 }),
-    /positive safe integer/,
-  );
-  assert.throws(
-    () => createObjectUrlDouble({ capacity: 1.5 }),
-    /positive safe integer/,
-  );
+  assert.throws(() => createObjectUrlDouble({ capacity: 0 }), /positive safe integer/);
+  assert.throws(() => createObjectUrlDouble({ capacity: 1.5 }), /positive safe integer/);
   const urls = createObjectUrlDouble();
   assert.throws(() => urls.URL.createObjectURL({ size: 1 }), /expected a Blob/);
   urls.dispose();
-  assert.throws(
-    () => urls.URL.createObjectURL(new Blob([])),
-    /document is disposed/,
-  );
+  assert.throws(() => urls.URL.createObjectURL(new Blob([])), /document is disposed/);
 });
