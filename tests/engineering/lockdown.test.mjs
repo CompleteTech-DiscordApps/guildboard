@@ -24,14 +24,29 @@ function seed(board, suffix) {
   });
 }
 
-function command(state, { actor = "moderator", scope = "board", boardId = "alpha", guildId = "guild", action = "engage", auditAvailable = true } = {}) {
+function command(
+  state,
+  {
+    actor = "moderator",
+    scope = "board",
+    boardId = "alpha",
+    guildId = "guild",
+    action = "engage",
+    auditAvailable = true,
+  } = {},
+) {
   return {
     actor,
     scope,
     boardId: scope === "board" ? boardId : undefined,
     guildId,
     action,
-    expectedGeneration: currentGeneration(state, scope, scope === "board" ? boardId : undefined, guildId),
+    expectedGeneration: currentGeneration(
+      state,
+      scope,
+      scope === "board" ? boardId : undefined,
+      guildId,
+    ),
     auditAvailable,
   };
 }
@@ -65,7 +80,10 @@ test("guild lockdown atomically cleans both boards and leaves a control guild un
   const controlGuild = structuredClone(state.guilds.control);
   const controlBoard = structuredClone(state.boards.control);
 
-  const result = transitionLockdown(state, command(state, { actor: "administrator", scope: "guild" }));
+  const result = transitionLockdown(
+    state,
+    command(state, { actor: "administrator", scope: "guild" }),
+  );
 
   assert.equal(result.outcome, "ALLOW");
   assert.equal(result.state.guilds.guild.generation, 1n);
@@ -84,16 +102,25 @@ test("board and guild lockdowns nest independently and do not change ordinary lo
   seed(state.boards.beta, "b");
 
   let result = transitionLockdown(state, command(state));
-  result = transitionLockdown(result.state, command(result.state, { actor: "administrator", scope: "guild" }));
+  result = transitionLockdown(
+    result.state,
+    command(result.state, { actor: "administrator", scope: "guild" }),
+  );
   assert.equal(result.state.boards.alpha.lockdown, true);
   assert.equal(result.state.guilds.guild.lockdown, true);
   assert.equal(result.state.boards.alpha.mode, "locked");
 
-  result = transitionLockdown(result.state, command(result.state, { actor: "administrator", action: "lift" }));
+  result = transitionLockdown(
+    result.state,
+    command(result.state, { actor: "administrator", action: "lift" }),
+  );
   assert.equal(result.state.boards.alpha.lockdown, false);
   assert.equal(result.state.guilds.guild.lockdown, true);
   assert.equal(result.state.boards.alpha.mode, "locked");
-  result = transitionLockdown(result.state, command(result.state, { actor: "administrator", scope: "guild", action: "lift" }));
+  result = transitionLockdown(
+    result.state,
+    command(result.state, { actor: "administrator", scope: "guild", action: "lift" }),
+  );
   assert.equal(result.state.guilds.guild.lockdown, false);
   assert.equal(result.state.boards.alpha.mode, "locked");
 });
@@ -151,12 +178,29 @@ test("lockdown and lift keep reads available, stale edits fenced, and old grants
   const state = createLockdownFixture();
   seed(state.boards.alpha, "a");
   const oldGeneration = currentGeneration(state, "board", "alpha");
-  assert.equal(editDecision(state, { actor: "viewer", boardId: "alpha", expectedGeneration: oldGeneration }), "ALLOW");
+  assert.equal(
+    editDecision(state, { actor: "viewer", boardId: "alpha", expectedGeneration: oldGeneration }),
+    "ALLOW",
+  );
 
   const engaged = transitionLockdown(state, command(state));
   const lockedGeneration = currentGeneration(engaged.state, "board", "alpha");
-  assert.equal(editDecision(engaged.state, { actor: "viewer", boardId: "alpha", expectedGeneration: oldGeneration }), "POLICY_STALE");
-  assert.equal(editDecision(engaged.state, { actor: "viewer", boardId: "alpha", expectedGeneration: lockedGeneration }), "FORBIDDEN");
+  assert.equal(
+    editDecision(engaged.state, {
+      actor: "viewer",
+      boardId: "alpha",
+      expectedGeneration: oldGeneration,
+    }),
+    "POLICY_STALE",
+  );
+  assert.equal(
+    editDecision(engaged.state, {
+      actor: "viewer",
+      boardId: "alpha",
+      expectedGeneration: lockedGeneration,
+    }),
+    "FORBIDDEN",
+  );
   assert.equal(readDecision(engaged.state, "alpha"), "ALLOW");
 
   const lifted = transitionLockdown(
@@ -164,8 +208,22 @@ test("lockdown and lift keep reads available, stale edits fenced, and old grants
     command(engaged.state, { actor: "administrator", action: "lift" }),
   );
   const liftedGeneration = currentGeneration(lifted.state, "board", "alpha");
-  assert.equal(editDecision(lifted.state, { actor: "viewer", boardId: "alpha", expectedGeneration: oldGeneration }), "POLICY_STALE");
-  assert.equal(editDecision(lifted.state, { actor: "viewer", boardId: "alpha", expectedGeneration: liftedGeneration }), "FORBIDDEN");
+  assert.equal(
+    editDecision(lifted.state, {
+      actor: "viewer",
+      boardId: "alpha",
+      expectedGeneration: oldGeneration,
+    }),
+    "POLICY_STALE",
+  );
+  assert.equal(
+    editDecision(lifted.state, {
+      actor: "viewer",
+      boardId: "alpha",
+      expectedGeneration: liftedGeneration,
+    }),
+    "FORBIDDEN",
+  );
   assert.equal(lifted.state.boards.alpha.grants[0].state, "revoked");
   assert.equal(readDecision(lifted.state, "alpha"), "ALLOW");
 });
