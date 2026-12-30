@@ -4,7 +4,6 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import subprocess
 import unittest
 
 
@@ -39,7 +38,7 @@ class MigrationEvidenceComparison(unittest.TestCase):
         self.assertEqual(evidence["revision"], SOURCE_REVISION)
         self.assertEqual(evidence["result"], "pass")
         self.assertEqual(evidence["ref"], "docs/evidence/GB-T5-02-01-V1-schema.md")
-        sql = subprocess.check_output(["git", "-C", str(ROOT), "show", f"{SOURCE_REVISION}:{MIGRATION_PATH}"])
+        sql = (ROOT / MIGRATION_PATH).read_bytes()
         self.assertEqual(hashlib.sha256(sql).hexdigest(), MIGRATION_SHA256)
         self.assertIn(MIGRATION_SHA256, self.document)
 
