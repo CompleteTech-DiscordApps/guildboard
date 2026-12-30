@@ -37,7 +37,9 @@ test("capacity is exact and a full queue backpressures until transfer", async ()
   const link = createFixtureDuplexLink({ capacityBytes: 3 });
   await link.a.write(Uint8Array.of(1, 2, 3));
   let settled = false;
-  const pending = link.a.write(Uint8Array.of(4)).then(() => { settled = true; });
+  const pending = link.a.write(Uint8Array.of(4)).then(() => {
+    settled = true;
+  });
   await Promise.resolve();
   assert.equal(settled, false);
   assert.equal(link.stats.aToB.queuedBytes, 3);
