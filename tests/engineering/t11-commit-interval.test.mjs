@@ -98,6 +98,17 @@ test("counts timeout during commit, then records a later retained receipt as rec
   assert.equal(result.coverageComplete, true);
 });
 
+test("excludes latency samples when the timeout timestamp predates ingress", () => {
+  const measured = observer();
+  measured.observe(event("ingress", 20));
+  measured.observe(event("commit_timeout", 10));
+  measured.observe(event("receipt_available", 30));
+  const result = measured.snapshot();
+  assert.equal(result.clockDiscontinuity, 1);
+  assert.deepEqual(result.latencyMs, { count: 0, total: 0, min: null, max: null });
+  assert.equal(result.coverageComplete, false);
+});
+
 test("accepts zero duration on the same monotonic clock", () => {
   const measured = observer();
   measured.observe(event("ingress", 10));
@@ -124,6 +135,18 @@ test("counts missing ingress and completion instead of dropping incomplete attem
   assert.equal(result.coverageComplete, false);
 });
 
+test("counts missing ingress for delivery-only and echo-only attempts", () => {
+  const measured = observer();
+  measured.observe(event("sender_delivery", 3, attempt("delivery-only")));
+  measured.observe(event("peer_echo", 4, attempt("echo-only")));
+  const result = measured.snapshot();
+  assert.equal(result.attempts, 2);
+  assert.equal(result.counts.senderDelivery, 1);
+  assert.equal(result.counts.peerEcho, 1);
+  assert.equal(result.missing.ingress, 2);
+  assert.equal(result.coverageComplete, false);
+});
+
 test("conflicting duplicate or contradictory terminal observations make coverage incomplete", () => {
   const duplicate = observer();
   duplicate.observe(event("ingress", 1));
@@ -143,7 +166,10 @@ test("bounds state and counts overflow and invalid clock evidence", () => {
   const measured = observer(1);
   measured.observe(event("ingress", 1));
   assert.equal(measured.observe(event("ingress", 1, attempt("second"))), false);
-  assert.equal(measured.observe({ ...event("receipt_available", 2), clockId: "other-clock" }), false);
+  assert.equal(
+    measured.observe({ ...event("receipt_available", 2), clockId: "other-clock" }),
+    false,
+  );
   const result = measured.snapshot();
   assert.equal(result.overflowObservations, 1);
   assert.equal(result.invalidObservations, 1);

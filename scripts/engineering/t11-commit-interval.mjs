@@ -42,7 +42,12 @@ const blankState = () => ({
 // Synthetic observer only. It consumes trusted, already-scoped attempt references and
 // monotonic timestamps supplied by the caller; it does not instrument application paths.
 export function createSyntheticT11CommitIntervalObserverV1({ clockId, maxAttempts = 4096 } = {}) {
-  if (!validPart(clockId) || !Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > MAX_ATTEMPTS)
+  if (
+    !validPart(clockId) ||
+    !Number.isSafeInteger(maxAttempts) ||
+    maxAttempts < 1 ||
+    maxAttempts > MAX_ATTEMPTS
+  )
     return;
 
   const attempts = new Map();
@@ -65,7 +70,9 @@ export function createSyntheticT11CommitIntervalObserverV1({ clockId, maxAttempt
       !Number.isSafeInteger(monotonicMs) ||
       monotonicMs < 0 ||
       observedClock !== clockId ||
-      (type === "receipt_available" ? reconciliation !== undefined && typeof reconciliation !== "boolean" : reconciliation !== undefined)
+      (type === "receipt_available"
+        ? reconciliation !== undefined && typeof reconciliation !== "boolean"
+        : reconciliation !== undefined)
     ) {
       invalidObservations++;
       return false;
@@ -114,20 +121,22 @@ export function createSyntheticT11CommitIntervalObserverV1({ clockId, maxAttempt
       const timeout = state.times.get("commit_timeout");
       const receipt = state.times.get("receipt_available");
       if (start !== undefined) ingress++;
-      else if (denial !== undefined || timeout !== undefined || receipt !== undefined) missingIngress++;
+      else missingIngress++;
       if (denial !== undefined) preAdmissionDenied++;
       if (timeout !== undefined) commitTimeout++;
       if (state.times.has("sender_delivery")) senderDelivery++;
       if (state.times.has("peer_echo")) peerEcho++;
 
-      const hasConflict = state.conflicting || (denial !== undefined && (timeout !== undefined || receipt !== undefined));
+      const hasConflict =
+        state.conflicting ||
+        (denial !== undefined && (timeout !== undefined || receipt !== undefined));
       if (hasConflict) conflicting++;
 
-      if (
-        start !== undefined &&
-        [denial, timeout, receipt].some((time) => time !== undefined && time < start)
-      )
-        clockDiscontinuity++;
+      const hasClockDiscontinuity =
+        (start !== undefined &&
+          [denial, timeout, receipt].some((time) => time !== undefined && time < start)) ||
+        (timeout !== undefined && receipt !== undefined && receipt < timeout);
+      if (hasClockDiscontinuity) clockDiscontinuity++;
 
       if (denial === undefined && receipt === undefined) missingCompletion++;
       if (receipt !== undefined) {
@@ -135,15 +144,14 @@ export function createSyntheticT11CommitIntervalObserverV1({ clockId, maxAttempt
         else normalReceiptAvailable++;
         if (start !== undefined) {
           const duration = receipt - start;
-          if (duration < 0 || (timeout !== undefined && receipt < timeout)) {
-            if (duration >= 0 && timeout !== undefined && receipt < timeout) clockDiscontinuity++;
-          } else if (!hasConflict) {
+          if (!hasClockDiscontinuity && duration >= 0 && !hasConflict) {
             durationCount++;
-            if (durationTotalMs <= Number.MAX_SAFE_INTEGER - duration)
-              durationTotalMs += duration;
+            if (durationTotalMs <= Number.MAX_SAFE_INTEGER - duration) durationTotalMs += duration;
             else durationTotalMs = Number.MAX_SAFE_INTEGER;
-            durationMinMs = durationMinMs === undefined ? duration : Math.min(durationMinMs, duration);
-            durationMaxMs = durationMaxMs === undefined ? duration : Math.max(durationMaxMs, duration);
+            durationMinMs =
+              durationMinMs === undefined ? duration : Math.min(durationMinMs, duration);
+            durationMaxMs =
+              durationMaxMs === undefined ? duration : Math.max(durationMaxMs, duration);
           }
         }
       }
