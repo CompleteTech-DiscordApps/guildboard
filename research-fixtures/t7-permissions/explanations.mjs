@@ -50,7 +50,7 @@ function editingDescription(facts) {
   if (facts.status === "pending") return { state: "pending-refresh", disabled: true, reason: "Refreshing editing access." };
   if (facts.status === "unavailable") return { state: "unavailable", disabled: true, reason: "Editing access information is unavailable." };
   if (!EDIT_ACCESS.has(facts.access)) throw new TypeError("editing.access is invalid");
-  if (facts.access === "edit" && facts.locked === true) {
+  if ((facts.access === "edit" || facts.access === "temporary") && facts.locked === true) {
     return { state: "locked", disabled: true, reason: "Editing is locked for this board." };
   }
   if (facts.access === "temporary") {
@@ -95,7 +95,8 @@ export function beginPermissionRefresh(state, boardId, requestId) {
 export function acceptPermissionResponse(state, response) {
   object(state, "state");
   object(response, "response");
-  if (response.boardId !== state.boardId || response.requestId !== state.requestId) return state;
+  if (state.status !== "pending" || typeof state.requestId !== "string" || state.requestId.length === 0
+    || response.boardId !== state.boardId || response.requestId !== state.requestId) return state;
   const nextEvidence = object(response.evidence, "response.evidence");
   evidence(nextEvidence.guildSettings, "guildSettings");
   evidence(nextEvidence.boardSettings, "boardSettings");

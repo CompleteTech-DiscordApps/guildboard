@@ -56,6 +56,13 @@ test("unavailable, view-only, temporary, locked and pending states stay distinct
   assert.equal(locked.editing.state, "locked");
   assert.equal(locked.editing.disabled, true);
   assert.equal(pending.editing.state, "pending-refresh");
+  const lockedTemporary = projectPermissionExplanation({
+    theme: "dark",
+    evidence: facts({ editing: { status: "fresh", access: "temporary", locked: true } }),
+  });
+  assert.equal(lockedTemporary.editing.state, "locked");
+  assert.equal(lockedTemporary.editing.disabled, true);
+  assert.equal(lockedTemporary.editing.disabledText, "Editing disabled");
 });
 
 test("theme changes preserve the permission meaning without relying on color", () => {
@@ -103,6 +110,21 @@ test("late old-board and older same-board responses cannot replace current permi
   });
   assert.equal(afterLateSameBoard.status, "pending");
   assert.equal(projectPermissionState(afterLateSameBoard, "light").settings.some((setting) => "value" in setting), false);
+});
+
+test("responses without an active pending request cannot restore unavailable evidence", () => {
+  const unavailable = initialPermissionState("board-a");
+  const ignoredInitial = acceptPermissionResponse(unavailable, {
+    boardId: "board-a", requestId: null, evidence: facts(),
+  });
+  assert.equal(ignoredInitial, unavailable);
+
+  const withdrawn = withdrawPermissionRead(beginPermissionRefresh(unavailable, "board-a", "request-1"));
+  const ignoredAfterWithdrawal = acceptPermissionResponse(withdrawn, {
+    boardId: "board-a", requestId: null, evidence: facts(),
+  });
+  assert.equal(ignoredAfterWithdrawal, withdrawn);
+  assert.equal(projectPermissionState(ignoredAfterWithdrawal, "light").settings.some((setting) => "value" in setting), false);
 });
 
 test("invalid themes and incomplete server evidence fail closed", () => {
