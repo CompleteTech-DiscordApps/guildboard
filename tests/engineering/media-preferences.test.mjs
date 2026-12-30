@@ -55,7 +55,11 @@ test("bundled updates are visible to every listener before notification", (t) =>
     "(forced-colors: active)": true,
     "(prefers-reduced-motion: reduce)": true,
   });
-  assert.deepEqual(observed, [[true, true, true], [true, true, true], [true, true, true]]);
+  assert.deepEqual(observed, [
+    [true, true, true],
+    [true, true, true],
+    [true, true, true],
+  ]);
 
   preferences.setMatches({ "(prefers-color-scheme: dark)": true });
   assert.equal(observed.length, 3);
@@ -120,7 +124,11 @@ test("unknown update keys and invalid values do not partially update the environ
     /Unsupported/,
   );
   assert.throws(
-    () => preferences.setMatches({ "(forced-colors: active)": true, "(prefers-reduced-motion: reduce)": 1 }),
+    () =>
+      preferences.setMatches({
+        "(forced-colors: active)": true,
+        "(prefers-reduced-motion: reduce)": 1,
+      }),
     /boolean/,
   );
   assert.equal(forced.matches, false);
