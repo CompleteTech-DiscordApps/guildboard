@@ -14,10 +14,7 @@ function attributesFor(markup, id) {
   )?.[0];
   assert.ok(tag, `control ${id} was not found in prototype markup`);
   return Object.fromEntries(
-    [...tag.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(([, name, value]) => [
-      name,
-      value ?? "",
-    ]),
+    [...tag.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(([, name, value]) => [name, value ?? ""]),
   );
 }
 
