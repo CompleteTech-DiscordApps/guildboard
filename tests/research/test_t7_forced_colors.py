@@ -112,6 +112,8 @@ def evidence_errors(markup, guide):
         'keyboard-only', 'system colors', 'aria-describedby',
     ):
         require(phrase.casefold() in guide.casefold(), f'worksheet coverage {phrase}')
+    require('The unavailable fixture says “Board unavailable.”' in guide,
+            'worksheet unavailable fixture status text')
 
     return errors
 
@@ -153,6 +155,13 @@ class ForcedColorsTests(unittest.TestCase):
         mutated = self.markup.replace(before, '--focus: #000;', 1)
         self.assertIn('forced-colors mapping --focus=Highlight',
                       evidence_errors(mutated, self.guide))
+
+    def test_mutation_detects_incorrect_unavailable_status_in_worksheet(self):
+        before = 'The unavailable fixture says “Board unavailable.”'
+        self.assertIn(before, self.guide)
+        mutated = self.guide.replace(before, 'The unavailable fixture says “Shell unavailable.”', 1)
+        self.assertIn('worksheet unavailable fixture status text',
+                      evidence_errors(self.markup, mutated))
 
 
 if __name__ == '__main__':
