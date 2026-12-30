@@ -1,9 +1,4 @@
-const MAX_SAFE = Number.MAX_SAFE_INTEGER;
-const EXCLUDED_REASONS = Object.freeze([
-  "authorizationDenied",
-  "abuse",
-  "outOfProfile",
-]);
+const EXCLUDED_REASONS = Object.freeze(["authorizationDenied", "abuse", "outOfProfile"]);
 
 const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);

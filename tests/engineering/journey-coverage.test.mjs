@@ -88,7 +88,8 @@ test("rejects invalid counts, journey names, and malformed exclusion totals", ()
     input({ excluded: { authorizationDenied: -1, abuse: 0, outOfProfile: 0 } }),
     input({ excluded: { authorizationDenied: 1, abuse: 0, outOfProfile: 0.5 } }),
   ];
-  for (const summary of invalid) assert.equal(summarizeSyntheticJourneyCoverageV1(summary), undefined);
+  for (const summary of invalid)
+    assert.equal(summarizeSyntheticJourneyCoverageV1(summary), undefined);
   assert.equal(summarizeSyntheticJourneyCoverageV1(null), undefined);
 });
 
@@ -101,7 +102,9 @@ test("rejects eligible and exclusion sums that exceed the safe integer range", (
   );
   assert.equal(
     summarizeSyntheticJourneyCoverageV1(
-      input({ excluded: { authorizationDenied: Number.MAX_SAFE_INTEGER, abuse: 1, outOfProfile: 0 } }),
+      input({
+        excluded: { authorizationDenied: Number.MAX_SAFE_INTEGER, abuse: 1, outOfProfile: 0 },
+      }),
     ),
     undefined,
   );
