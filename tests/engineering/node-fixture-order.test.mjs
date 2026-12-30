@@ -41,7 +41,11 @@ test("the reverse order exposes a deliberately leaked global", async (t) => {
     "writes-global.test.mjs": `import test from "node:test";\ntest("writer", () => { globalThis.__fixtureOrderLeak = true; });\n`,
   });
   await assert.rejects(
-    runFixtureOrderCheck({ nodeExecutable: NODE, cwd: suites.directory, testFiles: suites.testFiles }),
+    runFixtureOrderCheck({
+      nodeExecutable: NODE,
+      cwd: suites.directory,
+      testFiles: suites.testFiles,
+    }),
     (error) => {
       assert.ok(error instanceof FixtureOrderError);
       assert.equal(error.result.code, 1);
@@ -68,7 +72,8 @@ test("rejects an empty suite even when Node exits successfully", async (t) => {
       testFiles: suites.testFiles,
       timeoutMs: TIMEOUT_MS,
     }),
-    (error) => error instanceof FixtureOrderError && /did not execute any tests/.test(error.message),
+    (error) =>
+      error instanceof FixtureOrderError && /did not execute any tests/.test(error.message),
   );
 });
 
