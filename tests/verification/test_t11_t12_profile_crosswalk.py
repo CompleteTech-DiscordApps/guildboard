@@ -15,6 +15,11 @@ class ProfileCrosswalkTest(unittest.TestCase):
         self.assertFalse(report["shared_threshold_selected"])
         self.assertTrue(all(row["source"] for row in report["candidates"]))
 
+    def test_not_specified_endpoint_is_reported_as_unmatched(self):
+        report = crosswalk.crosswalk()
+        unmatched = {(row["candidate"], row["field"]) for row in report["unmatched_inputs"]}
+        self.assertIn(("t12-durable-ack", "endpoint"), unmatched)
+
     def test_changed_units_are_unmatched(self):
         left = {"id": "left", "metric": "latency", "endpoint": "a -> b", "unit": "ms",
                 "window": "5m", "cohort": "all", "minimum_samples": 10}

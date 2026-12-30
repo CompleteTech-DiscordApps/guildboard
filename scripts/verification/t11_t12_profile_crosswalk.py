@@ -166,7 +166,10 @@ def crosswalk(candidates: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     unmatched = []
     for row in rows:
         for field in ("endpoint", "window", "cohort", "unit", "minimum_samples"):
-            if row.get(field) in (None, "", "unknown") or "unspecified" in str(row.get(field, "")).lower():
+            value = str(row.get(field, "")).lower()
+            if row.get(field) in (None, "", "unknown") or any(
+                marker in value for marker in ("unspecified", "not specified")
+            ):
                 unmatched.append({"candidate": row["id"], "field": field,
                                   "reason": "source does not fully specify this input"})
     return {
