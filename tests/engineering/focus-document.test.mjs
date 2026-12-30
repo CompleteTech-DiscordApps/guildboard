@@ -103,6 +103,45 @@ test("removal during the focus handler clears the detached active node", () => {
   assert.equal(document.focus(survivor), true);
 });
 
+test("removing a section forgets its subtree and detached nodes cannot be removed twice", () => {
+  const document = createFocusDocument([
+    { type: "section", id: "slot", children: [
+      { id: "child", label: "Child" },
+      { type: "section", id: "nested", children: [{ id: "grandchild", label: "Grandchild" }] },
+    ] },
+  ]);
+  const slot = document.get("slot");
+  const child = document.get("child");
+  const nested = document.get("nested");
+
+  assert.equal(document.remove(slot), true);
+  assert.equal(document.get("slot"), undefined);
+  assert.equal(document.get("child"), undefined);
+  assert.equal(document.get("nested"), undefined);
+  assert.equal(document.get("grandchild"), undefined);
+  assert.equal(document.remove(slot), false);
+  assert.equal(document.remove(child), false);
+  assert.equal(document.remove(nested), false);
+});
+
+test("detached sections cannot replace children or shadow live identities", () => {
+  const document = createFocusDocument([
+    { type: "section", id: "detached", children: [{ id: "shared", label: "Old" }] },
+    { type: "section", id: "live", children: [] },
+  ]);
+  const detached = document.get("detached");
+  const live = document.get("live");
+  assert.equal(document.remove(detached), true);
+
+  assert.throws(
+    () => document.replaceChildren(detached, [{ id: "shared", label: "Shadow" }]),
+    TypeError,
+  );
+  const [replacement] = document.replaceChildren(live, [{ id: "shared", label: "Live" }]);
+  assert.equal(replacement.id, "shared");
+  assert.equal(document.get("shared").label, "Live");
+});
+
 test("documents keep identities and focus state independent", () => {
   const first = createFocusDocument([{ id: "same", label: "Continue" }]);
   const second = createFocusDocument([{ id: "same", label: "Continue" }]);

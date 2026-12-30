@@ -118,11 +118,18 @@ export function createFocusDocument(entries = []) {
 
   function remove(node) {
     const state = parentState(node);
-    if (!state || node === root) return false;
+    if (!state || node === root || !attached(node)) return false;
     const parent = parentState(state.parent);
     const index = parent.children.indexOf(node);
     if (index < 0) return false;
     parent.children.splice(index, 1);
+    function forget(removed) {
+      owner.nodes.delete(removed.id);
+      if (!controlState.has(removed)) {
+        for (const child of sectionState.get(removed).children) forget(child);
+      }
+    }
+    forget(node);
     if (active === node || (controlState.has(active) && !attached(active))) active = null;
     return true;
   }
@@ -163,7 +170,7 @@ export function createFocusDocument(entries = []) {
 
   function replaceChildren(section, entries) {
     const state = parentState(section);
-    if (!state || !sectionState.has(section) || !Array.isArray(entries)) {
+    if (!state || !sectionState.has(section) || !attached(section) || !Array.isArray(entries)) {
       throw new TypeError("Invalid focus document replacement");
     }
     const existing = new Set();
