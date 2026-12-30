@@ -1,0 +1,44 @@
+name: Candidate staging tests
+on:
+  pull_request:
+    paths:
+      - 'scripts/release/stage_candidate.py'
+      - 'tests/release/test_stage_candidate.py'
+      - 'docs/releases/synthetic-candidate-notes.md'
+      - 'tests/verification/test_candidate_tests_lane.py'
+      - '.github/workflows/candidate-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/release/stage_candidate.py'
+      - 'tests/release/test_stage_candidate.py'
+      - 'docs/releases/synthetic-candidate-notes.md'
+      - 'tests/verification/test_candidate_tests_lane.py'
+      - '.github/workflows/candidate-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  staging-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test lane launcher
+        run: python -m unittest discover -s tests/verification -p test_candidate_tests_lane.py -v
+      - name: Run synthetic staging tests with local Git
+        run: >-
+          python3 -B -c "import sys, unittest; suite =
+          unittest.defaultTestLoader.discover('tests/release',
+          pattern='test_stage_candidate.py'); count = suite.countTestCases();
+          print(f'Discovered {count} synthetic staging tests');
+          result = unittest.TextTestRunner(verbosity=2).run(suite);
+          sys.exit(0 if count > 0 and result.wasSuccessful() else 1)"
