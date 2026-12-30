@@ -25,6 +25,19 @@ class TelemetryBlindIntervalTabletopTests(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertIn(expected, self.text)
 
+    def test_probe_streak_threshold_is_met_at_1209_and_continues_through_1212(self):
+        timeline = self.text.split("## Worked synthetic timeline", 1)[1]
+        first_window = timeline.split("| 12:05–12:10 |", 1)[1].splitlines()[0]
+        later_window = timeline.split("| 12:10–12:15 |", 1)[1].splitlines()[0]
+        classification = self.text.split("**Expected classification:**", 1)[1].split("## Blank responder worksheet", 1)[0]
+
+        self.assertIn("three consecutive failed/missing minutes", first_window)
+        self.assertIn("met at 12:09", first_window)
+        self.assertIn("12:07 missing, 12:08 failed and 12:09 missing", first_window)
+        self.assertIn("unbroken from 12:07 through 12:12 (six minutes)", later_window)
+        self.assertIn("first fails at 12:08", classification)
+        self.assertIn("meets the candidate service-alert input at 12:09", classification)
+
     def test_handoff_order_requires_custody_before_complete_reporting(self):
         timeline = self.text.split("## Worked synthetic timeline", 1)[1]
         custody = timeline.index("authenticated receipt; handoff callback returns false")

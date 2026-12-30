@@ -66,16 +66,17 @@ application health.
 | 12:00 | Probe minute 12:00; telemetry window 12:00–12:05 begins | Probe good; ordinary synthetic traffic appears healthy | Record both observations separately. Do not infer future coverage. |
 | 12:04 | Probe minute 12:04 | Probe good; last collected telemetry snapshot reports healthy samples | Keep the snapshot provisional until exact-window custody is confirmed. |
 | 12:05 | Window 12:00–12:05 closes | Collector becomes unavailable before authenticated receipt; handoff callback returns false | Mark the window incomplete. Preserve its expected identity and receipt failure. Do not call this a service failure. |
-| 12:05–12:10 | Window 12:05–12:10; probes 12:05–12:09 | Probe minutes 12:05 and 12:06 good; 12:07 missing; 12:08 failed; 12:09 missing | Window is incomplete. One failed minute is not yet three consecutive failed/missing minutes because 12:05–12:06 were good. Investigate probe independently. |
+| 12:05–12:10 | Window 12:05–12:10; probes 12:05–12:09 | Probe minutes 12:05 and 12:06 good; 12:07 missing; 12:08 failed; 12:09 missing | Window is incomplete. The candidate service-alert input is met at 12:09 by three consecutive failed/missing minutes: 12:07 missing, 12:08 failed and 12:09 missing. Keep it separate from the coverage incident. |
 | 12:10 | Window 12:05–12:10 closes | Process restarts during handoff; volatile overload-denial counter is lost; no durable exact-window receipt exists | Preserve missing counter as unknown. The second consecutive incomplete coverage window opens the candidate telemetry incident. |
-| 12:10–12:15 | Window 12:10–12:15; probes 12:10–12:14 | Probe 12:10 failed, 12:11 missing, 12:12 failed; collector still unavailable | Three consecutive failed/missing minutes (12:10–12:12) meet the candidate service-alert input. Keep it separate from the coverage incident. |
+| 12:10–12:15 | Window 12:10–12:15; probes 12:10–12:14 | Probe 12:10 failed, 12:11 missing, 12:12 failed; collector still unavailable | The failed/missing run is unbroken from 12:07 through 12:12 (six minutes), so the candidate service-alert input remains met. Keep it separate from the coverage incident. |
 | 12:16 | Late handoff delivery | A receipt for window 12:00–12:05 arrives; a duplicate of the same window follows | Verify binding and custody. Count the exact window once; the duplicate changes no coverage streak or probe count. Re-evaluate earlier expected windows only under the independent evaluator’s ordering rules. |
 | 12:20 | Recovery evidence | Collector returns; exact windows 12:10–12:15 and 12:15–12:20 have authenticated receipts, correct bindings and complete coverage; probes 12:17–12:19 are good | Coverage has fresh complete evidence, but apply the required consecutive recovery-window count before clearing coverage. Probe has only three fresh successes so far; continue the required fresh successful run before clearing the service alert. |
 
 **Expected classification:** the interval 12:00–12:10 is initially incomplete
 because the collector did not confirm exact-window custody, despite healthy
-traffic and early good probes. The independent probe later supplies evidence of
-an observed service failure at 12:10–12:12. The restart separately removes
+traffic and early good probes. The independent probe first fails at 12:08 and
+meets the candidate service-alert input at 12:09; the failed/missing run
+continues through 12:12. The restart separately removes
 volatile overload-count evidence. These facts must not be collapsed into one
 “outage” label. A late exact receipt can repair custody for its bound window,
 but cannot manufacture missing producer observations or clear another rule.
