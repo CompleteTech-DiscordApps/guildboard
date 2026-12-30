@@ -14,7 +14,7 @@ const reject = (code) => {
   throw new BoardVisibilityError(code);
 };
 
-const sortedIds = (boards) => boards.map((board) => board.id).sort();
+const sortedBoardKeys = (boards) => boards.map((board) => `${board.guildId}:${board.id}`).sort();
 
 export function createBoardListVisibilityFixture() {
   const guilds = Object.freeze({ primary: "guild-alpha", secondary: "guild-beta" });
@@ -66,11 +66,12 @@ export function createSyntheticBoardReader(fixture, { fault = null } = {}) {
   const calls = [];
   let unavailable = false;
   const snapshot = () => ({
-    boardCount: fixture.boards.length,
-    defaults: [...fixture.channelDefaults.entries()].map(([channelId, value]) => [
+    boards: fixture.boards.map(({ guildId, id, name }) => ({ guildId, id, name })),
+    defaults: [...fixture.channelDefaults.entries()].map(([channelId, value]) => ({
       channelId,
-      value.boardId,
-    ]),
+      guildId: value.guildId,
+      boardId: value.boardId,
+    })),
   });
   const requireEvidence = () => {
     if (unavailable) reject(DEPENDENCY_UNAVAILABLE);
@@ -87,6 +88,15 @@ export function createSyntheticBoardReader(fixture, { fault = null } = {}) {
       if (fault === "duplicate") return [...rows, ...rows.slice(0, 1)];
       if (fault === "leak")
         return fixture.boards.filter((board) => board.guildId === scope.guildId);
+      if (fault === "cross-guild-substitution") {
+        return rows.map((board) =>
+          board.id === "board-shared"
+            ? fixture.boards.find(
+                (candidate) => candidate.id === board.id && candidate.guildId !== scope.guildId,
+              )
+            : { ...board },
+        );
+      }
       return rows.map((board) => ({ ...board }));
     },
     async selectBoard(scope, boardId) {
@@ -96,14 +106,28 @@ export function createSyntheticBoardReader(fixture, { fault = null } = {}) {
       const board = fixture.boards.find(
         (item) => item.guildId === scope.guildId && item.id === boardId,
       );
-      if (!visible || !board) reject(NOT_FOUND);
+      if (!visible || !board) {
+        if (fault === "rename-on-denial" && board) board.name = "Changed hidden name";
+        reject(NOT_FOUND);
+      }
       return { ...board };
     },
     async resolveChannelDefault(scope, channelId) {
       calls.push("resolveChannelDefault");
       requireEvidence();
       const target = fixture.channelDefaults.get(channelId);
-      if (!target || target.guildId !== scope.guildId) reject(NOT_FOUND);
+      if (
+        fault === "move-default-on-denial" &&
+        target?.guildId === scope.guildId &&
+        !expectedVisibleBoardIds(fixture, scope).includes(target.boardId)
+      ) {
+        target.guildId = fixture.guilds.secondary;
+        reject(NOT_FOUND);
+      }
+      if (!target || target.guildId !== scope.guildId) {
+        if (fault === "move-default-on-denial" && target) target.guildId = fixture.guilds.secondary;
+        reject(NOT_FOUND);
+      }
       return this.selectBoard(scope, target.boardId);
     },
     setEvidenceAvailable(value) {
@@ -144,9 +168,10 @@ export async function assertBoardListSelectionVisibility({
   const scope = { guildId, actorId };
   const expected = expectedVisibleBoardIds(fixture, scope);
   const rows = await reader.listBoards(scope);
-  const actual = sortedIds(rows);
+  const actual = sortedBoardKeys(rows);
   if (new Set(actual).size !== actual.length) fail("DUPLICATE_LIST_RESULT");
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) fail("LIST_MEMBERSHIP_MISMATCH");
+  const expectedKeys = expected.map((id) => `${guildId}:${id}`).sort();
+  if (JSON.stringify(actual) !== JSON.stringify(expectedKeys)) fail("LIST_MEMBERSHIP_MISMATCH");
 
   const beforeSelections = reader.observeState();
   for (const boardId of expected) {
@@ -162,8 +187,9 @@ export async function assertBoardListSelectionVisibility({
   const before = reader.observeState();
   if (hiddenBoard) await expectFailure(() => reader.selectBoard(scope, hiddenBoard.id), NOT_FOUND);
   const defaultBefore = reader.observeState();
-  const defaultBoardId = fixture.channelDefaults.get(channelId)?.boardId;
-  if (expected.includes(defaultBoardId)) {
+  const channelDefault = fixture.channelDefaults.get(channelId);
+  const defaultBoardId = channelDefault?.boardId;
+  if (channelDefault?.guildId === guildId && expected.includes(defaultBoardId)) {
     const selectedDefault = await reader.resolveChannelDefault(scope, channelId);
     if (selectedDefault?.id !== defaultBoardId) fail("DEFAULT_SELECTION_MISMATCH");
   } else {
@@ -184,8 +210,9 @@ export async function assertMembershipChangesApplyBetweenCalls({
 }) {
   const scope = { guildId, actorId };
   const before = expectedVisibleBoardIds(fixture, scope);
-  const first = sortedIds(await reader.listBoards(scope));
-  if (JSON.stringify(first) !== JSON.stringify(before)) fail("LIST_MEMBERSHIP_MISMATCH");
+  const first = sortedBoardKeys(await reader.listBoards(scope));
+  const beforeKeys = before.map((id) => `${guildId}:${id}`).sort();
+  if (JSON.stringify(first) !== JSON.stringify(beforeKeys)) fail("LIST_MEMBERSHIP_MISMATCH");
 
   const grantIndex = fixture.grants.findIndex(
     (grant) => grant.guildId === guildId && grant.actorId === actorId && grant.action === READ,
@@ -194,8 +221,9 @@ export async function assertMembershipChangesApplyBetweenCalls({
   const [grant] = fixture.grants.splice(grantIndex, 1);
   try {
     const after = expectedVisibleBoardIds(fixture, scope);
-    const second = sortedIds(await reader.listBoards(scope));
-    if (JSON.stringify(second) !== JSON.stringify(after)) fail("STALE_LIST_MEMBERSHIP");
+    const second = sortedBoardKeys(await reader.listBoards(scope));
+    const afterKeys = after.map((id) => `${guildId}:${id}`).sort();
+    if (JSON.stringify(second) !== JSON.stringify(afterKeys)) fail("STALE_LIST_MEMBERSHIP");
     await expectFailure(() => reader.selectBoard(scope, grant.boardId), NOT_FOUND);
   } finally {
     fixture.grants.splice(grantIndex, 0, grant);

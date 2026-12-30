@@ -59,6 +59,40 @@ test("hidden channel defaults cannot be selected, changed, or materialized as bo
   assert.deepEqual(reader.observeState(), initial);
 });
 
+test("a readable same-ID board from another guild cannot replace a listed row", async () => {
+  const fixture = createBoardListVisibilityFixture();
+  const reader = createSyntheticBoardReader(fixture, { fault: "cross-guild-substitution" });
+
+  await assert.rejects(
+    assertBoardListSelectionVisibility({ fixture, reader }),
+    (error) => error.code === "LIST_MEMBERSHIP_MISMATCH" && error.message === error.code,
+  );
+});
+
+test("a channel default from another guild is denied even when its board ID is readable", async () => {
+  const fixture = createBoardListVisibilityFixture();
+  const reader = createSyntheticBoardReader(fixture);
+
+  await assertBoardListSelectionVisibility({
+    fixture,
+    reader,
+    guildId: fixture.guilds.secondary,
+    channelId: "channel-readable-default",
+  });
+});
+
+for (const fault of ["rename-on-denial", "move-default-on-denial"]) {
+  test(`a refused selection that mutates state (${fault}) is detected`, async () => {
+    const fixture = createBoardListVisibilityFixture();
+    const reader = createSyntheticBoardReader(fixture, { fault });
+    await assert.rejects(assertBoardListSelectionVisibility({ fixture, reader }), (error) => {
+      assert.match(error.message, /^[A-Z_]+$/);
+      for (const board of fixture.boards) assert.equal(error.message.includes(board.name), false);
+      return true;
+    });
+  });
+}
+
 test("membership changes are applied to list and selection on the next call", async () => {
   const fixture = createBoardListVisibilityFixture();
   const reader = createSyntheticBoardReader(fixture);
