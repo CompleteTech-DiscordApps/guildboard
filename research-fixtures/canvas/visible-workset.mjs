@@ -187,6 +187,8 @@ function boundsFor(element) {
   if (element.points !== undefined) {
     if (!Array.isArray(element.points) || element.points.length === 0 ||
         !Number.isFinite(element.x) || !Number.isFinite(element.y)) return null;
+    const angle = element.angle ?? 0;
+    if (!Number.isFinite(angle) || angle !== 0) return null;
     points = [];
     for (const point of element.points) {
       const px = Array.isArray(point) ? point[0] : point?.x;

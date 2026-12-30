@@ -25,6 +25,16 @@ test('uses rotated extents and point paths with stroke padding', () => {
   assert.deepEqual(result.ids, ['rotated', 'path']);
 });
 
+test('keeps rotated and non-finite-angle point paths as uncertain candidates', () => {
+  const rotated = {id: 'rotated-path', type: 'line', x: 0, y: 0, width: 100, height: 0,
+    angle: Math.PI / 2, points: [[0, 0], [100, 0]], strokeWidth: 2};
+  const invalidAngle = {id: 'invalid-angle-path', type: 'arrow', x: 500, y: 500,
+    angle: Number.NaN, points: [[0, 0], [10, 0]]};
+  const result = createVisibleWorkset([rotated, invalidAngle]).query({x: 40, y: 20, width: 20, height: 20});
+  assert.deepEqual(result.ids, ['rotated-path', 'invalid-angle-path']);
+  assert.equal(result.uncertainCount, 2);
+});
+
 test('keeps uncertain live geometry and skips deleted elements', () => {
   const result = createVisibleWorkset([
     rect('uncertain', Number.NaN, 0),
