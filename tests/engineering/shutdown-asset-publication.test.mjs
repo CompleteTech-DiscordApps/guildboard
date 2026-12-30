@@ -34,7 +34,14 @@ const intent = {
 };
 const storeFor = (root) => ({ root, maxBytes: 1024 });
 const assetName = `asset-${createHash("sha256")
-  .update(JSON.stringify(["guildboard-private-asset-v1", intent.guildRef, intent.boardRef, intent.assetRef]))
+  .update(
+    JSON.stringify([
+      "guildboard-private-asset-v1",
+      intent.guildRef,
+      intent.boardRef,
+      intent.assetRef,
+    ]),
+  )
   .digest("hex")}`;
 
 async function fixture() {
@@ -67,8 +74,8 @@ async function coordinatorChild() {
     const kind = (await this.stat()).isDirectory() ? "directory" : "file";
     if (kind === "file") fileSyncs += 1;
     const pause =
-      request.barrier === "verified-stage" && kind === "file" && fileSyncs === 2 ||
-      request.barrier === "before-directory-sync" && kind === "directory";
+      (request.barrier === "verified-stage" && kind === "file" && fileSyncs === 2) ||
+      (request.barrier === "before-directory-sync" && kind === "directory");
     if (pause) {
       await send({ type: "barrier", barrier: request.barrier });
       await new Promise((resolve) => {
@@ -93,7 +100,11 @@ async function coordinatorChild() {
     },
   });
   const admitted = coordinator.admit(async () => {
-    const result = await publishPrivateAsset(request.store, request.intent, Buffer.from(request.bytes));
+    const result = await publishPrivateAsset(
+      request.store,
+      request.intent,
+      Buffer.from(request.bytes),
+    );
     events.push("publication-settled");
     return result;
   });
@@ -130,9 +141,13 @@ async function withinDeadline(promise, label) {
 }
 
 function startChild(store, barrier, drainMs = 1000, taskIntent = intent, taskBytes = bytes) {
-  const child = spawn(process.execPath, ["--input-type=module", "--eval", `(${coordinatorChild})();`], {
-    stdio: ["ignore", "ignore", "pipe", "ipc"],
-  });
+  const child = spawn(
+    process.execPath,
+    ["--input-type=module", "--eval", `(${coordinatorChild})();`],
+    {
+      stdio: ["ignore", "ignore", "pipe", "ipc"],
+    },
+  );
   let stderr = "";
   child.stderr.on("data", (data) => {
     stderr = (stderr + data).slice(-4096);
@@ -220,19 +235,32 @@ test("publication completion is drained before reconnect guidance; exact retry u
     telemetry: "completed",
   });
   assert.deepEqual(done.events, ["publication-settled", "reconnect-guidance", "telemetry-flush"]);
-  assert.deepEqual(await withinDeadline(child.closed, "coordinator child exit"), { code: 0, signal: null });
+  assert.deepEqual(await withinDeadline(child.closed, "coordinator child exit"), {
+    code: 0,
+    signal: null,
+  });
   await assertPublished(root);
 
   const retry = startChild(store, undefined);
   const retried = await withinDeadline(retry.waitFor("done"), "fresh coordinator retry");
-  assert.deepEqual(retried.task, { status: "resolved", result: { ok: true, outcome: "already-published" } });
+  assert.deepEqual(retried.task, {
+    status: "resolved",
+    result: { ok: true, outcome: "already-published" },
+  });
   assert.deepEqual(retried.drain.drain, {
     outcome: "settled",
     pendingOperations: 0,
     failedOperations: 0,
   });
-  assert.deepEqual(retried.events, ["publication-settled", "reconnect-guidance", "telemetry-flush"]);
-  assert.deepEqual(await withinDeadline(retry.closed, "retry child exit"), { code: 0, signal: null });
+  assert.deepEqual(retried.events, [
+    "publication-settled",
+    "reconnect-guidance",
+    "telemetry-flush",
+  ]);
+  assert.deepEqual(await withinDeadline(retry.closed, "retry child exit"), {
+    code: 0,
+    signal: null,
+  });
   await assertPublished(root);
 });
 
@@ -256,13 +284,22 @@ test("drain deadline reports pending publication without cancelling it or claimi
   assert.deepEqual(done.task, { status: "resolved", result: { ok: true, outcome: "published" } });
   assert.deepEqual(done.drain, shutdown.drain);
   assert.deepEqual(done.events, ["reconnect-guidance", "telemetry-flush", "publication-settled"]);
-  assert.deepEqual(await withinDeadline(child.closed, "released publisher exit"), { code: 0, signal: null });
+  assert.deepEqual(await withinDeadline(child.closed, "released publisher exit"), {
+    code: 0,
+    signal: null,
+  });
   await assertPublished(root);
 
   const retry = startChild(store, undefined);
   const retried = await withinDeadline(retry.waitFor("done"), "fresh coordinator retry");
-  assert.deepEqual(retried.task, { status: "resolved", result: { ok: true, outcome: "already-published" } });
-  assert.deepEqual(await withinDeadline(retry.closed, "retry child exit"), { code: 0, signal: null });
+  assert.deepEqual(retried.task, {
+    status: "resolved",
+    result: { ok: true, outcome: "already-published" },
+  });
+  assert.deepEqual(await withinDeadline(retry.closed, "retry child exit"), {
+    code: 0,
+    signal: null,
+  });
   await assertPublished(root);
 });
 
@@ -286,7 +323,11 @@ test("resolved publication errors are not thrown task failures", async () => {
   });
   const rejectedPublication = coordinator.admit(async () => {
     await gate;
-    return publishPrivateAsset({ ...storeFor("relative-path"), root: "relative-path" }, intent, bytes);
+    return publishPrivateAsset(
+      { ...storeFor("relative-path"), root: "relative-path" },
+      intent,
+      bytes,
+    );
   });
   const thrown = coordinator.admit(async () => {
     await gate;
@@ -294,6 +335,7 @@ test("resolved publication errors are not thrown task failures", async () => {
   });
   const rejection = assert.rejects(thrown.completion, /synthetic task exception/u);
   const shutdown = coordinator.shutdown();
+  assert.equal(coordinator.isAcceptingWork(), false);
   release();
   assert.deepEqual(await rejectedPublication.completion, {
     ok: false,
