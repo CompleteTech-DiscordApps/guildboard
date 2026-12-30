@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { chmod, lstat, mkdtemp, open, readFile, readdir, stat } from "node:fs/promises";
+import { chmod, lstat, mkdtemp, readFile, readdir, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -102,6 +102,9 @@ async function coordinatorChild() {
     () => ({ status: "thrown" }),
   );
   const shutdown = coordinator.shutdown();
+  if (coordinator.isAcceptingWork() || coordinator.admit(() => {}).admitted) {
+    throw new Error("Shutdown did not close admission");
+  }
   const drain = await shutdown;
   await send({ type: "shutdown", drain, events: [...events] });
   const task = await completion;
@@ -277,18 +280,27 @@ test("resolved publication errors are not thrown task failures", async () => {
     closeSocketsWithReconnectGuidance() {},
     flushTelemetry() {},
   });
-  const rejectedPublication = coordinator.admit(() =>
-    publishPrivateAsset({ ...storeFor("relative-path"), root: "relative-path" }, intent, bytes),
-  );
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const rejectedPublication = coordinator.admit(async () => {
+    await gate;
+    return publishPrivateAsset({ ...storeFor("relative-path"), root: "relative-path" }, intent, bytes);
+  });
+  const thrown = coordinator.admit(async () => {
+    await gate;
+    throw new Error("synthetic task exception");
+  });
+  const rejection = assert.rejects(thrown.completion, /synthetic task exception/u);
+  const shutdown = coordinator.shutdown();
+  release();
   assert.deepEqual(await rejectedPublication.completion, {
     ok: false,
     code: "DEPENDENCY_UNAVAILABLE",
   });
-  const thrown = coordinator.admit(() => {
-    throw new Error("synthetic task exception");
-  });
-  await assert.rejects(thrown.completion, /synthetic task exception/u);
-  assert.deepEqual((await coordinator.shutdown()).drain, {
+  await rejection;
+  assert.deepEqual((await shutdown).drain, {
     outcome: "settled",
     pendingOperations: 0,
     failedOperations: 1,
