@@ -88,6 +88,46 @@ class LockOrderTests(unittest.TestCase):
         ]
         self.assertEqual(check_trace(attempts, observations), [])
 
+    def test_retry_cannot_begin_while_predecessor_still_holds_locks(self):
+        fence = board()
+        attempts = [Attempt(1, (fence,)), Attempt(5, (fence,), retry_of=1)]
+        observations = [
+            event(2, 1, "acquire", fence),
+            event(3, 5, "acquire", fence),
+            event(4, 5, "commit"),
+            event(6, 1, "rollback"),
+        ]
+        self.assertEqual(
+            [(item.position, item.reason) for item in check_trace(attempts, observations)],
+            [(3, "retry_before_rollback")],
+        )
+
+    def test_retry_cannot_begin_after_predecessor_commits(self):
+        fence = board()
+        attempts = [Attempt(1, (fence,)), Attempt(5, (fence,), retry_of=1)]
+        observations = [
+            event(2, 1, "acquire", fence),
+            event(3, 1, "commit"),
+            event(4, 5, "acquire", fence),
+            event(5, 5, "commit"),
+        ]
+        self.assertEqual(
+            [(item.position, item.reason) for item in check_trace(attempts, observations)],
+            [(4, "retry_before_rollback")],
+        )
+
+    def test_invalid_observation_positions_return_sorted_findings(self):
+        invalid_attempt = Attempt(1, ())
+        cases = (
+            [event(-1, 1, "commit")],
+            [event(2, 1, "commit"), event(2, 1, "rollback")],
+        )
+        for observations in cases:
+            with self.subTest(observations=observations):
+                findings = check_trace([invalid_attempt], observations)
+                self.assertEqual(len(findings), 2)
+                self.assertTrue(all(item.reason == "invalid_trace" for item in findings))
+
 
 if __name__ == "__main__":
     unittest.main()

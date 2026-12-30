@@ -44,6 +44,10 @@ class Finding:
     reason: str
 
 
+def _sorted_findings(findings: Iterable[Finding]) -> list[Finding]:
+    return sorted(set(findings), key=lambda item: (item.position, item.attempt, item.reason))
+
+
 def _rank(resource: Resource) -> tuple[int, bytes]:
     ranks = {"guild_capacity": 0, "board_policy": 1, "object": 2}
     return ranks[resource.kind], resource.canonical_key
@@ -82,15 +86,16 @@ def check_trace(
                 findings.append(Finding(attempt.position, attempt.position, "invalid_trace"))
 
     if any(type(item.position) is not int or item.position < 0 for item in observation_list):
-        return sorted(set(findings + [Finding(-1, -1, "invalid_trace")]))
+        return _sorted_findings(findings + [Finding(-1, -1, "invalid_trace")])
     if len({item.position for item in observation_list}) != len(observation_list):
-        return sorted(set(findings + [Finding(-1, -1, "invalid_trace")]))
+        return _sorted_findings(findings + [Finding(-1, -1, "invalid_trace")])
 
     active: dict[int, set[Resource]] = {position: set() for position in by_position}
     last_rank: dict[int, tuple[int, bytes]] = {}
     rolled_back: set[int] = set()
     previous_acquisitions: dict[int, set[Resource]] = {}
     terminal: set[int] = set()
+    observed_attempts: set[int] = set()
 
     for event in sorted(observation_list, key=lambda item: item.position):
         attempt = by_position.get(event.attempt)
@@ -100,6 +105,11 @@ def check_trace(
         if event.action not in ("acquire", "release", "commit", "rollback"):
             findings.append(Finding(event.attempt, event.position, "invalid_trace"))
             continue
+
+        if attempt.position not in observed_attempts:
+            observed_attempts.add(attempt.position)
+            if attempt.retry_of is not None and attempt.retry_of not in rolled_back:
+                findings.append(Finding(attempt.position, event.position, "retry_before_rollback"))
 
         if event.action in ("acquire", "release"):
             resource = event.resource
@@ -139,7 +149,7 @@ def check_trace(
             findings.append(Finding(attempt.position, event.position, reason))
         terminal.add(attempt.position)
 
-    return sorted(set(findings), key=lambda item: (item.position, item.attempt, item.reason))
+    return _sorted_findings(findings)
 
 
 __all__ = ["Attempt", "Finding", "Observation", "Resource", "check_trace"]
