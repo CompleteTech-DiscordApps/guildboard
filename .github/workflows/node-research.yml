@@ -1,0 +1,48 @@
+name: Node research suites
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/research/t8-interaction-experiment.mjs'
+      - 'scripts/research/t7-local-browser-probe.cjs'
+      - 'tests/research/t8-test-interaction-experiment.mjs'
+      - 'tests/research/t8-identity-bounds.test.mjs'
+      - 'tests/research/t7-local-probe.test.mjs'
+      - 'tests/verification/test_node_research_lane.py'
+      - '.github/workflows/node-research.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/research/t8-interaction-experiment.mjs'
+      - 'scripts/research/t7-local-browser-probe.cjs'
+      - 'tests/research/t8-test-interaction-experiment.mjs'
+      - 'tests/research/t8-identity-bounds.test.mjs'
+      - 'tests/research/t7-local-probe.test.mjs'
+      - 'tests/verification/test_node_research_lane.py'
+      - '.github/workflows/node-research.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  node-research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Check Node research lane definition
+        run: python -m unittest discover -s tests/verification -p test_node_research_lane.py -v
+      - name: Run dependency-free Node research suites
+        run: node --test tests/research/t8-test-interaction-experiment.mjs tests/research/t8-identity-bounds.test.mjs tests/research/t7-local-probe.test.mjs
