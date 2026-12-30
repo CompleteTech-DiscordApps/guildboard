@@ -8,8 +8,16 @@ const end = "2026-12-29T10:05:00Z";
 const expected = (n, component = "api", outcome = "admitted", safety = false) =>
   ({ id: id(n), component, outcome, safety });
 const delivery = (n, component = "api") => ({ id: id(n), component });
-const counters = ({ admitted = 0, sampled = 0, rejected = 0, delivered = 0, saturated = 0,
-  deliveryUnknown = false } = {}) => ({ admitted, sampled, rejected, delivered, saturated, deliveryUnknown });
+const counters = (
+  {
+    admitted = 0,
+    sampled = 0,
+    rejected = 0,
+    delivered = 0,
+    saturated = 0,
+    deliveryUnknown = false,
+  } = {},
+) => ({ admitted, sampled, rejected, delivered, saturated, deliveryUnknown });
 const base = (items, deliveries, accounting) => ({
   startUtc: start, endUtc: end, expected: items, deliveries, accounting,
 });
@@ -18,8 +26,10 @@ test("a complete interval accounts for required observations and intentional ord
   const report = reconcile(base(
     [expected(1), expected(2, "api", "sampled"), expected(3, "probe", "admitted", true)],
     [delivery(1), delivery(3, "probe")],
-    { api: counters({ admitted: 1, sampled: 1, delivered: 1 }),
-      probe: counters({ admitted: 1, delivered: 1 }) },
+    {
+      api: counters({ admitted: 1, sampled: 1, delivered: 1 }),
+      probe: counters({ admitted: 1, delivered: 1 }),
+    },
   ));
   assert.deepEqual(report, {
     coverage: "complete", reasons: [],

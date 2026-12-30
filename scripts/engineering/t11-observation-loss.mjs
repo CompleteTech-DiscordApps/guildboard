@@ -19,11 +19,13 @@ function record(value, keys) {
   const proto = Object.getPrototypeOf(value);
   if (proto !== Object.prototype && proto !== null) return false;
   const own = Reflect.ownKeys(value);
-  return own.every((key) => typeof key === "string" && keys.includes(key)) &&
+  return (
+    own.every((key) => typeof key === "string" && keys.includes(key)) &&
     keys.every((key) => {
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       return !descriptor || Object.hasOwn(descriptor, "value");
-    });
+    })
+  );
 }
 
 function safeCount(value) {
@@ -48,14 +50,25 @@ const result = (reasons, counts) => Object.freeze({
 function reconcile(input) {
   const reasons = [];
   const empty = { expected: 0, admitted: 0, sampled: 0, rejected: 0, delivered: 0 };
-  if (!record(input, ["startUtc", "endUtc", "expected", "accounting", "deliveries"]) ||
-      !validWindow(input.startUtc, input.endUtc) || !Array.isArray(input.expected) ||
-      !Array.isArray(input.deliveries) || !record(input.accounting, [...COMPONENTS]) ||
-      input.expected.length > LIMIT || input.deliveries.length > LIMIT) {
+  if (
+    !record(input, ["startUtc", "endUtc", "expected", "accounting", "deliveries"]) ||
+    !validWindow(input.startUtc, input.endUtc) ||
+    !Array.isArray(input.expected) ||
+    !Array.isArray(input.deliveries) ||
+    !record(input.accounting, [...COMPONENTS]) ||
+    input.expected.length > LIMIT ||
+    input.deliveries.length > LIMIT
+  ) {
     return result(["invalid_input"], empty);
   }
 
-  const totals = { expected: input.expected.length, admitted: 0, sampled: 0, rejected: 0, delivered: 0 };
+  const totals = {
+    expected: input.expected.length,
+    admitted: 0,
+    sampled: 0,
+    rejected: 0,
+    delivered: 0,
+  };
   const expectedById = new Map();
   const byComponent = new Map();
   const addExpected = (component, outcome) => {
@@ -69,9 +82,14 @@ function reconcile(input) {
   };
 
   for (const item of input.expected) {
-    if (!record(item, ["id", "component", "outcome", "safety"]) ||
-        typeof item.id !== "string" || !ID.test(item.id) || !COMPONENTS.has(item.component) ||
-        !OUTCOMES.has(item.outcome) || typeof item.safety !== "boolean") {
+    if (
+      !record(item, ["id", "component", "outcome", "safety"]) ||
+      typeof item.id !== "string" ||
+      !ID.test(item.id) ||
+      !COMPONENTS.has(item.component) ||
+      !OUTCOMES.has(item.outcome) ||
+      typeof item.safety !== "boolean"
+    ) {
       reasons.push("invalid_input");
       continue;
     }
@@ -84,8 +102,12 @@ function reconcile(input) {
   const seen = new Set();
   const deliveredByComponent = new Map();
   for (const delivery of input.deliveries) {
-    if (!record(delivery, ["id", "component"]) || typeof delivery.id !== "string" ||
-        !ID.test(delivery.id) || !COMPONENTS.has(delivery.component)) {
+    if (
+      !record(delivery, ["id", "component"]) ||
+      typeof delivery.id !== "string" ||
+      !ID.test(delivery.id) ||
+      !COMPONENTS.has(delivery.component)
+    ) {
       reasons.push("invalid_input");
       continue;
     }
@@ -107,15 +129,28 @@ function reconcile(input) {
   for (const component of allComponents) {
     const actual = input.accounting[component];
     const expected = byComponent.get(component) ?? { admitted: 0, sampled: 0, rejected: 0 };
-    if (!record(actual, ["admitted", "sampled", "rejected", "delivered", "saturated", "deliveryUnknown"]) ||
-        ![actual.admitted, actual.sampled, actual.rejected, actual.delivered, actual.saturated]
-          .every(safeCount) || typeof actual.deliveryUnknown !== "boolean") {
+    if (
+      !record(actual, ["admitted", "sampled", "rejected", "delivered", "saturated", "deliveryUnknown"]) ||
+      ![
+        actual.admitted,
+        actual.sampled,
+        actual.rejected,
+        actual.delivered,
+        actual.saturated,
+      ].every(safeCount) ||
+      typeof actual.deliveryUnknown !== "boolean"
+    ) {
       reasons.push("invalid_counter");
       continue;
     }
-    if (actual.admitted !== expected.admitted || actual.sampled !== expected.sampled ||
-        actual.rejected !== expected.rejected ||
-        actual.delivered !== (deliveredByComponent.get(component) ?? 0)) reasons.push("counter_mismatch");
+    if (
+      actual.admitted !== expected.admitted ||
+      actual.sampled !== expected.sampled ||
+      actual.rejected !== expected.rejected ||
+      actual.delivered !== (deliveredByComponent.get(component) ?? 0)
+    ) {
+      reasons.push("counter_mismatch");
+    }
     if (actual.saturated > 0) reasons.push("saturation");
     if (actual.deliveryUnknown) reasons.push("unknown_delivery");
   }
