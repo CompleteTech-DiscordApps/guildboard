@@ -36,47 +36,59 @@ export function createSemanticDeleteReview({
     return selected.map((id) => byId.get(id)).filter(Boolean);
   };
 
-  function render() {
-    root.replaceChildren();
-    if (!canRead) return;
+  const panel = document.createElement("section");
+  panel.setAttribute("aria-labelledby", "delete-review-title");
+  const title = document.createElement("h2");
+  title.id = "delete-review-title";
+  title.textContent = "Review deletion";
+  const count = document.createElement("p");
+  const list = document.createElement("ul");
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-atomic", "true");
+  const controls = document.createElement("div");
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.textContent = "Cancel deletion";
+  cancel.addEventListener("click", cancelReview);
+  const confirm = document.createElement("button");
+  confirm.type = "button";
+  confirm.textContent = "Confirm deletion";
+  confirm.addEventListener("click", confirmReview);
+  controls.append(cancel, confirm);
+  panel.append(title, count, list, status, controls);
+  root.replaceChildren(panel);
 
-    const panel = document.createElement("section");
-    panel.setAttribute("aria-labelledby", "delete-review-title");
-    const title = document.createElement("h2");
-    title.id = "delete-review-title";
-    title.textContent = "Review deletion";
-    const count = document.createElement("p");
+  function render() {
+    const active = document.activeElement;
+    const focusInPanel = panel.contains(active);
     const targets = selectedItems();
-    count.textContent = `${targets.length} ${targets.length === 1 ? "item" : "items"} selected for deletion.`;
-    const list = document.createElement("ul");
-    for (const item of targets) {
-      const row = document.createElement("li");
-      row.setAttribute("data-item-id", item.id);
-      row.textContent = item.label;
-      list.append(row);
+    panel.hidden = !canRead;
+    count.textContent = canRead
+      ? `${targets.length} ${targets.length === 1 ? "item" : "items"} selected for deletion.`
+      : "";
+    list.replaceChildren();
+    if (canRead) {
+      for (const item of targets) {
+        const row = document.createElement("li");
+        row.setAttribute("data-item-id", item.id);
+        row.textContent = item.label;
+        list.append(row);
+      }
     }
-    const status = document.createElement("p");
-    status.setAttribute("role", "status");
-    status.setAttribute("aria-atomic", "true");
-    status.textContent = message;
-    const controls = document.createElement("div");
-    const cancel = document.createElement("button");
-    cancel.type = "button";
-    cancel.textContent = "Cancel deletion";
-    cancel.disabled = !reviewing || pendingOperation !== null;
-    cancel.addEventListener("click", cancelReview);
-    const confirm = document.createElement("button");
-    confirm.type = "button";
-    confirm.textContent = "Confirm deletion";
-    confirm.disabled = !canEdit || !reviewing || pendingOperation !== null || targets.length === 0;
-    confirm.addEventListener("click", confirmReview);
-    controls.append(cancel, confirm);
-    panel.append(title, count, list, status, controls);
-    root.append(panel);
+    if (status.textContent !== message) status.textContent = message;
+    cancel.disabled = !canRead || !reviewing || pendingOperation !== null;
+    confirm.disabled = !canRead || !canEdit || !reviewing || pendingOperation !== null || targets.length === 0;
+    if (focusInPanel && (!canRead || (active === cancel && cancel.disabled) ||
+        (active === confirm && confirm.disabled))) {
+      if (!cancel.disabled) cancel.focus();
+      else if (!confirm.disabled) confirm.focus();
+      else focusFallback?.focus?.();
+    }
   }
 
   function cancelReview() {
-    if (!reviewing || pendingOperation) return false;
+    if (!canRead || !reviewing || pendingOperation) return false;
     reviewing = false;
     message = "Deletion review cancelled.";
     render();
@@ -127,6 +139,16 @@ export function createSemanticDeleteReview({
   function update(changes = {}) {
     const oldTargets = selectedItems().map((item) => item.id);
     const oldBoardId = currentBoardId;
+    const hadReadAccess = canRead;
+    if (Object.hasOwn(changes, "boardId") && changes.boardId !== currentBoardId) {
+      acceptedItems = [];
+      selected = [];
+      pendingOperation = null;
+      canEdit = false;
+      canRead = false;
+      reviewing = true;
+      message = "";
+    }
     if (Object.hasOwn(changes, "items")) acceptedItems = normalizeItems(changes.items);
     if (Object.hasOwn(changes, "selectedIds")) selected = normalizeIds(changes.selectedIds);
     if (Object.hasOwn(changes, "boardId")) currentBoardId = changes.boardId;
@@ -143,6 +165,7 @@ export function createSemanticDeleteReview({
       return;
     }
 
+    if (!hadReadAccess && canRead) reviewing = true;
     const newTargets = selectedItems().map((item) => item.id);
     if (pendingOperation && (oldBoardId !== currentBoardId || !sameIds(oldTargets, newTargets) || !canEdit)) {
       pendingOperation = null;
