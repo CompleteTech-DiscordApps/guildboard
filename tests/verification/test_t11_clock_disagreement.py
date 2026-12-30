@@ -1,5 +1,6 @@
 """Synthetic checks for UTC attribution and T11 journey clock provenance."""
 
+from pathlib import Path
 import unittest
 
 
@@ -26,6 +27,15 @@ def recovery_clears(*, active, matching_scope, fresh, complete, sufficient,
 
 
 class ClockDisagreementTests(unittest.TestCase):
+    def test_probe_failure_and_recovery_both_require_authorized_write(self):
+        runbook = (Path(__file__).resolve().parents[2]
+                   / "docs/runbooks/clock-disagreement.md").read_text()
+        probe_rows = [line for line in runbook.splitlines()
+                      if "12:00:07" in line or "12:10:00" in line]
+        self.assertEqual(len(probe_rows), 2)
+        self.assertTrue(all("authorized open/write/read" in line
+                            for line in probe_rows))
+
     def test_utc_window_attribution_is_independent_of_elapsed_clock(self):
         observation = {"utc": "2026-12-30T12:00:04Z", "clock_id": "M-A",
                        "ticks": 812100}
