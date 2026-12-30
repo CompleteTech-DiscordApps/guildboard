@@ -2,7 +2,9 @@
 
 import unittest
 
-from scripts.verification.t12_disconnect_tail import Client, Observation, analyze_disconnect_tail
+from scripts.verification.t12_disconnect_tail import (
+    MAX_EXPLICIT_GAPS, Client, Observation, analyze_disconnect_tail,
+)
 from scripts.verification.t12_offered_schedule import offered_schedule
 
 START = 100_000_000_000
@@ -98,6 +100,39 @@ class DisconnectTailTests(unittest.TestCase):
                          (("lineage-a", 11), ("lineage-a", 14)))
         self.assertEqual(result.pre_cursor, 10)
         self.assertEqual(result.end_cut, 14)
+
+    def test_duplicate_and_conflicting_identities_are_counted_once(self):
+        row = accepted(11, START + 1)
+        result = analyze([cursor(10), row, row, accepted(12, START + 2),
+                          accepted(12, START + 3)])
+        self.assertEqual(result.accepted_observations, 2)
+        self.assertEqual(result.missed_revisions, (("lineage-a", 11),))
+        self.assertEqual(result.conflicts, (("lineage-a", 12),))
+
+    def test_delayed_known_observations_do_not_regress_cut(self):
+        result = analyze([cursor(500), accepted(499, START + 1)])
+        self.assertEqual(result.end_cut, 500)
+        self.assertEqual(result.missed_count, 0)
+        self.assertEqual(result.gaps, ())
+
+    def test_large_gap_is_rejected_before_expansion(self):
+        with self.assertRaisesRegex(ValueError, "gap"):
+            analyze([cursor(0), accepted(10_000_000, START + 1)])
+        result = analyze([cursor(0), accepted(MAX_EXPLICIT_GAPS + 1, START + 1)])
+        self.assertEqual(len(result.gaps), MAX_EXPLICIT_GAPS)
+        with self.assertRaisesRegex(ValueError, "gap"):
+            analyze([cursor(0), accepted(MAX_EXPLICIT_GAPS + 2, START + 1)])
+
+    def test_lineage_change_excludes_known_cursor_lineage(self):
+        for count in (499, 500):
+            with self.subTest(count=count):
+                rows = [cursor(10), accepted(9, START + 1), accepted(10, START + 1)]
+                rows += [accepted(rev, START + 1) for rev in range(11, 11 + count)]
+                rows += [accepted(1, START + 2, lineage="lineage-b")]
+                result = analyze(rows)
+                self.assertEqual(result.missed_count, count + 1)
+                self.assertEqual(result.within_proposed_experiment, count == 499)
+                self.assertNotIn(("lineage-a", 10), result.missed_revisions)
 
     def test_lineage_change_is_explicit(self):
         result = analyze([

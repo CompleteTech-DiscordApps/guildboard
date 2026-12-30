@@ -3,6 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterable
 
+# Keep the explicit gap tuple bounded for incomplete synthetic traces.
+MAX_EXPLICIT_GAPS = 10_000
+
 @dataclass(frozen=True, order=True)
 class Client:
     guild_index: int
@@ -77,10 +80,11 @@ def analyze_disconnect_tail(offers: Iterable[object], observations: Iterable[Obs
                             event_limit: int = 500) -> DisconnectTailResult:
     """Summarize half-open `[start_ns, start_ns + duration_ns)` observations.
 
-    Exact duplicate accepted observations deduplicate. Contradictory records for
-    one scoped revision appear in ``conflicts`` and are excluded from the count.
+    Accepted observations count unique identities, including conflicting ones.
+    Contradictory records appear in ``conflicts`` and are excluded from missed.
     Inputs are sorted/indexed semantically, so input order does not matter.
     A conflicting cursor makes the experiment status unknown (None).
+    More than MAX_EXPLICIT_GAPS missing revisions raises ValueError.
     """
     selected = _client(client)
     if not _nat(start_ns) or not _nat(duration_ns) or duration_ns == 0:
@@ -141,8 +145,10 @@ def analyze_disconnect_tail(offers: Iterable[object], observations: Iterable[Obs
     if lineages:
         end_lineage = max(accepted, key=lambda r: (r.observed_ns, r.lineage)).lineage
         bad_cut = any(l == end_lineage for l, _ in conflicts) or cursor_conflict
-        end_cut = None if bad_cut else max((rev for lin, rev in clean if lin == end_lineage),
-                  default=pre_cursor if end_lineage == pre_lineage else None)
+        cuts = [rev for lin, rev in clean if lin == end_lineage]
+        if end_lineage == pre_lineage and pre_cursor is not None:
+            cuts.append(pre_cursor)
+        end_cut = None if bad_cut else max(cuts, default=None)
     else:
         end_lineage, end_cut = pre_lineage, (None if cursor_conflict else pre_cursor)
     if cursor_conflict:
@@ -151,13 +157,15 @@ def analyze_disconnect_tail(offers: Iterable[object], observations: Iterable[Obs
         missed = tuple(sorted((lin, rev) for lin, rev in clean
                               if lin == pre_lineage and rev > pre_cursor))
         missed_revisions = {rev for _, rev in missed}
-        gaps = () if end_cut is None else tuple(sorted(
-            set(range(pre_cursor + 1, end_cut + 1)) - missed_revisions))
-    elif pre_lineage is None:
-        missed, gaps = tuple(sorted(clean)), ()
+        if end_cut is not None and end_cut - pre_cursor - len(missed_revisions) > MAX_EXPLICIT_GAPS:
+            raise ValueError("too many gaps to represent explicitly")
+        gaps = () if end_cut is None else tuple(
+            rev for rev in range(pre_cursor + 1, end_cut + 1) if rev not in missed_revisions)
     else:
-        missed, gaps = tuple(sorted(clean)), ()
-    return DisconnectTailResult(selected, start_ns, end_ns, offer_count, len(accepted), rejected,
+        missed = tuple(sorted((lin, rev) for lin, rev in clean
+                              if lin != pre_lineage or pre_cursor is None or rev > pre_cursor))
+        gaps = ()
+    return DisconnectTailResult(selected, start_ns, end_ns, offer_count, len(variants), rejected,
         retries, foreign_board, foreign_guild, pre_lineage, pre_cursor, cursor_conflict,
         end_lineage, end_cut, missed, lineage_changed, gaps, conflicts, event_limit,
         None if cursor_conflict else len(missed) <= event_limit)
