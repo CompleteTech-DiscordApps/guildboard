@@ -52,6 +52,15 @@ class EventLoopDelayTests(unittest.TestCase):
         self.assertEqual(result["p99_interval_ms"], ["40", "50"])
         self.assertEqual(result["result"], "pass")
 
+    def test_histogram_accepts_zero_count_leading_buckets(self):
+        data = run(server_delay_samples=None, server_delay_buckets=[
+            {"upper": 10, "count": 0}, {"upper": 40, "count": 8},
+            {"upper": 50, "count": 9},
+        ])
+        result = evaluate_run(data)
+        self.assertEqual(result["p99_interval_ms"], ["40", "50"])
+        self.assertEqual(result["result"], "pass")
+
     def test_bucket_interval_straddling_threshold_is_inconclusive(self):
         data = run(server_delay_samples=None, server_delay_buckets=[
             {"upper": 49, "count": 8}, {"upper": 51, "count": 9}
@@ -65,6 +74,30 @@ class EventLoopDelayTests(unittest.TestCase):
             {"upper": 51, "count": 8}, {"upper": 60, "count": 9}
         ])
         self.assertEqual(evaluate_run(data)["result"], "fail")
+
+    def test_histogram_lower_bound_equal_to_threshold_is_exclusive(self):
+        data = run(server_delay_samples=None, server_delay_buckets=[
+            {"upper": 50, "count": 8}, {"upper": 60, "count": 9}
+        ])
+        result = evaluate_run(data)
+        self.assertEqual(result["p99_interval_ms"], ["50", "60"])
+        self.assertEqual(result["result"], "fail")
+
+    def test_exact_decimal_precision_is_preserved_for_samples_and_buckets(self):
+        above = "50.000000000000000000000000001"
+        samples = run(server_delay_samples=[
+            {"process_id": "server-1", "value": above} for _ in range(9)
+        ])
+        sample_result = evaluate_run(samples)
+        self.assertEqual(sample_result["p99_ms"], above)
+        self.assertEqual(sample_result["result"], "fail")
+
+        buckets = run(server_delay_samples=None, server_delay_buckets=[
+            {"upper": 50, "count": 8}, {"upper": above, "count": 9}
+        ])
+        bucket_result = evaluate_run(buckets)
+        self.assertEqual(bucket_result["p99_interval_ms"], ["50", above])
+        self.assertEqual(bucket_result["result"], "fail")
 
     def test_short_steady_interval_is_inconclusive(self):
         result = evaluate_run(run(steady_ms=899_999))

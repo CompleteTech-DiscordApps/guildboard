@@ -44,8 +44,24 @@ def _positive_int(value: Any, label: str, *, zero: bool = False) -> int:
 
 
 def _format(value: Decimal) -> str:
-    text = format(value.normalize(), "f")
-    return "0" if text in ("-0", "") else text
+    if value.is_zero():
+        return "0"
+    text = format(value, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text
+
+
+def _convert(value: Decimal, factor: Decimal) -> Decimal:
+    """Multiply finite decimals exactly, without the active context precision."""
+    value_sign, value_digits, value_exponent = value.as_tuple()
+    factor_sign, factor_digits, factor_exponent = factor.as_tuple()
+    value_coefficient = int("".join(map(str, value_digits)) or "0")
+    factor_coefficient = int("".join(map(str, factor_digits)) or "0")
+    coefficient = value_coefficient * factor_coefficient
+    sign = value_sign ^ factor_sign
+    digits = tuple(map(int, str(coefficient)))
+    return Decimal((sign, digits, value_exponent + factor_exponent))
 
 
 def _rank(values: Sequence[Decimal], percentile: int) -> Decimal | None:
@@ -138,7 +154,7 @@ def evaluate_run(run: Mapping[str, Any]) -> dict[str, Any]:
         if not isinstance(exact, list) or len(exact) > MAX_OBSERVATIONS:
             raise ValueError(f"server_delay_samples must be a list of at most {MAX_OBSERVATIONS} items")
         _process_check(exact, process_id)
-        values = [_decimal(row.get("value"), f"server_delay_samples[{i}].value") * factor
+        values = [_convert(_decimal(row.get("value"), f"server_delay_samples[{i}].value"), factor)
                   for i, row in enumerate(exact)]
         if len(values) != counts["steady"]:
             raise ValueError("steady_sample_count must equal the number of server delay samples")
@@ -152,8 +168,8 @@ def evaluate_run(run: Mapping[str, Any]) -> dict[str, Any]:
         previous_count = 0
         rank = math.ceil(99 * counts["steady"] / 100) if counts["steady"] else 0
         for index, bucket in enumerate(buckets):
-            upper = _decimal(bucket.get("upper"), f"server_delay_buckets[{index}].upper") * factor
-            count = _positive_int(bucket.get("count"), f"server_delay_buckets[{index}].count")
+            upper = _convert(_decimal(bucket.get("upper"), f"server_delay_buckets[{index}].upper"), factor)
+            count = _positive_int(bucket.get("count"), f"server_delay_buckets[{index}].count", zero=True)
             if upper <= previous_upper:
                 raise ValueError("bucket upper bounds must be strictly increasing")
             if count < previous_count:
@@ -171,7 +187,7 @@ def evaluate_run(run: Mapping[str, Any]) -> dict[str, Any]:
     if low is not None and high is not None and not coverage_limits and phase["steady_ms"] >= MIN_STEADY_MS:
         if high <= THRESHOLD_MS:
             result = "pass"
-        elif low > THRESHOLD_MS:
+        elif low > THRESHOLD_MS or (buckets is not None and low == THRESHOLD_MS):
             result = "fail"
         else:
             limits.append("p99 bucket interval straddles the 50 ms threshold")
@@ -183,7 +199,7 @@ def evaluate_run(run: Mapping[str, Any]) -> dict[str, Any]:
     if lag_values and (not isinstance(lag_unit, str) or lag_unit not in UNIT_TO_MS):
         raise ValueError("generator_scheduling_lag_unit must explicitly be ms, us, or ns")
     lag_factor = UNIT_TO_MS.get(lag_unit, Decimal(1))
-    lag = [_decimal(value, f"generator_scheduling_lag_samples[{index}]") * lag_factor
+    lag = [_convert(_decimal(value, f"generator_scheduling_lag_samples[{index}]"), lag_factor)
            for index, value in enumerate(lag_values)]
 
     output: dict[str, Any] = {
