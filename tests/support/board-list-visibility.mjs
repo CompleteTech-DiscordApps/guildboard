@@ -30,7 +30,12 @@ export function createBoardListVisibilityFixture() {
     { guildId: guilds.primary, actorId: actors.viewer, boardId: "board-moderator", action: READ },
     { guildId: guilds.primary, actorId: actors.moderator, boardId: "board-shared", action: READ },
     { guildId: guilds.primary, actorId: actors.moderator, boardId: "board-hidden", action: READ },
-    { guildId: guilds.primary, actorId: actors.moderator, boardId: "board-moderator", action: READ },
+    {
+      guildId: guilds.primary,
+      actorId: actors.moderator,
+      boardId: "board-moderator",
+      action: READ,
+    },
     { guildId: guilds.secondary, actorId: actors.viewer, boardId: "board-shared", action: READ },
   ];
   const channelDefaults = new Map([
@@ -45,8 +50,7 @@ export function expectedVisibleBoardIds(fixture, { guildId, actorId }) {
   const granted = new Set(
     fixture.grants
       .filter(
-        (grant) =>
-          grant.guildId === guildId && grant.actorId === actorId && grant.action === READ,
+        (grant) => grant.guildId === guildId && grant.actorId === actorId && grant.action === READ,
       )
       .map((grant) => grant.boardId),
   );
@@ -63,7 +67,10 @@ export function createSyntheticBoardReader(fixture, { fault = null } = {}) {
   let unavailable = false;
   const snapshot = () => ({
     boardCount: fixture.boards.length,
-    defaults: [...fixture.channelDefaults.entries()].map(([channelId, value]) => [channelId, value.boardId]),
+    defaults: [...fixture.channelDefaults.entries()].map(([channelId, value]) => [
+      channelId,
+      value.boardId,
+    ]),
   });
   const requireEvidence = () => {
     if (unavailable) reject(DEPENDENCY_UNAVAILABLE);
@@ -78,7 +85,8 @@ export function createSyntheticBoardReader(fixture, { fault = null } = {}) {
       );
       if (fault === "omit") return rows.slice(1);
       if (fault === "duplicate") return [...rows, ...rows.slice(0, 1)];
-      if (fault === "leak") return fixture.boards.filter((board) => board.guildId === scope.guildId);
+      if (fault === "leak")
+        return fixture.boards.filter((board) => board.guildId === scope.guildId);
       return rows.map((board) => ({ ...board }));
     },
     async selectBoard(scope, boardId) {
@@ -143,8 +151,7 @@ export async function assertBoardListSelectionVisibility({
   const beforeSelections = reader.observeState();
   for (const boardId of expected) {
     const selected = await reader.selectBoard(scope, boardId);
-    if (selected?.guildId !== guildId || selected?.id !== boardId)
-      fail("SELECTION_LIST_MISMATCH");
+    if (selected?.guildId !== guildId || selected?.id !== boardId) fail("SELECTION_LIST_MISMATCH");
   }
   if (JSON.stringify(beforeSelections) !== JSON.stringify(reader.observeState()))
     fail("SELECTION_SIDE_EFFECT");
@@ -169,7 +176,12 @@ export async function assertBoardListSelectionVisibility({
   return Object.freeze({ visibleBoardIds: expected, listCount: rows.length });
 }
 
-export async function assertMembershipChangesApplyBetweenCalls({ fixture, reader, guildId, actorId }) {
+export async function assertMembershipChangesApplyBetweenCalls({
+  fixture,
+  reader,
+  guildId,
+  actorId,
+}) {
   const scope = { guildId, actorId };
   const before = expectedVisibleBoardIds(fixture, scope);
   const first = sortedIds(await reader.listBoards(scope));

@@ -50,7 +50,11 @@ test("hidden channel defaults cannot be selected, changed, or materialized as bo
   const reader = createSyntheticBoardReader(fixture);
   const initial = reader.observeState();
 
-  await assertBoardListSelectionVisibility({ fixture, reader, channelId: "channel-hidden-default" });
+  await assertBoardListSelectionVisibility({
+    fixture,
+    reader,
+    channelId: "channel-hidden-default",
+  });
 
   assert.deepEqual(reader.observeState(), initial);
 });
@@ -85,14 +89,11 @@ for (const fault of ["omit", "duplicate", "leak"]) {
   test(`incorrect reader (${fault}) is detected without board data in diagnostics`, async () => {
     const fixture = createBoardListVisibilityFixture();
     const reader = createSyntheticBoardReader(fixture, { fault });
-    await assert.rejects(
-      assertBoardListSelectionVisibility({ fixture, reader }),
-      (error) => {
-        assert.match(error.message, /^[A-Z_]+$/);
-        for (const board of fixture.boards) assert.equal(error.message.includes(board.id), false);
-        for (const board of fixture.boards) assert.equal(error.message.includes(board.name), false);
-        return true;
-      },
-    );
+    await assert.rejects(assertBoardListSelectionVisibility({ fixture, reader }), (error) => {
+      assert.match(error.message, /^[A-Z_]+$/);
+      for (const board of fixture.boards) assert.equal(error.message.includes(board.id), false);
+      for (const board of fixture.boards) assert.equal(error.message.includes(board.name), false);
+      return true;
+    });
   });
 }
