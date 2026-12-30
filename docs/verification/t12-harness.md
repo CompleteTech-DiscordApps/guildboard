@@ -5,6 +5,8 @@ This foundation covers the fixture portion of [GB-T12.01.01.T1](https://github.c
 ```sh
 python3 -m unittest discover -s tests/verification -p test_t12_fixture_harness.py -v
 python3 -O -m unittest discover -s tests/verification -p test_t12_fixture_harness.py -v
+python3 -m unittest discover -s tests/verification -p test_t12_worker_overlap.py -v
+python3 -O -m unittest discover -s tests/verification -p test_t12_worker_overlap.py -v
 python3 scripts/verification/run_offline_fixtures.py
 python3 -m unittest discover -s tests/verification -v
 python3 scripts/github-bootstrap/validate.py
@@ -43,6 +45,7 @@ deadline on real elapsed time.
 | E01 invalid setup | Unknown target, invalid seed or timeout, and invalid root fail with field-name diagnostics before directory creation, worker startup, adapter construction or socket creation. The test observes the root inventory and sentinel bytes separately. |
 | E02 unavailable integration prerequisites | Selecting `integration` yields `PrerequisiteUnavailable` with the missing capability names for the SQL engine, migrations, API, policy, storage and bot. The same preflight observations confirm zero setup effects. |
 | Fixture selectors and identity | Two boards share the subject guild. A foreign board reuses board, asset, receipt and lineage selectors. The in-memory adapter distinguishes guild membership records for the same user ID and returns no membership for an unmatched pair. The dataset includes viewer, moderator, revoked, foreign control and distinct observer records. The test checks that the adapter path creates no socket. |
+| Overlapping workers | Two same-seed runs each start an owned child. Normal inner cleanup reaps only that child and removes its namespace. An unexpected inner file prevents removal after the child is reaped; the file survives until test teardown. Both cases check the live outer child, namespace identity, clock and sentinel, then verify the final root contents. |
 | Directory ownership | Replacing the root pathname before allocation leaves allocation, worker cwd and removal in the opened root. Replacing the namespace entry after it has been pinned causes cleanup to reap the child, report an identity change and preserve both directories. Independent filesystem observations verify the replacement directories and unrelated sentinel bytes. |
 | Acquisition failure | An injected namespace open failure propagates the original error and removes the empty namespace. If the namespace contains an unexpected file, rollback reports a failure and preserves the file. Both tests verify that the unrelated sentinel remains unchanged. |
 | Worker acquisition | A real child is created at a controlled barrier before `Popen` returns its handle. A SIGINT delivered to the caller at that barrier remains pending until the handle is registered. Cleanup reaps that child before removing the namespace, and a separately owned child and unrelated filesystem sentinel survive. Successful startup separately verifies the same reap-before-removal ordering. |
