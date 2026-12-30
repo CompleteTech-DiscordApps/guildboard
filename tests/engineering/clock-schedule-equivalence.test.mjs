@@ -34,13 +34,22 @@ async function executeSchedule(asynchronous, chunks) {
       ? await clock.advanceByAsync(amount)
       : clock.advanceBy(amount);
     elapsed += amount;
-    checkpoints.push({ elapsed, fired, pending: clock.pendingCount(), nextDue: clock.nextDueMs() });
+    checkpoints.push({
+      elapsed,
+      fired,
+      pending: clock.pendingCount(),
+      nextDue: clock.nextDueMs(),
+    });
   }
 
   return {
     events,
     checkpoints,
-    final: { time: clock.nowMs(), pending: clock.pendingCount(), nextDue: clock.nextDueMs() },
+    final: {
+      time: clock.nowMs(),
+      pending: clock.pendingCount(),
+      nextDue: clock.nextDueMs(),
+    },
     initialPending,
   };
 }
