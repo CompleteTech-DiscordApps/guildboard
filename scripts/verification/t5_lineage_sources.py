@@ -161,11 +161,6 @@ def audit_lineages(
                 findings.append(Finding("checkpoint_revision_mismatch", lineage.guild,
                                         lineage.board, lineage.lineage_id,
                                         "reference revision differs from the recorded checkpoint"))
-            parent_ref = lineage.parent
-            if parent_ref is not None and checkpoint.lineage_id != parent_ref.lineage_id:
-                findings.append(Finding("checkpoint_parent_mismatch", lineage.guild,
-                                        lineage.board, lineage.lineage_id,
-                                        "checkpoint lineage differs from the parent reference"))
             source = by_scope_id.get(LineageRef(checkpoint.guild, checkpoint.board,
                                                 checkpoint.lineage_id), [])
             if len(source) != 1:

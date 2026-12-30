@@ -21,6 +21,16 @@ class LineageSourceTests(unittest.TestCase):
         self.assertEqual(self.codes([Board("g", "b", "left")],
                                     [root, left, right], [checkpoint]), set())
 
+    def test_restore_can_source_checkpoint_from_another_lineage_in_same_board(self):
+        parent = Lineage("g", "b", "former-active", final_revision=8)
+        source = Lineage("g", "b", "retired-source", final_revision=6)
+        checkpoint = Checkpoint("g", "b", "retired-source", "cp-4", 4)
+        restored = Lineage("g", "b", "fresh", LineageRef("g", "b", "former-active"),
+                           CheckpointRef("g", "b", "retired-source", "cp-4", 4))
+
+        self.assertEqual(self.codes([Board("g", "b", "fresh")],
+                                    [parent, source, restored], [checkpoint]), set())
+
     def test_absent_optional_provenance_is_valid(self):
         lineage = Lineage("g", "b", "fresh")
         self.assertEqual(self.codes([Board("g", "b", "fresh")], [lineage]), set())
