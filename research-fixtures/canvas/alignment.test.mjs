@@ -131,3 +131,16 @@ test('a single invalid member in a large selection rejects the entire preview', 
   const units = scene.map(element => [element.id]);
   assert.throws(() => previewAlignment(scene, units, 'x', 'center'), /coordinate|extent|translation/);
 });
+
+test('rejects translated positions and dimensions outside the element contract limits', () => {
+  const xScene = [item('anchor', 1_000_000, 0, 100, 10), item('moving', 0, 0, 10, 10)];
+  assert.throws(() => previewAlignment(xScene, [['anchor'], ['moving']], 'x', 'end'), /contract coordinate limit/);
+
+  const yScene = [item('anchor', 0, 1_000_000, 10, 100), item('moving', 0, 0, 10, 10)];
+  assert.throws(() => previewAlignment(yScene, [['anchor'], ['moving']], 'y', 'end'), /contract coordinate limit/);
+
+  for (const dimensions of [{width: 1_000_001}, {height: 1_000_001}]) {
+    const scene = [item('anchor', 0, 0, 10, 10), item('moving', 20, 0, 10, 10, dimensions)];
+    assert.throws(() => previewAlignment(scene, [['anchor'], ['moving']], 'x', 'start'), /contract coordinate limit/);
+  }
+});

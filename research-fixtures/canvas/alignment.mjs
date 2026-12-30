@@ -1,4 +1,5 @@
 const MAX_COORDINATE = Number.MAX_SAFE_INTEGER;
+const CONTRACT_COORDINATE = 1_000_000;
 
 function fail(message) {
   throw new TypeError(message);
@@ -11,11 +12,22 @@ function checkedNumber(value, label) {
   return value;
 }
 
+function checkedContractCoordinate(value, label, minimum, maximum) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < minimum || value > maximum) {
+    fail(`${label} must be within the element contract coordinate limit`);
+  }
+  return value;
+}
+
 function elementBounds(element) {
   const {x, y, width, height, angle = 0} = element;
   for (const [value, label] of [[x, 'x'], [y, 'y'], [width, 'width'], [height, 'height'], [angle, 'angle']]) {
     checkedNumber(value, label);
   }
+  checkedContractCoordinate(x, 'x', -CONTRACT_COORDINATE, CONTRACT_COORDINATE);
+  checkedContractCoordinate(y, 'y', -CONTRACT_COORDINATE, CONTRACT_COORDINATE);
+  checkedContractCoordinate(width, 'width', 0, CONTRACT_COORDINATE);
+  checkedContractCoordinate(height, 'height', 0, CONTRACT_COORDINATE);
   if (width < 0 || height < 0) fail('width and height must not be negative');
 
   const cosine = Math.abs(Math.cos(angle));
