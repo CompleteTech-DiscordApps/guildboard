@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createColorPicker, MIXED_SELECTION } from "./color-picker.mjs";
 
-function element(tagName) {
+function element(tagName, document) {
   const listeners = new Map();
   const attributes = new Map();
   const children = [];
@@ -17,6 +17,7 @@ function element(tagName) {
     get textContent() { return content || children.map((child) => child.textContent).join(""); },
     set textContent(value) { content = String(value); children.length = 0; },
     appendChild(child) { children.push(child); child.parent = this; return child; },
+    focus() { document.activeElement = this; },
     setAttribute(name, value) { attributes.set(name, String(value)); },
     getAttribute(name) { return attributes.get(name) ?? null; },
     addEventListener(type, callback) {
@@ -30,7 +31,7 @@ function element(tagName) {
 }
 
 function fixture({ kind = "background", value = "transparent", canApply = () => true } = {}) {
-  const document = { createElement: element };
+  const document = { activeElement: null, createElement: (tagName) => element(tagName, document) };
   const root = element("section");
   const applied = [];
   const picker = createColorPicker({
@@ -45,7 +46,14 @@ function fixture({ kind = "background", value = "transparent", canApply = () => 
     canApply,
     onApply: (next) => applied.push(next),
   });
-  return { picker, root, applied };
+  return { picker, root, applied, document };
+}
+
+function hasHiddenAncestor(node) {
+  for (let current = node; current; current = current.parent) {
+    if (current.hidden) return true;
+  }
+  return false;
 }
 
 function choose(picker, value) {
@@ -103,7 +111,31 @@ test("cancel clears the draft without applying it", () => {
   assert.equal(item.picker.inspect().value, "transparent");
   assert.equal(item.picker.inspect().draft, undefined);
   assert.equal(item.picker.panel.hidden, true);
-  assert.match(item.picker.panel.children[1].textContent, /Selection cancelled/);
+  assert.match(item.picker.status.textContent, /Selection cancelled/);
+});
+
+test("completion feedback remains outside the hidden panel on Apply and Cancel", () => {
+  for (const action of ["confirm", "cancel"]) {
+    const item = fixture();
+    item.picker.open();
+    if (action === "confirm") choose(item.picker, "#112233");
+    item.picker[action].dispatch("click");
+    assert.equal(item.picker.status.parent, item.root);
+    assert.equal(hasHiddenAncestor(item.picker.status), false);
+    assert.match(item.picker.status.textContent, action === "confirm" ? /Applied: Ink/ : /Selection cancelled/);
+  }
+});
+
+test("Apply and Cancel restore focus to the surviving launcher", () => {
+  for (const action of ["confirm", "cancel"]) {
+    const item = fixture();
+    item.picker.open();
+    if (action === "confirm") choose(item.picker, "#112233");
+    item.document.activeElement = item.picker[action];
+    item.picker[action].dispatch("click");
+    assert.equal(item.document.activeElement, item.picker.launcher);
+    assert.equal(hasHiddenAncestor(item.document.activeElement), false);
+  }
 });
 
 test("permission loss before confirmation refuses without applying the draft", () => {
@@ -117,7 +149,7 @@ test("permission loss before confirmation refuses without applying the draft", (
   assert.equal(item.picker.inspect().value, "transparent");
   assert.equal(item.picker.inspect().draft, "#112233");
   assert.equal(item.picker.panel.hidden, false);
-  assert.match(item.picker.panel.children[1].textContent, /Permission is unavailable/);
+  assert.match(item.picker.status.textContent, /Permission is unavailable/);
 });
 
 test("inspection does not open or mutate the control", () => {

@@ -81,11 +81,11 @@ export function createColorPicker({ document, root, kind, palette, value, canApp
   }
   label.appendChild(select);
   panel.appendChild(label);
-  panel.appendChild(status);
   panel.appendChild(confirm);
   panel.appendChild(cancel);
   panel.hidden = true;
   root.appendChild(launcher);
+  root.appendChild(status);
   root.appendChild(panel);
 
   let open = false;
@@ -113,6 +113,7 @@ export function createColorPicker({ document, root, kind, palette, value, canApp
     value = draft;
     open = false;
     panel.hidden = true;
+    launcher.focus();
     status.textContent = `Applied: ${describe(kind, value, entries)}.`;
     select.setAttribute("aria-label", `${controlName}, current value: ${describe(kind, value, entries)}`);
   });
@@ -120,6 +121,7 @@ export function createColorPicker({ document, root, kind, palette, value, canApp
     draft = undefined;
     open = false;
     panel.hidden = true;
+    launcher.focus();
     select.value = "";
     status.textContent = `Selection cancelled. Current value: ${describe(kind, value, entries)}.`;
   });
@@ -133,6 +135,7 @@ export function createColorPicker({ document, root, kind, palette, value, canApp
     confirm,
     cancel,
     launcher,
+    status,
     panel,
   };
 }
