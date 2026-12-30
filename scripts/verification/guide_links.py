@@ -63,9 +63,13 @@ def parse_destination(raw: str) -> tuple[str | None, str | None]:
     """Return destination or an unsupported-syntax reason."""
     raw = raw.strip()
     if raw.startswith("<"):
-        if not raw.endswith(">") or "\n" in raw[1:-1] or "<" in raw[1:-1]:
+        close = raw.find(">")
+        if close < 0 or "\n" in raw[1:close] or "<" in raw[1:close]:
             return None, "malformed angle-bracket destination"
-        raw = raw[1:-1]
+        title = raw[close + 1:]
+        if title and not re.fullmatch(r'\s+(?:"[^"\n]*"|\'[^\'\n]*\'|\([^()\n]*\))', title):
+            return None, "malformed angle-bracket destination title"
+        raw = raw[1:close]
     else:
         # Whitespace terminates a bare destination and begins an optional title.
         end = len(raw)
@@ -138,6 +142,11 @@ def inline_destinations(line: str) -> tuple[list[tuple[str, str | None]], list[s
             break
         raw = line[start:j - 1]
         destination, error = parse_destination(raw)
+        # A linked image has its own destination inside the outer link label.
+        # Inspect that label before advancing beyond the complete outer link.
+        nested, nested_errors = inline_destinations(line[i + 1:label_end - 1])
+        found.extend(nested)
+        unsupported.extend(nested_errors)
         if error:
             unsupported.append(error)
         elif destination is not None and not external(destination):
@@ -159,8 +168,6 @@ def resolve(root: Path, guide: Path, destination: str) -> tuple[bool, str]:
         resolved.relative_to(root.resolve())
     except (OSError, ValueError):
         return False, "destination escapes the checkout"
-    if target.exists():
-        return True, ""
     # On case-insensitive systems, detect a case-only typo by walking each
     # existing parent and comparing names exactly.
     current = guide.parent
@@ -172,6 +179,8 @@ def resolve(root: Path, guide: Path, destination: str) -> tuple[bool, str]:
         if component not in names and component.casefold() in {name.casefold() for name in names}:
             return False, "path casing does not match"
         current = current / component
+    if target.exists():
+        return True, ""
     return False, "file does not exist"
 
 
@@ -186,7 +195,6 @@ def check_guide(root: Path, guide_name: str) -> dict[str, list[dict[str, object]
 
     lines = visible_lines(text)
     references: dict[str, tuple[str, int]] = {}
-    conflicts: set[str] = set()
     definitions: set[int] = set()
     for number, line in lines:
         match = REFERENCE.match(line)
@@ -197,16 +205,13 @@ def check_guide(root: Path, guide_name: str) -> dict[str, list[dict[str, object]
         definitions.add(number)
         if error or destination is None:
             unsupported.append({"guide": guide_name, "line": number, "syntax": raw, "reason": error or "missing destination"})
-        elif destination is not None and external(destination):
-            references[key] = (destination, number)
         elif key in references and references[key][0] != destination:
-            conflicts.add(key)
             unsupported.append({"guide": guide_name, "line": number, "syntax": raw, "reason": f"conflicting reference definition: {key}"})
-        else:
+        elif key not in references:
             references[key] = (destination, number)
 
     for key, (destination, number) in references.items():
-        if key in conflicts or external(destination):
+        if external(destination):
             continue
         ok, reason = resolve(root, guide, destination)
         if not ok:

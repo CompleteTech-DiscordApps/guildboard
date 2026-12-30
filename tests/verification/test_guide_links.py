@@ -5,8 +5,9 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from scripts.verification.guide_links import check, check_guide
+from scripts.verification.guide_links import check, check_guide, resolve
 
 
 class GuideLinkTests(unittest.TestCase):
@@ -63,6 +64,38 @@ class GuideLinkTests(unittest.TestCase):
         self.assertEqual([], result["broken"])
         self.assertEqual(3, result["unsupported"][0]["line"])
         self.assertIn("conflicting reference", result["unsupported"][0]["reason"])
+
+    def test_local_reference_followed_by_external_definition_keeps_first_and_reports_conflict(self):
+        self.write_guide(
+            "[manual][guide]\n[guide]: missing.md\n[guide]: https://example.test\n"
+        )
+        result = check_guide(self.root, "docs/guide.md")
+        self.assertEqual("missing.md", result["broken"][0]["destination"])
+        self.assertEqual(3, result["unsupported"][0]["line"])
+        self.assertIn("conflicting reference", result["unsupported"][0]["reason"])
+
+    def test_linked_image_destination_inside_label_is_checked(self):
+        (self.root / "docs" / "target.md").write_text("target", encoding="utf-8")
+        self.write_guide("[![preview](missing.png)](target.md)\n")
+        result = check_guide(self.root, "docs/guide.md")
+        self.assertEqual(["missing.png"], [item["destination"] for item in result["broken"]])
+        self.assertEqual([], result["unsupported"])
+
+    def test_angle_destinations_allow_optional_titles_in_inline_and_reference_links(self):
+        self.write_guide(
+            '[manual](<target.md> "Manual")\n'
+            '[guide][reference]\n[reference]: <target.md> "Manual"\n'
+        )
+        result = check_guide(self.root, "docs/guide.md")
+        self.assertEqual([], result["broken"])
+        self.assertEqual([], result["unsupported"])
+
+    def test_existing_target_case_mismatch_is_checked_even_if_exists_is_case_insensitive(self):
+        guide = self.root / "docs" / "guide.md"
+        with patch.object(Path, "exists", return_value=True):
+            ok, reason = resolve(self.root, guide, "Target.md")
+        self.assertFalse(ok)
+        self.assertEqual("path casing does not match", reason)
 
     def test_outside_checkout_destination_is_rejected(self):
         outside = Path(self.temp.name) / "outside.md"
