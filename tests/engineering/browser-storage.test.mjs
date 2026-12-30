@@ -2,10 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createBrowserStorage } from "../support/browser-storage.mjs";
 
-function expectNamedError(action, name) {
-  assert.throws(action, (error) => error instanceof Error && error.name === name);
-}
-
 test("implements synchronous Storage operations with string values and stable key order", () => {
   const storage = createBrowserStorage();
   assert.equal(storage.length, 0);
