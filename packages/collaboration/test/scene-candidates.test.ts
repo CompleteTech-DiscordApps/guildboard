@@ -232,8 +232,13 @@ test("a final staged record that breaks an existing pair refuses the whole compo
 
 test("staged identities and revisions must match their decoded values", async () => {
   const store = new SceneStore();
-  const mismatchedId = { ...rectangle(rectId, "1"), id: neighborId };
-  assert.deepEqual(await sequence(store, command("wrong-id", [create(mismatchedId)])), {
+  const mismatchedChange: Change = {
+    id: neighborId,
+    expected: 0n,
+    op: "create",
+    value: encode(rectangle(rectId, "1")),
+  };
+  assert.deepEqual(await sequence(store, command("wrong-id", [mismatchedChange])), {
     status: "conflict",
   });
   const wrongRevision = { ...rectangle(rectId, "2") };
