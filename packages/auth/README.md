@@ -80,3 +80,33 @@ Expiry is enforced by `activeGrant` without requiring a sweep. Mode, lineage,
 restrictions, receipt handling, object checks, write and release fences must
 also be enforced by consumers. No Discord, database or socket behavior is
 proven by these functions.
+
+## First administrator and mapping recovery
+
+`mappingTransition` and `inspectRecovery` model ADR 0110 D3 and D4 as pure
+transaction-fence rules. Setup can map roles held by the eligible invoker;
+routine mapping changes cannot touch any role the actor holds. Recovery is a
+24-hour delayed replacement confirmed by its original proposer, before the
+seven-day expiry. This ADR rule takes precedence over the brief's general
+no-self-approval wording. Recovery never changes other levels or lockdowns.
+
+The caller must authenticate the signed guild interaction and installation,
+prove current lifecycle, membership, session, strict role and owner/permission
+evidence, and reconcile scoped receipts before invoking these helpers. All
+context is server-derived. `discord.permissions` contains current role permission
+strings, not interaction claims; `roleEvidence` records fresh scoped lookups.
+The caller must supply trusted transaction time, action restrictions, and the
+expected G+M from admission. `interaction` represents the full verified setup
+interaction; `session` represents the applicable authenticated admission for
+that interaction or the live session for other routes. These booleans do not
+perform validation. An unavailable evidence source must fail closed. Setup
+and recovery remain disabled until an evidence source is proven against real
+Discord as required by ADR 0110.
+
+Serialize each transition with membership changes and other policy writes;
+atomically persist state, receipt and audit, plus generation and grant cleanup
+across affected boards where required by ADR 0110 D5/D7. Do not persist a denied
+result. A replay must return its original receipt subject to current visibility,
+and protected results and recovery inspection need release-fence checks.
+Unique proposal identities must not be reused. The interface is internal; it is
+not a wire schema, database implementation, or proof of Discord behavior.

@@ -28,5 +28,7 @@
 
 ### Authorization policy
 
+- Add pure first-administrator, mapping-change and delayed-recovery rules.
+
 - Add pure request-to-draw and temporary-grant transitions, server-time expiry,
   cleanup hooks and policy-generation helpers for transaction integrations.
