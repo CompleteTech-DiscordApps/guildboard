@@ -35,6 +35,20 @@ test("converts screen movement to scene pan at the current zoom", () => {
   assert.equal(result.motion, "animated");
 });
 
+test("pans horizontal, vertical, and point bounds with zero dimensions", () => {
+  const cases = [
+    [{ x: -10, y: 20, width: 30, height: 0 }, { x: 10, y: 0 }],
+    [{ x: 20, y: -10, width: 0, height: 30 }, { x: 0, y: 10 }],
+    [{ x: -5, y: -5, width: 0, height: 0 }, { x: 5, y: 5 }],
+  ];
+
+  for (const [bounds, pan] of cases) {
+    const result = find(bounds);
+    assert.equal(result.state, "panned");
+    assert.deepEqual(result.pan, pan);
+  }
+});
+
 test("chooses the shortest pan that clears an obstructed control area", () => {
   const result = find(
     { x: 30, y: 15, width: 30, height: 20 },
@@ -90,5 +104,9 @@ test("reports impossible obstruction layouts and rejects invalid geometry", () =
   assert.equal(blocked.description, "Focused object cannot fit in the available view.");
 
   assert.throws(() => find({ x: 0, y: 0, width: -1, height: 2 }), /bounds/);
+  assert.throws(
+    () => find({ x: 0, y: 0, width: 1, height: 2 }, { viewport: { ...viewport, width: 0 } }),
+    /viewport.*positive dimensions/,
+  );
   assert.throws(() => find({ x: 0, y: 0, width: 1, height: 2 }, { zoom: 0 }), /zoom/);
 });

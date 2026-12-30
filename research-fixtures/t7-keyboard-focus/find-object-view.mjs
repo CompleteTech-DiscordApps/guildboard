@@ -9,7 +9,8 @@ function assertRect(rect, name, { allowZero = false } = {}) {
     !Number.isFinite(rect.height) ||
     (allowZero ? rect.width < 0 || rect.height < 0 : rect.width <= 0 || rect.height <= 0)
   ) {
-    throw new TypeError(`${name} must have finite coordinates and positive dimensions`);
+    const dimensionRule = allowZero ? "nonnegative dimensions" : "positive dimensions";
+    throw new TypeError(`${name} must have finite coordinates and ${dimensionRule}`);
   }
 }
 
@@ -71,7 +72,7 @@ export function findObjectView({ bounds, viewport, controls = [], zoom = 1, redu
     return result("absent", noPan, "Focused object is no longer available.", motion);
   }
 
-  assertRect(bounds, "bounds");
+  assertRect(bounds, "bounds", { allowZero: true });
   assertRect(viewport, "viewport");
   if (!Number.isFinite(zoom) || zoom <= 0) {
     throw new TypeError("zoom must be a finite positive number");
