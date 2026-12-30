@@ -20,8 +20,19 @@ function elementBounds(element) {
 
   const cosine = Math.abs(Math.cos(angle));
   const sine = Math.abs(Math.sin(angle));
-  const extentX = cosine * width + sine * height;
-  const extentY = sine * width + cosine * height;
+  let extentX, extentY;
+  if (element.type === 'rectangle' || element.type === 'text') {
+    extentX = cosine * width + sine * height;
+    extentY = sine * width + cosine * height;
+  } else if (element.type === 'ellipse') {
+    extentX = Math.hypot(cosine * width, sine * height);
+    extentY = Math.hypot(sine * width, cosine * height);
+  } else if (element.type === 'diamond') {
+    extentX = Math.max(cosine * width, sine * height);
+    extentY = Math.max(sine * width, cosine * height);
+  } else {
+    fail('unsupported element geometry');
+  }
   const centerX = x + width / 2;
   const centerY = y + height / 2;
   const left = centerX - extentX / 2;
@@ -40,10 +51,12 @@ function validateUnits(scene, units) {
   }
 
   const byId = new Map();
+  const seenIds = new Set();
   for (const element of scene) {
-    if (!element || typeof element.id !== 'string' || element.id.length === 0 || byId.has(element.id)) {
+    if (!element || typeof element.id !== 'string' || element.id.length === 0 || seenIds.has(element.id)) {
       fail('scene identities must be present and unique');
     }
+    seenIds.add(element.id);
     if (element.isDeleted !== true) byId.set(element.id, element);
   }
 

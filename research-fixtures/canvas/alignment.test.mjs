@@ -33,6 +33,42 @@ test('uses rotated visible extents and keeps every member of a unit moving toget
   });
 });
 
+test('uses ellipse and diamond geometry for both axes and edges', () => {
+  const angle = Math.PI / 4;
+  for (const [type, extent] of [
+    ['ellipse', Math.hypot(100 * Math.cos(angle), 40 * Math.sin(angle))],
+    ['diamond', Math.max(100 * Math.cos(angle), 40 * Math.sin(angle))],
+  ]) {
+    const scene = [item('anchor', 0, 0, 0, 0), item('shape', 100, 200, 100, 40, {type, angle})];
+    const extentY = type === 'ellipse' ? Math.hypot(100 * Math.sin(angle), 40 * Math.cos(angle))
+      : Math.max(100 * Math.sin(angle), 40 * Math.cos(angle));
+    for (const [axis, alignment, expected] of [
+      ['x', 'start', -(150 - extent / 2)], ['x', 'end', -(150 + extent / 2)],
+      ['y', 'start', -(220 - extentY / 2)], ['y', 'end', -(220 + extentY / 2)],
+    ]) {
+      const translation = byId(previewAlignment(scene, [['anchor'], ['shape']], axis, alignment)).shape;
+      assert.ok(Math.abs(translation[axis === 'x' ? 'dx' : 'dy'] - expected) < 1e-10);
+    }
+  }
+});
+
+test('rejects point-based and unknown selected geometry', () => {
+  for (const type of ['line', 'arrow', 'freedraw', 'unknown']) {
+    const scene = [item('a', 0, 0, 1, 1), item('b', 10, 0, 10, 10, {type, points: [[0, 0], [10, 10]]})];
+    assert.throws(() => previewAlignment(scene, [['a'], ['b']], 'x', 'start'), /unsupported element geometry/);
+    assert.throws(() => previewAlignment(scene, [['b'], ['a']], 'y', 'end'), /unsupported element geometry/);
+  }
+});
+
+test('rejects duplicate identities regardless of tombstone status or order', () => {
+  const live = item('a', 0, 0, 1, 1);
+  const deleted = {...live, isDeleted: true};
+  const other = item('b', 2, 0, 1, 1);
+  for (const pair of [[live, deleted], [deleted, live], [deleted, {...deleted}], [live, {...live}]]) {
+    assert.throws(() => previewAlignment([...pair, other], [['a'], ['b']], 'x', 'start'), /identities must be present and unique/);
+  }
+});
+
 test('bound labels travel with their container as a complete unit', () => {
   const box = item('box', 20, 20, 50, 30, {boundTextId: 'label'});
   const label = item('label', 30, 28, 30, 12, {type: 'text', containerId: 'box'});
