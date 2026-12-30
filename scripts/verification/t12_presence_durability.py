@@ -149,7 +149,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.parse_args(argv)
     result = compare()
     print(_canonical(result))
-    return 0 if all(result["faultsDetected"].values()) and result["canonicalProjectionsMatch"] else 1
+    successful = (
+        all(result["faultsDetected"].values())
+        and result["canonicalProjectionsMatch"]
+        and all(result["durableProjectionPartsMatch"].values())
+        and result["freshAdmissionsMatchWithoutOldCursor"]
+        and result["acceptedEditControlChangesBoth"]
+    )
+    return 0 if successful else 1
 
 
 if __name__ == "__main__":

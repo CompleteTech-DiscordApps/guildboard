@@ -1,12 +1,15 @@
 """Exercise paired presence durability model evidence with synthetic fixtures."""
 
 import json
+import io
 import subprocess
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
-from scripts.verification.t12_presence_durability import Board, compare
+from scripts.verification.t12_presence_durability import Board, compare, main
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -73,6 +76,31 @@ class PresenceDurabilityTests(unittest.TestCase):
         self.assertEqual(evidence["evidenceClass"], "model")
         self.assertTrue(evidence["canonicalProjectionsMatch"])
         self.assertEqual(len(evidence["limitations"]), 3)
+
+    def test_cli_fails_when_any_admission_control_or_projection_check_fails(self):
+        passing_result = compare()
+        failures = (
+            ("freshAdmissionsMatchWithoutOldCursor", False),
+            ("acceptedEditControlChangesBoth", False),
+        )
+        for field, value in failures:
+            with self.subTest(field=field):
+                failed_result = dict(passing_result)
+                failed_result[field] = value
+                with patch("scripts.verification.t12_presence_durability.compare", return_value=failed_result):
+                    with redirect_stdout(io.StringIO()):
+                        self.assertEqual(main([]), 1)
+
+        for part in passing_result["durableProjectionPartsMatch"]:
+            with self.subTest(projection_part=part):
+                failed_result = dict(passing_result)
+                failed_result["durableProjectionPartsMatch"] = dict(
+                    passing_result["durableProjectionPartsMatch"]
+                )
+                failed_result["durableProjectionPartsMatch"][part] = False
+                with patch("scripts.verification.t12_presence_durability.compare", return_value=failed_result):
+                    with redirect_stdout(io.StringIO()):
+                        self.assertEqual(main([]), 1)
 
 
 if __name__ == "__main__":
