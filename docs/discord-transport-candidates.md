@@ -24,15 +24,30 @@ the command contract offline. It is not a product action. The candidate uses
 OpenAPI **3.1**, Guildboard route prefix `/v1`, and logical message `version: 1`;
 these are distinct from upstream Discord REST **v10** and the research-pinned
 Embedded App SDK **2.5.0** discussed in the [guide](discord-developer-guide.md#planned-openapi-and-websocket-contract).
-The T8 fixture represents a required server session with an OpenAPI extension;
-T1 must supply the credential carrier for a runtime security scheme.
+The T8 OpenAPI extension is a placeholder for the session requirement.
+The historical [T8 offline fixture](workstreams/T8.md#websocket-version-and-bounds)
+authenticates at upgrade and checks scoped read access as part of that upgrade.
+It does not exercise the [T8 first-message contract](workstreams/T8.md#required-contract).
 
-The [T8 WebSocket rules](workstreams/T8.md#websocket-version-and-bounds)
-require scoped authenticated read access and exactly one offered subprotocol,
-`guildboard.v1`. The candidate binds the socket to the session and board,
-rechecks authority for commands and protected releases, and requires a new
-upgrade after a session context change. Reconnect, release fencing and unknown
-command outcomes remain subject to the full T8 and T0 contracts.
+For the v1 browser board socket, [ADR 0120 §1](adr/0120-api-and-bot.md) and
+[ADR 0100 §4](adr/0100-identity-membership-sessions.md) require:
+
+1. Check the exact Origin and single `guildboard.v1` subprotocol under the
+   trusted proxy rules. A valid upgrade returns `101` before session authentication
+   or board lookup. The token belongs in neither the URL nor the subprotocol.
+2. The closed `AuthV1` first message carries the in-memory session token. The
+   message must total at most 4 KiB across all fragments and arrive within
+   10 seconds of upgrade. Timeout, an invalid first message or authorization
+   failure closes the socket with `1008`; excess size closes it with `1009`.
+3. Complete session authentication and scoped board-read authorization before
+   binding the socket for any room join, command dispatch or protected delivery.
+   Repeat both checks on every reconnect. Recheck current authority for each
+   command and protected release. A changed session binding requires a new
+   connection. Release fencing and unknown command outcomes remain subject
+   to the full T8 and T0 contracts.
+
+The socket must remain disabled until T8 and security agree on origin, credential
+handling, limits, status codes and fixtures. Runtime behavior remains unverified.
 
 ## T1 exchange and refresh
 
