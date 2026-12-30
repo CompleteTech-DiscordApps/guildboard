@@ -30,11 +30,13 @@ export function createSdkLaunchDisposal({ mount, dispose, historyLimit = 32 } = 
 
   function record(instance, effect) {
     if (!EFFECTS.has(effect)) throw new TypeError("Unknown Activity effect");
-    history.push(Object.freeze({
-      instanceId: instance.id,
-      effect,
-      stale: currentId !== instance.id || instance.disposed,
-    }));
+    history.push(
+      Object.freeze({
+        instanceId: instance.id,
+        effect,
+        stale: currentId !== instance.id || instance.disposed,
+      }),
+    );
     if (history.length > limit) history.splice(0, history.length - limit);
   }
 
@@ -143,8 +145,20 @@ export function createSdkLaunchDisposal({ mount, dispose, historyLimit = 32 } = 
     close() {
       if (closed) return;
       closed = true;
-      for (const instance of instances.values()) disposeInstance(instance);
-      pending.clear();
+      const errors = [];
+      try {
+        for (const instance of instances.values()) {
+          try {
+            disposeInstance(instance);
+          } catch (error) {
+            errors.push(error);
+          }
+        }
+      } finally {
+        pending.clear();
+      }
+      if (errors.length)
+        throw new AggregateError(errors, "One or more Activity instances failed to dispose");
     },
   });
 }
