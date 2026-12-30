@@ -193,6 +193,24 @@ each campaign; no standing delegation or default permissions are implied.
   Required native approvals, prerequisite gates and passing CI remain separate.
   Never bypass branch protection, use an administrator override, weaken tests or
   relabel blockers to manufacture readiness. Merge only with explicit authority.
+- Reviewed pull requests may land together in one joined pull request, by
+  decision of the code owner on 2026-12-29. Every member needs two fresh
+  independent reviews without an open blocking finding on its own full head SHA.
+  The members must join current `main` without a conflict and without any edit
+  made for the join, and the joined pull request lists each member with its number.
+  At least one additional fresh reviewer, independent of every member, reviews
+  the full joined delta against current `main` at the exact joined head for
+  function and security. The review covers interactions among members and with
+  changes that landed on `main` after any member's review. Follow all applicable
+  exact-head functional and security review requirements, including those in
+  [ADR 0120](docs/adr/0120-api-and-bot.md#review-and-consumer-handoffs) when it
+  applies. A member's two reviews may serve as evidence for its unchanged
+  content at its original reviewed SHA. Record the full `main` and joined head
+  SHAs. Before the squash merge, verify that `main` still matches the reviewed
+  base and that the exact joined head has the required reviews and green CI.
+  Rebuild the join if `main` advances. If either SHA changes, repeat the
+  required joined-head reviews and CI. Leave out held members, and split the
+  join when a check or a joined review fails.
 - Link the relevant issue without closing directives until its full Definition
   of Done is satisfied. Do not close parent issues with incomplete mandatory
   descendants or claim a production release/deployment without dated evidence.
