@@ -1,6 +1,7 @@
 # T13 input alternatives: switch methods during an edit
 
-**Stable ID:** `GB-T7.03.02.T1` (#249)  
+**Stable ID:** `GB-T7.03.02.T1` (#249)
+
 **Evidence level:** offline fixture instructions and source-parsing checks; participant, assistive-technology and physical-device outcomes are **not run**.
 
 This exercise follows a synthetic edit when dragging is impractical, touch is interrupted, or focus moves away from a draft. It uses two existing local experiments: the T7 shell and the T7 outline prototype. They model presentation only. Their simulated receipts are not server durability, permission enforcement, or proof that an equivalent action exists in the product.
