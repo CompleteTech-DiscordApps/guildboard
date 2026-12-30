@@ -11,7 +11,8 @@ export function evaluateSyntheticProbeRollingBudgetV1(window, observations) {
   if (!validated) return;
 
   const schedule = [];
-  for (let index = 0; index < window.schedule.length; index++) schedule.push(window.schedule[index]);
+  for (let index = 0; index < window.schedule.length; index++)
+    schedule.push(window.schedule[index]);
   schedule.sort((a, b) => a - b);
   const outcomes = new Map();
   for (let index = 0; index < observations.length; index++) {
@@ -43,20 +44,22 @@ export function evaluateSyntheticProbeRollingBudgetV1(window, observations) {
     const allowedBadMinutes = Math.floor(denominator / ALLOWANCE_DENOMINATOR);
     const fullWindow = denominator === WINDOW_MINUTES;
     const withinBudget = badMinutes <= allowedBadMinutes;
-    results.push(Object.freeze({
-      start: schedule[first],
-      end: minute + MINUTE_MS,
-      good,
-      failed,
-      missing,
-      denominator,
-      badMinutes,
-      allowedBadMinutes,
-      remainingBadMinutes: allowedBadMinutes - badMinutes,
-      withinBudget,
-      coverageComplete: fullWindow && missing === 0,
-      objectiveMet: fullWindow && withinBudget,
-    }));
+    results.push(
+      Object.freeze({
+        start: schedule[first],
+        end: minute + MINUTE_MS,
+        good,
+        failed,
+        missing,
+        denominator,
+        badMinutes,
+        allowedBadMinutes,
+        remainingBadMinutes: allowedBadMinutes - badMinutes,
+        withinBudget,
+        coverageComplete: fullWindow && missing === 0,
+        objectiveMet: fullWindow && withinBudget,
+      }),
+    );
   }
   return Object.freeze(results);
 }

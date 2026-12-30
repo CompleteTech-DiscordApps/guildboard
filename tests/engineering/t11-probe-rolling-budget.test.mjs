@@ -17,7 +17,10 @@ const observationsFor = (window, bad = new Set(), missing = new Set()) =>
 test("reports the 216-minute allowance and 217-minute breach in a full window", () => {
   const input = windowFor(0, 43_200);
   for (const badCount of [216, 217]) {
-    const observations = observationsFor(input, new Set(Array.from({ length: badCount }, (_, i) => i)));
+    const observations = observationsFor(
+      input,
+      new Set(Array.from({ length: badCount }, (_, i) => i)),
+    );
     const result = evaluateSyntheticProbeRollingBudgetV1(input, observations).at(-1);
     assert.equal(result.denominator, 43_200);
     assert.equal(result.failed, badCount);
@@ -34,18 +37,9 @@ test("tracks failed and missing maintenance minutes separately as they enter and
   const input = windowFor(0, 43_202);
   const observations = observationsFor(input, new Set([0, 43_201]), new Set([43_200]));
   const rows = evaluateSyntheticProbeRollingBudgetV1(input, observations);
-  assert.deepEqual(
-    [rows[43_199].failed, rows[43_199].missing, rows[43_199].badMinutes],
-    [1, 0, 1],
-  );
-  assert.deepEqual(
-    [rows[43_200].failed, rows[43_200].missing, rows[43_200].badMinutes],
-    [0, 1, 1],
-  );
-  assert.deepEqual(
-    [rows[43_201].failed, rows[43_201].missing, rows[43_201].badMinutes],
-    [1, 1, 2],
-  );
+  assert.deepEqual([rows[43_199].failed, rows[43_199].missing, rows[43_199].badMinutes], [1, 0, 1]);
+  assert.deepEqual([rows[43_200].failed, rows[43_200].missing, rows[43_200].badMinutes], [0, 1, 1]);
+  assert.deepEqual([rows[43_201].failed, rows[43_201].missing, rows[43_201].badMinutes], [1, 1, 2]);
   assert.equal(rows[43_200].start, minute);
   assert.equal(rows[43_201].start, 2 * minute);
 });
