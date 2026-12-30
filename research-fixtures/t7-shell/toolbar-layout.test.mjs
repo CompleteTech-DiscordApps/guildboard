@@ -83,6 +83,17 @@ test("accounts for the overflow trigger and preserves supplied target minima", (
   }
 });
 
+test("keeps every action visible at the exact full-toolbar fit without a trigger", () => {
+  const result = layoutToolbar(input({ availableWidth: 630 }));
+
+  assert.equal(result.contentWidth, 606);
+  assert.equal(result.usedWidth, 606);
+  assert.deepEqual(result.visibleActions.map(({ id }) => id), ["select", "pen", "text"]);
+  assert.deepEqual(result.overflowActions, []);
+  assert.equal(result.overflowTrigger, null);
+  assertExactlyOnce(result, ["select", "pen", "text"]);
+});
+
 test("returns the same arrangement for the same measurements", () => {
   const config = input({ availableWidth: 344 });
   assert.deepEqual(layoutToolbar(config), layoutToolbar(config));

@@ -41,7 +41,7 @@ export function layoutToolbar(input) {
     showParticipants = false;
     overflowParticipants.push(participants);
   }
-  while (required(showParticipants, visible.length, true) > contentWidth && visible.length > 0) {
+  while (required(showParticipants, visible.length, overflowNeeded(overflowActions, overflowParticipants)) > contentWidth && visible.length > 0) {
     overflowActions.unshift(visible.pop());
   }
   if (required(showParticipants, visible.length, overflowNeeded(overflowActions, overflowParticipants)) > contentWidth) {
