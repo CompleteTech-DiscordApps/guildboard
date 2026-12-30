@@ -12,6 +12,7 @@ import sys
 
 
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}\Z")
+GIT_SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 RELEASE_FIELDS = {"version", "source_sha256", "artifact_sha256"}
 WINDOW_FIELDS = {"start", "end"}
@@ -39,8 +40,8 @@ def _timestamp(value):
 def _release(value):
     return (type(value) is dict and value.keys() == RELEASE_FIELDS
             and _identifier(value["version"])
-            and all(isinstance(value[name], str) and SHA256.fullmatch(value[name])
-                    for name in ("source_sha256", "artifact_sha256")))
+            and isinstance(value["source_sha256"], str) and GIT_SHA.fullmatch(value["source_sha256"])
+            and isinstance(value["artifact_sha256"], str) and SHA256.fullmatch(value["artifact_sha256"]))
 
 
 def _window(value):
@@ -58,15 +59,18 @@ def _evidence(value):
 
 
 def _complete(entry):
-    return (type(entry) is dict and entry.keys() == ENTRY_FIELDS
+    return (type(entry) is dict and ENTRY_FIELDS <= entry.keys() <= ENTRY_FIELDS | {"additional_windows"}
             and _identifier(entry["problem_key"]) and _release(entry["release"])
             and _window(entry["window"]) and type(entry["evidence"]) is list
-            and bool(entry["evidence"]) and all(_evidence(row) for row in entry["evidence"]))
+            and bool(entry["evidence"]) and all(_evidence(row) for row in entry["evidence"])
+            and ("additional_windows" not in entry or
+                 (type(entry["additional_windows"]) is list and
+                  all(_window(window) for window in entry["additional_windows"]))))
 
 
 def _partial(entry):
     """Accept only known fields on interrupted entries; retain them verbatim."""
-    if type(entry) is not dict or not set(entry) <= ENTRY_FIELDS:
+    if type(entry) is not dict or not set(entry) <= ENTRY_FIELDS | {"additional_windows"}:
         raise InvalidInput("register entry")
     if "problem_key" in entry and not _identifier(entry["problem_key"]):
         raise InvalidInput("register entry")
@@ -76,6 +80,9 @@ def _partial(entry):
     if "evidence" in entry:
         if type(entry["evidence"]) is not list or any(not _evidence(row) for row in entry["evidence"]):
             raise InvalidInput("register entry")
+    if "additional_windows" in entry and (type(entry["additional_windows"]) is not list or
+            any(not _window(window) for window in entry["additional_windows"])):
+        raise InvalidInput("register entry")
     return deepcopy(entry)
 
 
@@ -96,6 +103,9 @@ def _canonical_entry(entry):
     result = deepcopy(entry)
     if "evidence" in result:
         result["evidence"] = sorted(result["evidence"], key=_evidence_key)
+    if "additional_windows" in result:
+        result["additional_windows"] = sorted(result["additional_windows"],
+                                               key=lambda window: (window["start"], window["end"]))
     return result
 
 
@@ -123,37 +133,40 @@ def reconcile(prior, observed):
 
         identity = _entry_id(entry)
         matches = [old for old in register if _complete(old) and _entry_id(old) == identity]
-        exact = [old for old in matches if old["window"] == entry["window"]]
         evidence_before = [row for old in matches for row in old["evidence"]]
-        conflict = any(old["ref"] == new["ref"] and old != new
-                       for old in evidence_before for new in entry["evidence"])
-        novel = [row for row in entry["evidence"] if row not in evidence_before]
-        overlap = bool(novel) and any(_window_overlaps(old["window"], entry["window"])
-                                      for old in matches)
+        all_evidence = evidence_before + entry["evidence"]
+        conflict = any(left["ref"] == right["ref"] and left != right
+                       for left in all_evidence for right in all_evidence)
+        novel = []
+        for row in entry["evidence"]:
+            if row not in evidence_before and row not in novel:
+                novel.append(row)
 
+        # Keep each observed window, even when it only repeats evidence. The
+        # extra windows on a record retain that history without copying rows.
+        windows = [(old, window) for old in matches
+                   for window in [old["window"], *old.get("additional_windows", [])]]
+        overlap = any(_window_overlaps(window, entry["window"])
+                      and (window != entry["window"] or bool(novel)
+                           or sum(w == window for _, w in windows) > 1)
+                      for _, window in windows)
         if not matches:
-            register.append(_canonical_entry(entry))
-            status = "newly-supported"
-        elif not exact:
-            if novel or conflict:
-                register.append(_canonical_entry(entry))
-            status = ("ambiguous-reference-conflict" if conflict else
-                      "ambiguous-overlap" if overlap else
-                      "newly-supported" if novel else "repeat")
-        else:
-            target = exact[0]
-            for row in entry["evidence"]:
-                if row not in target["evidence"]:
-                    target["evidence"].append(deepcopy(row))
-            target["evidence"] = sorted(target["evidence"], key=_evidence_key)
-            if conflict:
-                status = "ambiguous-reference-conflict"
-            elif overlap:
-                status = "ambiguous-overlap"
-            elif novel:
-                status = "newly-supported"
-            else:
-                status = "repeat"
+            fresh = deepcopy(entry)
+            fresh["evidence"] = novel
+            register.append(_canonical_entry(fresh))
+        elif novel and conflict and any(old["window"] == entry["window"] for old in matches):
+            target = next(old for old in matches if old["window"] == entry["window"])
+            target["evidence"].extend(deepcopy(novel))
+        elif novel:
+            fresh = deepcopy(entry)
+            fresh["evidence"] = novel
+            register.append(_canonical_entry(fresh))
+        elif not any(window == entry["window"] for _, window in windows):
+            matches[0].setdefault("additional_windows", []).append(deepcopy(entry["window"]))
+
+        status = ("ambiguous-reference-conflict" if conflict else
+                  "ambiguous-overlap" if overlap else
+                  "newly-supported" if novel else "repeat")
         dispositions.append({"problem_key": entry["problem_key"], "status": status,
                              "release": entry.get("release")})
 

@@ -1,8 +1,9 @@
 """Synthetic offline coverage for maintenance intake reconciliation."""
 
 import unittest
+from copy import deepcopy
 
-from scripts.release.intake_resume import reconcile
+from scripts.release.intake_resume import InvalidInput, reconcile
 
 
 def release(artifact="a"):
@@ -75,6 +76,61 @@ class IntakeResumeTests(unittest.TestCase):
         self.assertIn("earlier-reference", [e["ref"] for e in complete["evidence"]])
         self.assertEqual(result["dispositions"][0]["status"], "incomplete")
         self.assertIn(incomplete, result["register"])
+
+    def test_known_reference_overlapping_window_is_retained_on_retry(self):
+        original = row()
+        changed = row(start="2026-01-01T00:30:00Z", end="2026-01-01T02:00:00Z")
+        result = reconcile([original], [changed])
+        self.assertEqual(result["dispositions"][0]["status"], "ambiguous-overlap")
+        self.assertEqual(result["register"][0]["additional_windows"], [changed["window"]])
+        self.assertEqual(result["register"][0]["evidence"], original["evidence"])
+        retry = reconcile(result["register"], [changed])
+        self.assertEqual(retry["register"], result["register"])
+        self.assertEqual(retry["dispositions"][0]["status"], "ambiguous-overlap")
+
+    def test_known_and_new_reference_in_disjoint_window_are_not_duplicated(self):
+        original = row()
+        changed = row(start="2026-02-01T00:00:00Z", end="2026-02-01T01:00:00Z")
+        changed["evidence"].append({"ref": "second", "measure": "failures", "value": 4})
+        result = reconcile([original], [changed])
+        self.assertEqual(result["dispositions"][0]["status"], "newly-supported")
+        self.assertEqual({r["ref"] for e in result["register"] for r in e["evidence"]},
+                         {"evidence-1", "second"})
+        self.assertEqual(sum(len(e["evidence"]) for e in result["register"]), 2)
+        self.assertIn(changed["window"], [e["window"] for e in result["register"]])
+        self.assertEqual(reconcile(result["register"], [changed])["dispositions"][0]["status"], "repeat")
+
+    def test_novel_overlapping_window_stays_ambiguous_after_retry(self):
+        original = row()
+        changed = row(start="2026-01-01T00:30:00Z", ref="other")
+        result = reconcile([original], [changed])
+        self.assertEqual(result["dispositions"][0]["status"], "ambiguous-overlap")
+        retry = reconcile(result["register"], [changed])
+        self.assertEqual(retry["register"], result["register"])
+        self.assertEqual(retry["dispositions"][0]["status"], "ambiguous-overlap")
+
+    def test_conflicting_references_in_first_submission_require_review(self):
+        entry = row()
+        other = deepcopy(entry["evidence"][0])
+        other["value"] = 3
+        entry["evidence"].append(other)
+        result = reconcile([], [entry])
+        self.assertEqual(result["dispositions"][0]["status"], "ambiguous-reference-conflict")
+        self.assertEqual(len(result["register"][0]["evidence"]), 2)
+        self.assertEqual(reconcile(result["register"], [entry])["dispositions"][0]["status"],
+                         "ambiguous-reference-conflict")
+
+    def test_git_revision_and_artifact_digest_are_validated_separately(self):
+        entry = row()
+        entry["release"]["source_sha256"] = "1" * 40
+        self.assertEqual(reconcile([], [entry])["dispositions"][0]["status"], "newly-supported")
+        entry["release"]["artifact_sha256"] = "a" * 40
+        with self.assertRaises(InvalidInput):
+            reconcile([], [entry])
+        entry["release"]["artifact_sha256"] = "a" * 64
+        entry["release"]["source_sha256"] = "1" * 41
+        with self.assertRaises(InvalidInput):
+            reconcile([], [entry])
 
     def test_values_are_not_summed_across_distinct_references(self):
         result = reconcile([row(ref="first", value=4)],
