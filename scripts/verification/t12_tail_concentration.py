@@ -7,7 +7,7 @@ interpret the selected threshold as an acceptance target or SLO.
 from __future__ import annotations
 
 import math
-from datetime import datetime
+from datetime import datetime, timedelta
 
 try:
     from .t12_load_statistics import Observation, summarize_run
@@ -60,15 +60,22 @@ def summarize_tail_concentration(
         warmup_ended_at=warmup_ended_at,
         run_ended_at=run_ended_at,
     )
-    duration = (run_ended_at - warmup_ended_at).total_seconds()
+    duration = run_ended_at - warmup_ended_at
     width = float(interval_seconds)
-    interval_count = max(1, math.ceil(duration / width))
+    try:
+        width_delta = timedelta(seconds=width)
+    except OverflowError as exc:
+        raise ValueError("interval_seconds is outside the supported datetime range") from exc
+    if width_delta <= timedelta(0):
+        raise ValueError("interval_seconds must be at least one microsecond")
+    complete_intervals, remainder = divmod(duration, width_delta)
+    interval_count = max(1, complete_intervals + bool(remainder))
     buckets = [
         {
             "index": index,
-            "start_seconds": index * width,
-            "end_seconds": min((index + 1) * width, duration),
-            "partial": index == interval_count - 1 and (index + 1) * width > duration,
+            "start_seconds": (width_delta * index).total_seconds(),
+            "end_seconds": min(width_delta * (index + 1), duration).total_seconds(),
+            "partial": index == interval_count - 1 and bool(remainder),
             "offered": 0,
             "above_threshold": 0,
             "at_threshold": 0,
@@ -82,8 +89,8 @@ def summarize_tail_concentration(
         if item.offered_at < warmup_ended_at:
             continue
         measured_count += 1
-        elapsed = (item.offered_at - warmup_ended_at).total_seconds()
-        index = min(int(elapsed // width), interval_count - 1)
+        elapsed = item.offered_at - warmup_ended_at
+        index = min(elapsed // width_delta, interval_count - 1)
         bucket = buckets[index]
         bucket["offered"] += 1
         value = item.metrics_ms.get(metric)

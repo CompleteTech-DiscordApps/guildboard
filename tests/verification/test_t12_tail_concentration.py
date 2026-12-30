@@ -80,6 +80,20 @@ class TailConcentrationTests(unittest.TestCase):
                           for row in result["intervals"]],
                          [(0, 2.0, False), (2.0, 4.0, False), (4.0, 5.5, True)])
 
+    def test_fractional_width_uses_exact_microsecond_boundaries(self):
+        rows = [
+            Observation(at(0.3), metrics_ms={"ack": 90}),
+            Observation(at(0.5), metrics_ms={"ack": 90}),
+        ]
+        result = summarize(rows, end=0.7, interval=0.1)
+        self.assertEqual(len(result["intervals"]), 7)
+        self.assertEqual([bucket["index"] for bucket in result["intervals"] if bucket["offered"]], [3, 5])
+        self.assertFalse(result["final_interval_partial"])
+
+    def test_interval_width_that_rounds_below_datetime_resolution_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "at least one microsecond"):
+            summarize([], interval=0.0000001)
+
     def test_reversed_input_order_produces_identical_result(self):
         rows = [Observation(at(i), metrics_ms={"ack": value}) for i, value in
                 ((0, 90), (1, 20), (2, None), (3, 100))]
