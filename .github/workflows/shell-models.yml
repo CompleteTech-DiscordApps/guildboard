@@ -1,0 +1,46 @@
+name: T7 shell models
+on:
+  pull_request:
+    paths:
+      - 'research-fixtures/t7-shell/index.html'
+      - 'research-fixtures/t7-keyboard-focus/focus-between-invalid-fields.test.mjs'
+      - 'research-fixtures/t7-save-status/consecutive-save-receipts.test.mjs'
+      - 'research-fixtures/t7-moderation-feedback/revocation-during-disconnect.test.mjs'
+      - 'research-fixtures/t7-accessibility-acceptance/live-region-write-trace.test.mjs'
+      - 'tests/verification/test_shell_models_lane.py'
+      - '.github/workflows/shell-models.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'research-fixtures/t7-shell/index.html'
+      - 'research-fixtures/t7-keyboard-focus/focus-between-invalid-fields.test.mjs'
+      - 'research-fixtures/t7-save-status/consecutive-save-receipts.test.mjs'
+      - 'research-fixtures/t7-moderation-feedback/revocation-during-disconnect.test.mjs'
+      - 'research-fixtures/t7-accessibility-acceptance/live-region-write-trace.test.mjs'
+      - 'tests/verification/test_shell_models_lane.py'
+      - '.github/workflows/shell-models.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  shell-models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Verify shell model lane
+        run: python3 -B -m unittest discover -s tests/verification -p test_shell_models_lane.py -v
+      - name: Run shell model suites directly
+        run: |
+          node research-fixtures/t7-keyboard-focus/focus-between-invalid-fields.test.mjs
+          node research-fixtures/t7-save-status/consecutive-save-receipts.test.mjs
+          node research-fixtures/t7-moderation-feedback/revocation-during-disconnect.test.mjs
+          node research-fixtures/t7-accessibility-acceptance/live-region-write-trace.test.mjs
