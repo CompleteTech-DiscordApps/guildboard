@@ -17,16 +17,15 @@ from scripts.verification import t1_mapping_preflight
 Invalid = t1_mapping_preflight.Invalid
 
 
-def _winners(environment):
-    """Return path-to-(sample index, mapping) for a validated environment."""
-    mappings = environment['mappings']
-    result = {}
-    for sample_index, sample in enumerate(environment['samples']):
-        mapping = next((item for item in mappings
-                        if t1_mapping_preflight.covers(item['prefix'], sample['path'])), None)
-        # Preflight guarantees a winner and that its target equals the sample.
-        result[sample['path']] = (sample_index, mapping)
-    return result
+def _sample_indices(environment):
+    """Return each sample path's index in a validated environment."""
+    return {sample['path']: index for index, sample in enumerate(environment['samples'])}
+
+
+def _winner(mappings, path):
+    """Resolve a path with the same ordered segment rule as preflight."""
+    return next((item for item in mappings
+                 if t1_mapping_preflight.covers(item['prefix'], path)), None)
 
 
 def compare(before, after):
@@ -59,16 +58,15 @@ def compare(before, after):
     for label in before_by_label.keys() & after_by_label.keys():
         before_index, before_env = before_by_label[label]
         after_index, after_env = after_by_label[label]
-        old, new = _winners(before_env), _winners(after_env)
-        for path in old.keys() | new.keys():
-            old_entry, new_entry = old.get(path), new.get(path)
-            old_mapping = old_entry[1] if old_entry else None
-            new_mapping = new_entry[1] if new_entry else None
+        old_samples, new_samples = _sample_indices(before_env), _sample_indices(after_env)
+        for path in old_samples.keys() | new_samples.keys():
+            old_mapping = _winner(before_env['mappings'], path)
+            new_mapping = _winner(after_env['mappings'], path)
             base = {
                 'before_environment': before_index,
                 'after_environment': after_index,
-                'before_sample': old_entry[0] if old_entry else None,
-                'after_sample': new_entry[0] if new_entry else None,
+                'before_sample': old_samples.get(path),
+                'after_sample': new_samples.get(path),
             }
             if old_mapping and not new_mapping:
                 report['lost_coverage'].append(base)

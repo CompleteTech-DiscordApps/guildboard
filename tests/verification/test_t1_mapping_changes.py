@@ -28,6 +28,35 @@ def fixture(*environments):
 
 
 class MappingChangesTests(unittest.TestCase):
+    def test_removed_sample_is_not_lost_when_after_mapping_still_covers_it(self):
+        before = environment()
+        before['samples'].append({'path': '/api/extra', 'target': 'one.example.test/api'})
+        after = copy.deepcopy(before)
+        after['samples'].pop()
+
+        result = t1_mapping_changes.compare(fixture(before), fixture(after))
+
+        self.assertEqual(result['lost_coverage'], [])
+        self.assertEqual(result['added_coverage'], [])
+        self.assertEqual(result['changed'], [])
+
+    def test_one_sided_sample_reports_winner_change_across_both_mappings(self):
+        before = environment()
+        after = copy.deepcopy(before)
+        after['mappings'].insert(0, {
+            'kind': 'other', 'prefix': '/api/private', 'target': 'new.example.test/private'})
+        after['samples'].append({
+            'path': '/api/private/item', 'target': 'new.example.test/private'})
+
+        result = t1_mapping_changes.compare(fixture(before), fixture(after))
+
+        self.assertEqual(result['changed'], [{
+            'before_environment': 0, 'after_environment': 0,
+            'before_sample': None, 'after_sample': 4,
+            'before_kind': 'api', 'after_kind': 'other', 'target_changed': True}])
+        self.assertEqual(result['lost_coverage'], [])
+        self.assertEqual(result['added_coverage'], [])
+
     def test_reports_newly_shadowed_union_sample_by_indices(self):
         before = environment()
         before['samples'].append({'path': '/api/private/item',
