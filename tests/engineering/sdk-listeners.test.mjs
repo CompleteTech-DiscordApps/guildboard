@@ -101,6 +101,32 @@ test("independent fixtures keep lifecycle counts separate", () => {
   });
 });
 
+test("lifecycles from one observer isolate listeners and authorization queues", async () => {
+  const observer = createObservedFakeEmbeddedSdk();
+  const left = observer.beginLifecycle();
+  const right = observer.beginLifecycle();
+  const calls = [];
+  left.on("ready", () => calls.push("left"));
+  right.on("ready", () => calls.push("right"));
+  left.queueAuthorization({ status: "grant", code: "left-code" });
+  right.queueAuthorization({ status: "grant", code: "right-code" });
+
+  right.emit("ready");
+  assert.deepEqual(calls, ["right"]);
+  assert.deepEqual(left.snapshot(), { activeRegistrations: 1, callbackDeliveries: 0 });
+  assert.deepEqual(right.snapshot(), { activeRegistrations: 1, callbackDeliveries: 1 });
+  assert.deepEqual(await right.authorize(), { status: "grant", code: "right-code" });
+  right.dispose();
+  left.emit("ready");
+  right.emit("ready");
+  assert.deepEqual(calls, ["right", "left"]);
+  assert.deepEqual(left.snapshot(), { activeRegistrations: 1, callbackDeliveries: 1 });
+  assert.deepEqual(right.snapshot(), { activeRegistrations: 0, callbackDeliveries: 1 });
+  assert.deepEqual(await left.authorize(), { status: "grant", code: "left-code" });
+  await assert.rejects(right.authorize(), { code: "UNEXPECTED_CALL" });
+  await assert.rejects(left.authorize(), { code: "UNEXPECTED_CALL" });
+});
+
 test("a deliberately leaking consumer is observable after unmount", () => {
   const lifecycle = createObservedFakeEmbeddedSdk().beginLifecycle();
   lifecycle.on("ready", () => {}); // Synthetic consumer omits its unsubscribe.

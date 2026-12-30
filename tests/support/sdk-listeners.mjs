@@ -1,14 +1,13 @@
 import { createFakeEmbeddedSdk } from "./discord.mjs";
 
 /**
- * Create an isolated fake SDK with lifecycle-scoped listener accounting.
+ * Create isolated fake SDK lifecycles with listener accounting.
  * Listener and delivery counters contain no callback data or SDK payloads.
  */
 export function createObservedFakeEmbeddedSdk() {
-  const sdk = createFakeEmbeddedSdk();
-
   return Object.freeze({
     beginLifecycle() {
+      const sdk = createFakeEmbeddedSdk();
       const registrations = new Set();
       let callbackDeliveryCount = 0;
       let disposed = false;
