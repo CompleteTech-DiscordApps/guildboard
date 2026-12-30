@@ -5,7 +5,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.verification.t12_offered_schedule import Offer, offered_schedule
+from scripts.verification.t12_offered_schedule import (
+    Offer,
+    assign_object_targets,
+    offered_schedule,
+)
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -93,6 +97,74 @@ class OfferedScheduleTests(unittest.TestCase):
     def test_matrix_records_remain_unchanged(self):
         list(offered_schedule("small"))
         self.assertEqual(MATRIX.read_bytes(), self.matrix_bytes)
+
+
+class ObjectTargetAssignmentTests(unittest.TestCase):
+    @staticmethod
+    def offer(guild, board, sequence):
+        return Offer(0, guild, board, 0, sequence, "modify", 1)
+
+    def test_complete_cycles_and_truncated_final_cycle_have_exact_hotspot_counts(self):
+        for count in (5, 10, 13, 19):
+            with self.subTest(count=count):
+                originals = [self.offer(0, 0, i) for i in range(count)]
+                assigned = list(assign_object_targets(originals))
+                hotspot_count = sum(item.target_kind == "hotspot" for item in assigned)
+                self.assertEqual(hotspot_count, (count + 4) // 5)
+                self.assertEqual(
+                    [item.target_kind for item in assigned[:5]],
+                    ["hotspot", "cold", "cold", "cold", "cold"],
+                )
+                self.assertEqual([item.offer for item in assigned], originals)
+                for item, original in zip(assigned, originals):
+                    self.assertIs(item.offer, original)
+
+    def test_cold_indices_are_bounded_and_rotate_deterministically(self):
+        originals = [self.offer(1, 8, i) for i in range(22)]
+        assigned = list(assign_object_targets(originals, cold_population=3))
+        cold_indices = [item.target_index for item in assigned if item.target_kind == "cold"]
+        self.assertEqual(cold_indices, [index % 3 for index in range(17)])
+        self.assertTrue(all(0 <= index < 3 for index in cold_indices))
+        with self.assertRaisesRegex(ValueError, "positive integer"):
+            assign_object_targets(originals, cold_population=0)
+        with self.assertRaisesRegex(ValueError, "positive integer"):
+            assign_object_targets(originals, cold_population=True)
+
+    def test_each_guild_and_board_has_an_independent_counter(self):
+        offers = [
+            self.offer(0, 0, 0),
+            self.offer(1, 0, 0),
+            self.offer(0, 0, 1),
+            self.offer(0, 1, 0),
+            self.offer(1, 0, 1),
+            self.offer(0, 0, 2),
+        ]
+        assigned = list(assign_object_targets(offers))
+        self.assertEqual([item.target_kind for item in assigned],
+                         ["hotspot", "hotspot", "cold", "hotspot", "cold", "cold"])
+        self.assertEqual([item.target_index for item in assigned], [0, 0, 0, 0, 0, 1])
+
+    def test_unrelated_board_interleaving_does_not_change_assignments(self):
+        board_a = [self.offer(3, 4, i) for i in range(12)]
+        board_b = [self.offer(3, 9, i) for i in range(9)]
+        interleaved = []
+        for left, right in zip(board_a, board_b):
+            interleaved.extend((left, right))
+        interleaved.extend(board_a[len(board_b):])
+        direct = list(assign_object_targets(board_a))
+        mixed = list(assign_object_targets(interleaved))
+        mixed_a = [item for item in mixed if item.offer.board_index == 4]
+        self.assertEqual([(x.target_kind, x.target_index) for x in direct],
+                         [(x.target_kind, x.target_index) for x in mixed_a])
+        self.assertEqual([x.offer for x in mixed], interleaved)
+
+    def test_target_assignment_does_not_mutate_offers_or_define_conflict_policy(self):
+        original = self.offer(2, 5, 7)
+        before = original.__dict__.copy()
+        assigned = next(assign_object_targets([original]))
+        self.assertIs(assigned.offer, original)
+        self.assertEqual(original.__dict__, before)
+        self.assertIn(assigned.target_kind, {"hotspot", "cold"})
 
 
 if __name__ == "__main__":
