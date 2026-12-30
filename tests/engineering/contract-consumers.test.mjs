@@ -20,7 +20,10 @@ function fixture() {
       exports: Object.fromEntries(
         subpaths.map((subpath) => [
           subpath,
-          { types: `./dist/${subpath === "." ? "index" : subpath.slice(2)}.d.ts`, import: `./dist/${subpath === "." ? "index" : subpath.slice(2)}.js` },
+          {
+            types: `./dist/${subpath === "." ? "index" : subpath.slice(2)}.d.ts`,
+            import: `./dist/${subpath === "." ? "index" : subpath.slice(2)}.js`,
+          },
         ]),
       ),
     }),
