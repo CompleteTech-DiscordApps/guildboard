@@ -5,8 +5,29 @@ import vm from "node:vm";
 
 const fixturePath = new URL("../t7-shell/index.html", import.meta.url);
 const html = await readFile(fixturePath, "utf8");
-const inlineScript = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
-assert.ok(inlineScript, "shell fixture has an inline script");
+const inlineScript = extractShellScript(html);
+
+function extractShellScript(source) {
+  const tags = [...source.matchAll(/<\/?script\b[^>]*>/gi)];
+  assert.equal(tags.length, 2, "shell fixture must have exactly one script");
+  const [open, close] = tags;
+  assert.ok(["<script>", '<script id="shell-init">'].includes(open[0]), "unexpected shell script tag");
+  assert.equal(close[0], "</script>");
+  const script = source.slice(open.index + open[0].length, close.index);
+  assert.ok(script.trim(), "shell script must not be empty");
+  return script;
+}
+
+test("shell extraction accepts only one nonempty bare or shell-init script", () => {
+  const bare = "<script>init();</script>";
+  const marked = '<script id="shell-init">init();</script>';
+  assert.equal(extractShellScript(bare), "init();");
+  assert.equal(extractShellScript(marked), "init();");
+  assert.throws(() => extractShellScript(bare + marked), /exactly one script/);
+  assert.throws(() => extractShellScript(""), /exactly one script/);
+  assert.throws(() => extractShellScript("<script>  </script>"), /must not be empty/);
+  assert.throws(() => extractShellScript('<script id="other">init();</script>'), /unexpected shell script tag/);
+});
 
 class ElementDouble {
   constructor(id) {
