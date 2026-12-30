@@ -1,4 +1,5 @@
 const DEFAULT_UNIT = "scene units";
+const CENTER_ALIGNMENT_TOLERANCE = 1e-9;
 
 function validateObjects(objects) {
   if (!Array.isArray(objects)) throw new TypeError("objects must be an array");
@@ -47,8 +48,12 @@ function axisRelation(start, size, referenceStart, referenceSize, axis, unit) {
   }
 
   const overlap = Math.min(end, referenceEnd) - Math.max(start, referenceStart);
-  if (centerDelta === 0 && size === referenceSize) return `aligned (${axis} centers match)`;
-  if (centerDelta === 0) return `center-aligned, overlapping by ${format(overlap)} ${unit}`;
+  if (Math.abs(centerDelta) <= CENTER_ALIGNMENT_TOLERANCE && size === referenceSize) {
+    return `aligned (${axis} centers match)`;
+  }
+  if (Math.abs(centerDelta) <= CENTER_ALIGNMENT_TOLERANCE) {
+    return `center-aligned, overlapping by ${format(overlap)} ${unit}`;
+  }
   const direction = centerDelta > 0
     ? axis === "horizontal" ? "right" : "below"
     : axis === "horizontal" ? "left" : "above";

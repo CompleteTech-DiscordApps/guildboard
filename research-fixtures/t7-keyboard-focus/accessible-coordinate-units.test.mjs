@@ -29,6 +29,17 @@ test("equal centers report alignment even when object sizes differ", () => {
   );
 });
 
+test("fractional bounds report mathematically equal centers as aligned", () => {
+  const objects = [
+    object("ref", "A", 0.1, 0, 0.7, 1),
+    object("subject", "B", 0, 0, 0.9, 1),
+  ];
+  const description = describeRelativeBounds(objects, "ref", "subject");
+  assert.match(description, /center-aligned, overlapping by 0\.7 scene units/);
+  assert.match(description, /aligned \(vertical centers match\)/);
+  assert.doesNotMatch(description, /center 0 scene units/);
+});
+
 test("touching edges are reported without positive separation", () => {
   const objects = [object("ref", "A", 0, 0), object("subject", "B", 10, -10)];
   assert.match(describeRelativeBounds(objects, "ref", "subject"), /touching at the horizontal edge and touching at the vertical edge/);
