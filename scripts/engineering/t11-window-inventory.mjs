@@ -44,7 +44,8 @@ function parseRow(row, isConfirmation) {
   const values = Object.fromEntries(expectedKeys.map((key) => [key, ownValue(row, key)]));
   for (const key of ["deployment", "profile", "producerRun"])
     if (typeof values[key] !== "string" || !IDENTIFIER.test(values[key])) return;
-  if (!isUtcInstant(values.start) || !isUtcInstant(values.end) || values.start >= values.end) return;
+  if (!isUtcInstant(values.start) || !isUtcInstant(values.end) || values.start >= values.end)
+    return;
   if (isConfirmation && values.status !== "confirmed" && values.status !== "rejected") return;
   return Object.freeze(values);
 }
@@ -94,15 +95,17 @@ export function evaluateT11WindowInventoryV1(schedule, confirmations) {
   const unexpected = [];
   for (const [key, { statuses, row }] of received) {
     if (expected.has(key)) continue;
-    unexpected.push(Object.freeze({
-      deployment: row.deployment,
-      profile: row.profile,
-      producerRun: row.producerRun,
-      start: row.start,
-      end: row.end,
-      status: "unexpected",
-      confirmationCount: statuses.length,
-    }));
+    unexpected.push(
+      Object.freeze({
+        deployment: row.deployment,
+        profile: row.profile,
+        producerRun: row.producerRun,
+        start: row.start,
+        end: row.end,
+        status: "unexpected",
+        confirmationCount: statuses.length,
+      }),
+    );
   }
   const counts = Object.fromEntries(
     ["confirmed", "rejected", "absent", "duplicate", "contradictory"].map((status) => [

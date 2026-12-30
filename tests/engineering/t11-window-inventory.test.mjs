@@ -21,7 +21,10 @@ test("matches exact identity and interval independent of confirmation order", ()
     confirmation(windows[1]),
     confirmation(windows[0]),
   ]);
-  assert.deepEqual(result.windows.map(({ status }) => status), ["confirmed", "confirmed", "absent"]);
+  assert.deepEqual(
+    result.windows.map(({ status }) => status),
+    ["confirmed", "confirmed", "absent"],
+  );
   assert.deepEqual(result.counts, {
     confirmed: 2,
     rejected: 0,
@@ -36,7 +39,10 @@ test("matches exact identity and interval independent of confirmation order", ()
 
 test("same interval from different producer runs remains independently attributable", () => {
   const result = evaluateT11WindowInventoryV1(windows.slice(0, 2), [confirmation(windows[1])]);
-  assert.deepEqual(result.windows.map(({ status }) => status), ["absent", "confirmed"]);
+  assert.deepEqual(
+    result.windows.map(({ status }) => status),
+    ["absent", "confirmed"],
+  );
 });
 
 test("classifies identical duplicate confirmations and contradictory outcomes", () => {
@@ -47,7 +53,10 @@ test("classifies identical duplicate confirmations and contradictory outcomes", 
     confirmation(windows[1], "rejected"),
     confirmation(windows[2], "rejected"),
   ]);
-  assert.deepEqual(result.windows.map(({ status }) => status), ["duplicate", "contradictory", "rejected"]);
+  assert.deepEqual(
+    result.windows.map(({ status }) => status),
+    ["duplicate", "contradictory", "rejected"],
+  );
   assert.deepEqual(result.counts, {
     confirmed: 0,
     rejected: 1,
@@ -70,7 +79,7 @@ test("a shifted interval with equal duration is unexpected and leaves expected w
 test("scrape success alone is not a handoff confirmation", () => {
   const scrapeOnly = { ...windows[0], scrapeSuccessful: true };
   assert.equal(evaluateT11WindowInventoryV1([windows[0]], [scrapeOnly]), undefined);
-  assert.equal(evaluateT11WindowInventoryV1([windows[0]], [] ).windows[0].status, "absent");
+  assert.equal(evaluateT11WindowInventoryV1([windows[0]], []).windows[0].status, "absent");
 });
 
 test("rejects malformed schedules and confirmations without returning partial coverage", () => {
