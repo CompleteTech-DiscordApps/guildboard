@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {classifyTextSession} from './canvas-text-session.mjs';
+import {classifyTextSession, createTextSessionTrial} from './canvas-text-session.mjs';
 
 const id = 'text-session-existing-label';
 const original = {id, type: 'text', text: 'Original synthetic label', originalText: 'Original synthetic label',
@@ -66,4 +66,17 @@ test('records a missing editing control as unresolved', () => {
   const result = classifyTextSession({baseline, opened: baseline, typed: baseline, settled: baseline});
   assert.equal(result.outcome, 'unresolved-missing-initial-editing-control');
   assert.equal(result.identity, 'preserved');
+});
+
+test('retains bounded callback observations on the returned trial', () => {
+  const callbacks = [
+    {elements: [typed.elements[0]], textEditor: typed.textEditor, viewMode: false},
+    {elements: [original], textEditor: null, viewMode: true},
+  ];
+  const trial = createTextSessionTrial({finish: 'viewer-switch', baseline, opened, typed,
+    afterAction: baseline, settled: baseline, observed: {callbacks, overflow: false}});
+  assert.deepEqual(trial.callbacks, callbacks);
+  assert.equal(trial.callbackCount, callbacks.length);
+  assert.equal(trial.callbackOverflow, false);
+  assert.equal(trial.classification.draftPresence.observedInCallback, true);
 });

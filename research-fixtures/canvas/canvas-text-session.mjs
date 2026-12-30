@@ -56,6 +56,15 @@ export function classifyTextSession({baseline, opened, typed, settled, callbacks
   };
 }
 
+/** Keep the bounded callback ledger with the snapshots it helps explain. */
+export function createTextSessionTrial({finish, baseline, opened, typed, afterAction, settled, observed}) {
+  return {finish, baseline, opened, typed, afterAction, settled,
+    classification: classifyTextSession({baseline, opened, typed, settled, callbacks: observed.callbacks}),
+    callbacks: observed.callbacks, callbackCount: observed.callbacks.length,
+    callbackOverflow: observed.overflow,
+    stableAfterAction: isDeepStrictEqual(afterAction.elements, settled.elements)};
+}
+
 function snapshot(page) {
   return page.evaluate(() => {
     const active = document.activeElement;
@@ -148,11 +157,8 @@ export async function probeCanvasTextSession(browser, origin) {
       await frame(page);
       const settled = await snapshot(page);
       const observed = await page.evaluate(() => ({callbacks: window.textSessionCallbacks, overflow: window.textSessionOverflow}));
-      const classification = classifyTextSession({baseline, opened, typed, settled,
-        callbacks: observed.callbacks});
-      trials.push({finish: scenario.finish, baseline, opened, typed, afterAction, settled,
-        classification, callbackCount: observed.callbacks.length, callbackOverflow: observed.overflow,
-        stableAfterAction: isDeepStrictEqual(afterAction.elements, settled.elements)});
+      trials.push(createTextSessionTrial({finish: scenario.finish, baseline, opened, typed,
+        afterAction, settled, observed}));
     } catch (error) {
       trials.push({finish: scenario.finish, outcome: 'unresolved-probe-error', error: error.message});
     } finally {
