@@ -14,6 +14,7 @@ WORKFLOW = ROOT / ".github/workflows/candidate-tests.yml"
 EXPECTED_PATHS = {
     "scripts/release/stage_candidate.py",
     "tests/release/test_stage_candidate.py",
+    "tests/release/test_staging_sync_faults.py",
     "docs/releases/synthetic-candidate-notes.md",
     "tests/verification/test_candidate_tests_lane.py",
     ".github/workflows/candidate-tests.yml",
@@ -65,19 +66,20 @@ class CandidateTestsWorkflowTests(unittest.TestCase):
     def test_actual_discovery_command_propagates_failures_and_rejects_zero_cases(self):
         command, code = discovery_python(self.text)
         self.assertIn("tests/release", command)
-        self.assertIn("test_stage_candidate.py", command)
+        self.assertIn("test_sta*.py", command)
         self.assertIn("countTestCases()", code)
         self.assertIn("result.wasSuccessful()", code)
         fixtures = (
-            ("import unittest\nclass T(unittest.TestCase):\n def test_ok(self): pass\n", 0),
-            ("import unittest\nclass T(unittest.TestCase):\n def test_fail(self): self.fail('boom')\n", 1),
-            ("# intentionally discovers no tests\n", 1),
+            ("import unittest\nclass T(unittest.TestCase):\n def test_ok(self): pass\n", 0, 2),
+            ("import unittest\nclass T(unittest.TestCase):\n def test_fail(self): self.fail('boom')\n", 1, 2),
+            ("# intentionally discovers no tests\n", 1, 0),
         )
-        for source, expected in fixtures:
+        for source, expected, count in fixtures:
             with self.subTest(expected=expected), tempfile.TemporaryDirectory() as tmp:
                 suite_dir = Path(tmp) / "release"
                 suite_dir.mkdir()
                 (suite_dir / "test_stage_candidate.py").write_text(source, encoding="utf-8")
+                (suite_dir / "test_staging_sync_faults.py").write_text(source, encoding="utf-8")
                 synthetic_code = code.replace("tests/release", str(suite_dir))
                 proc = subprocess.run(
                     [sys.executable, "-B", "-c", synthetic_code], cwd=tmp,
@@ -85,6 +87,7 @@ class CandidateTestsWorkflowTests(unittest.TestCase):
                     capture_output=True, text=True, timeout=10,
                 )
                 self.assertEqual(proc.returncode, expected, proc.stdout + proc.stderr)
+                self.assertIn(f"Discovered {count} synthetic staging tests", proc.stdout + proc.stderr)
 
 
 if __name__ == "__main__":
