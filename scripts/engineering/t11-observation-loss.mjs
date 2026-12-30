@@ -17,7 +17,8 @@ const ID = /^[a-f0-9]{32}$/;
 const UTC = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/;
 
 function record(value, keys) {
-  if (value === null || typeof value !== "object" || types.isProxy(value) || Array.isArray(value)) return false;
+  if (value === null || typeof value !== "object" || types.isProxy(value) || Array.isArray(value))
+    return false;
   const proto = Object.getPrototypeOf(value);
   if (proto !== Object.prototype && proto !== null) return false;
   const own = Reflect.ownKeys(value);
@@ -35,8 +36,14 @@ function safeCount(value) {
 }
 
 function arrayValues(value) {
-  if (types.isProxy(value) || !Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype ||
-      Object.hasOwn(value, Symbol.iterator) || value.length > LIMIT) return null;
+  if (
+    types.isProxy(value) ||
+    !Array.isArray(value) ||
+    Object.getPrototypeOf(value) !== Array.prototype ||
+    Object.hasOwn(value, Symbol.iterator) ||
+    value.length > LIMIT
+  )
+    return null;
   const values = [];
   for (let i = 0; i < value.length; i++) {
     const descriptor = Object.getOwnPropertyDescriptor(value, String(i));
@@ -51,17 +58,22 @@ function validWindow(startUtc, endUtc) {
   if (!UTC.test(startUtc) || !UTC.test(endUtc)) return false;
   const start = Date.parse(startUtc);
   const end = Date.parse(endUtc);
-  const canonical = (value) => value.length === 20 ? value.replace("Z", ".000Z") : value;
-  return Number.isFinite(start) && Number.isFinite(end) &&
+  const canonical = (value) => (value.length === 20 ? value.replace("Z", ".000Z") : value);
+  return (
+    Number.isFinite(start) &&
+    Number.isFinite(end) &&
     new Date(start).toISOString() === canonical(startUtc) &&
-    new Date(end).toISOString() === canonical(endUtc) && start < end;
+    new Date(end).toISOString() === canonical(endUtc) &&
+    start < end
+  );
 }
 
-const result = (reasons, counts) => Object.freeze({
-  coverage: reasons.length ? "unknown" : "complete",
-  reasons: Object.freeze([...new Set(reasons)].sort()),
-  counts: Object.freeze(counts),
-});
+const result = (reasons, counts) =>
+  Object.freeze({
+    coverage: reasons.length ? "unknown" : "complete",
+    reasons: Object.freeze([...new Set(reasons)].sort()),
+    counts: Object.freeze(counts),
+  });
 
 /** Reconcile a closed synthetic interval without returning observation identities. */
 function reconcile(input) {
@@ -129,7 +141,10 @@ function reconcile(input) {
       continue;
     }
     totals.delivered++;
-    deliveredByComponent.set(delivery.component, (deliveredByComponent.get(delivery.component) ?? 0) + 1);
+    deliveredByComponent.set(
+      delivery.component,
+      (deliveredByComponent.get(delivery.component) ?? 0) + 1,
+    );
     if (seen.has(delivery.id)) reasons.push("duplicate_delivery");
     seen.add(delivery.id);
     const expected = expectedById.get(delivery.id);
@@ -147,14 +162,17 @@ function reconcile(input) {
     const actual = input.accounting[component];
     const expected = byComponent.get(component) ?? { admitted: 0, sampled: 0, rejected: 0 };
     if (
-      !record(actual, ["admitted", "sampled", "rejected", "delivered", "saturated", "deliveryUnknown"]) ||
-      ![
-        actual.admitted,
-        actual.sampled,
-        actual.rejected,
-        actual.delivered,
-        actual.saturated,
-      ].every(safeCount) ||
+      !record(actual, [
+        "admitted",
+        "sampled",
+        "rejected",
+        "delivered",
+        "saturated",
+        "deliveryUnknown",
+      ]) ||
+      ![actual.admitted, actual.sampled, actual.rejected, actual.delivered, actual.saturated].every(
+        safeCount,
+      ) ||
       typeof actual.deliveryUnknown !== "boolean"
     ) {
       reasons.push("invalid_counter");
@@ -179,6 +197,12 @@ export function reconcileT11ObservationLossV1(input) {
   try {
     return reconcile(input);
   } catch {
-    return result(["invalid_input"], { expected: 0, admitted: 0, sampled: 0, rejected: 0, delivered: 0 });
+    return result(["invalid_input"], {
+      expected: 0,
+      admitted: 0,
+      sampled: 0,
+      rejected: 0,
+      delivered: 0,
+    });
   }
 }
