@@ -1,9 +1,9 @@
-"""Offline policy and zero-case checks for candidate staging CI."""
+"""Offline policy and discovery checks for the candidate release test lane."""
 
 import os
 from pathlib import Path
 import re
-import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,13 +11,17 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/candidate-tests.yml"
+LAUNCHER = ROOT / "scripts/verification/run_release_tests.py"
 EXPECTED_PATHS = {
-    "scripts/release/stage_candidate.py",
-    "tests/release/test_stage_candidate.py",
+    "scripts/release/**",
+    "tests/release/**",
+    "scripts/verification/run_release_tests.py",
     "docs/releases/synthetic-candidate-notes.md",
     "tests/verification/test_candidate_tests_lane.py",
     ".github/workflows/candidate-tests.yml",
 }
+REQUIRED_MODULES = ("test_stage_candidate.py", "test_compare_versions.py")
+PASSING_TEST = "import unittest\nclass T(unittest.TestCase):\n def test_ok(self): pass\n"
 
 
 def event_paths(text, event):
@@ -32,22 +36,11 @@ def event_paths(text, event):
     return set(re.findall(r"^      - ['\"]?([^'\"\n]+)['\"]?\s*$", paths["paths"], re.M))
 
 
-def discovery_python(text):
-    match = re.search(r"(?ms)^        run: >-\n(?P<body>(?:          .*\n)+)", text)
-    if match is None:
-        raise AssertionError("missing folded staging discovery command")
-    command = " ".join(line.strip() for line in match["body"].splitlines())
-    args = shlex.split(command)
-    if "-c" not in args:
-        raise AssertionError("staging discovery must use the guarded Python command")
-    return command, args[args.index("-c") + 1]
-
-
 class CandidateTestsWorkflowTests(unittest.TestCase):
     def setUp(self):
         self.text = WORKFLOW.read_text(encoding="utf-8")
 
-    def test_pull_request_and_main_push_filters_cover_the_lane(self):
+    def test_pull_request_and_main_push_filters_cover_release_suite(self):
         self.assertEqual(event_paths(self.text, "pull_request"), EXPECTED_PATHS)
         self.assertEqual(event_paths(self.text, "push"), EXPECTED_PATHS)
         self.assertRegex(self.text, r"(?m)^    branches: \[main\]$")
@@ -62,29 +55,76 @@ class CandidateTestsWorkflowTests(unittest.TestCase):
         for ref in refs:
             self.assertRegex(ref, r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}")
 
-    def test_actual_discovery_command_propagates_failures_and_rejects_zero_cases(self):
-        command, code = discovery_python(self.text)
-        self.assertIn("tests/release", command)
-        self.assertIn("test_stage_candidate.py", command)
-        self.assertIn("countTestCases()", code)
-        self.assertIn("result.wasSuccessful()", code)
-        fixtures = (
-            ("import unittest\nclass T(unittest.TestCase):\n def test_ok(self): pass\n", 0),
-            ("import unittest\nclass T(unittest.TestCase):\n def test_fail(self): self.fail('boom')\n", 1),
-            ("# intentionally discovers no tests\n", 1),
+    def invoke(self, root):
+        return subprocess.run(
+            [sys.executable, "-B", str(root / "scripts/verification/run_release_tests.py")], cwd=root,
+            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+            capture_output=True, text=True, timeout=20,
         )
-        for source, expected in fixtures:
-            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as tmp:
-                suite_dir = Path(tmp) / "release"
-                suite_dir.mkdir()
-                (suite_dir / "test_stage_candidate.py").write_text(source, encoding="utf-8")
-                synthetic_code = code.replace("tests/release", str(suite_dir))
-                proc = subprocess.run(
-                    [sys.executable, "-B", "-c", synthetic_code], cwd=tmp,
-                    env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-                    capture_output=True, text=True, timeout=10,
-                )
-                self.assertEqual(proc.returncode, expected, proc.stdout + proc.stderr)
+
+    def fixture_root(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        (root / "scripts/verification").mkdir(parents=True)
+        (root / "scripts/release").mkdir(parents=True)
+        (root / "tests/release").mkdir(parents=True)
+        (root / "scripts/__init__.py").write_text("", encoding="utf-8")
+        (root / "scripts/release/__init__.py").write_text("", encoding="utf-8")
+        shutil.copyfile(LAUNCHER, root / "scripts/verification/run_release_tests.py")
+        for module in REQUIRED_MODULES:
+            (root / "tests/release" / module).write_text(PASSING_TEST, encoding="utf-8")
+        (root / "tests/release/test_extra.py").write_text(PASSING_TEST, encoding="utf-8")
+        return root
+
+    def test_actual_launcher_runs_required_and_additional_matching_modules(self):
+        root = self.fixture_root()
+        result = self.invoke(root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("test_stage_candidate.py: 1 test(s)", result.stdout)
+        self.assertIn("test_compare_versions.py: 1 test(s)", result.stdout)
+        self.assertIn("Discovered 3 release tests", result.stdout)
+        self.assertIn("OK", result.stderr)
+
+    def test_actual_launcher_fails_when_required_suite_is_missing(self):
+        root = self.fixture_root()
+        (root / "tests/release/test_compare_versions.py").unlink()
+        result = self.invoke(root)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("required suite test_compare_versions.py discovered no tests", result.stderr)
+
+    def test_actual_launcher_fails_when_required_suite_is_empty(self):
+        root = self.fixture_root()
+        (root / "tests/release/test_compare_versions.py").write_text(
+            "# required module with no tests\n", encoding="utf-8"
+        )
+        result = self.invoke(root)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("required suite test_compare_versions.py discovered no tests", result.stderr)
+
+    def test_actual_launcher_propagates_required_module_import_error(self):
+        root = self.fixture_root()
+        (root / "tests/release/test_compare_versions.py").write_text(
+            "import deliberately_missing_release_fixture\n", encoding="utf-8"
+        )
+        result = self.invoke(root)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Discovery failed for test_compare_versions.py", result.stderr)
+        self.assertIn("deliberately_missing_release_fixture", result.stderr)
+
+    def test_actual_launcher_propagates_additional_failing_module(self):
+        root = self.fixture_root()
+        (root / "tests/release/test_extra.py").write_text(
+            "import unittest\nclass T(unittest.TestCase):\n def test_fail(self): self.fail('fixture failure')\n",
+            encoding="utf-8",
+        )
+        result = self.invoke(root)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("fixture failure", result.stderr)
+
+    def test_workflow_invokes_launcher_after_its_policy_tests(self):
+        self.assertIn("python -m unittest discover -s tests/verification -p test_candidate_tests_lane.py -v", self.text)
+        self.assertIn("python3 -B scripts/verification/run_release_tests.py", self.text)
 
 
 if __name__ == "__main__":
