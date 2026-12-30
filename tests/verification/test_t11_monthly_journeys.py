@@ -53,8 +53,16 @@ class MonthlyJourneyReportsTest(unittest.TestCase):
         self.assertEqual(report["eligible"], 200)
         self.assertEqual(report["unknown_outcomes"], 1)
         self.assertEqual(report["unknown_eligibility"], 3)
+        self.assertEqual(report["remaining_bad_attempt_allowance"], 0)
         self.assertEqual(report["lower_bound_good_per_mille"], 995)
         self.assertEqual(report["upper_bound_good_per_mille"], 1000)
+        self.assertFalse(report["target_met"])
+
+    def test_unknown_outcomes_consume_remaining_bad_attempt_allowance(self):
+        report, = evaluate([window(START, END, 190, unknown=10)])
+        self.assertEqual(report["eligible"], 200)
+        self.assertEqual(report["bad_attempt_allowance"], 1)
+        self.assertEqual(report["remaining_bad_attempt_allowance"], -9)
         self.assertFalse(report["target_met"])
 
     def test_missing_interval_prevents_target_verdict(self):

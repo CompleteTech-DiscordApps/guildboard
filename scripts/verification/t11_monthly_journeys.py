@@ -117,7 +117,7 @@ def evaluate_monthly_journeys(
 
         eligible = good + bad + unknown
         allowed_bad = eligible * (TARGET_DENOMINATOR - TARGET_NUMERATOR) // TARGET_DENOMINATOR
-        remaining = allowed_bad - bad
+        remaining = allowed_bad - (bad + unknown)
         floor_rate_met = eligible > 0 and good * TARGET_DENOMINATOR >= eligible * TARGET_NUMERATOR
         volume_required = (
             minimum_volume.get(key, 0) if isinstance(minimum_volume, Mapping)
