@@ -8,6 +8,7 @@ destinations; it does not assess claim status or fetch network destinations.
 from __future__ import annotations
 
 import argparse
+from bisect import bisect_right
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -23,7 +24,7 @@ GUIDES = (
 )
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 DEFINITION = re.compile(r"^ {0,3}\[([^\]]+)\]:\s*(?:<([^>]*)>|(\S+))")
-EXPLICIT_ANCHOR = re.compile(r"<a\b[^>]*\bid\s*=\s*([\"'])(.*?)\1[^>]*>", re.I)
+EXPLICIT_ANCHOR = re.compile(r"<a\b[^>]*?\b(?:id|name)\s*=\s*([\"'])(.*?)\1[^>]*>", re.I)
 ATX_HEADING = re.compile(r"^ {0,3}#{1,6}(?:\s+|$)(.*?)\s*#*\s*$")
 SETEXT_HEADING = re.compile(r"^ {0,3}(=+|-+)\s*$")
 INLINE_LINK = re.compile(r"(?<!!)\[([^\]]+)\]\(\s*(<[^>]*>|[^)\s]+)?(?:\s+[^)]*)?\s*\)")
@@ -84,7 +85,17 @@ def _markdown_lines(text: str):
 def _anchors(text: str):
     """Return anchor locations, including explicit IDs and heading slugs."""
     found = {}
-    seen_slugs = {}
+    seen_slugs = set()
+
+    def heading_anchor(base):
+        candidate = base
+        suffix = 0
+        while candidate in seen_slugs:
+            suffix += 1
+            candidate = f"{base}-{suffix}"
+        seen_slugs.add(candidate)
+        return candidate
+
     previous_line = None
     previous_text = None
     for number, line in _markdown_lines(text):
@@ -95,9 +106,7 @@ def _anchors(text: str):
         if heading:
             base = _slug(heading.group(1))
             if base:
-                suffix = seen_slugs.get(base, 0)
-                anchor = base if suffix == 0 else f"{base}-{suffix}"
-                seen_slugs[base] = suffix + 1
+                anchor = heading_anchor(base)
                 locations = found.setdefault(anchor, [])
                 # GitHub-style explicit anchors commonly sit immediately
                 # before their heading; treat that pair as one destination.
@@ -108,9 +117,7 @@ def _anchors(text: str):
         elif line.strip() and previous_line is not None and SETEXT_HEADING.match(line):
             base = _slug(previous_text)
             if base:
-                suffix = seen_slugs.get(base, 0)
-                anchor = base if suffix == 0 else f"{base}-{suffix}"
-                seen_slugs[base] = suffix + 1
+                anchor = heading_anchor(base)
                 locations = found.setdefault(anchor, [])
                 if not (len(locations) == 1 and locations[0] == previous_line - 1):
                     locations.append(previous_line)
@@ -134,23 +141,28 @@ def _links(text: str):
             definitions.setdefault(key, destination)
             definition_lines.add(number)
 
+    visible_lines = ["" if number in definition_lines else line for number, line in lines]
+    visible = "\n".join(visible_lines)
+    visible = CODE_SPAN.sub("", visible)
+    line_starts = [0]
+    line_starts.extend(index + 1 for index, char in enumerate(visible) if char == "\n")
     links = []
-    for number, line in lines:
-        if number in definition_lines:
-            continue
-        visible = CODE_SPAN.sub("", line)
-        for match in INLINE_LINK.finditer(visible):
-            destination = (match.group(2) or "").strip()
-            if destination.startswith("<") and destination.endswith(">"):
-                destination = destination[1:-1]
-            if destination:
-                links.append(Link(number, destination))
-        for match in REFERENCE_LINK.finditer(visible):
-            key = _reference_key(match.group(2) or match.group(1))
-            if key in definitions:
-                links.append(Link(number, definitions[key]))
-            else:
-                links.append(Link(number, "reference:" + key))
+
+    def source_line(offset):
+        return lines[bisect_right(line_starts, offset) - 1][0]
+
+    for match in INLINE_LINK.finditer(visible):
+        destination = (match.group(2) or "").strip()
+        if destination.startswith("<") and destination.endswith(">"):
+            destination = destination[1:-1]
+        if destination:
+            links.append(Link(source_line(match.start()), destination))
+    for match in REFERENCE_LINK.finditer(visible):
+        key = _reference_key(match.group(2) or match.group(1))
+        if key in definitions:
+            links.append(Link(source_line(match.start()), definitions[key]))
+        else:
+            links.append(Link(source_line(match.start()), "reference:" + key))
     return links
 
 
@@ -190,7 +202,10 @@ def check_guides(root: Path, guide_paths=GUIDES):
             if parsed.scheme or parsed.netloc:
                 continue
             raw_path = unquote(parsed.path)
-            target_path = (source_path.parent / raw_path).resolve() if raw_path else source_path
+            if raw_path.startswith("/"):
+                target_path = (root / raw_path.lstrip("/")).resolve()
+            else:
+                target_path = (source_path.parent / raw_path).resolve() if raw_path else source_path
             try:
                 target_name = target_path.relative_to(root).as_posix()
             except ValueError:
