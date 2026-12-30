@@ -41,6 +41,9 @@ class SyntheticElement {
   }
 
   replaceChildren(...children) {
+    if (this.children.includes(this.ownerDocument.activeElement)) {
+      this.ownerDocument.activeElement = null;
+    }
     for (const child of this.children) child.parentElement = null;
     this.children = [];
     this.append(...children);
@@ -158,6 +161,39 @@ test("removing the selected tool clears selection without activating another too
   assert.equal(control("rectangle"), undefined);
   assert.equal(control("select").getAttribute("aria-pressed"), "false");
   assert.deepEqual(activations, ["rectangle"]);
+});
+
+test("refreshing the tool list preserves focus on the same tool ID", () => {
+  const { adapter, document, root, control } = setup();
+  const rectangle = control("rectangle");
+  rectangle.focus();
+
+  adapter.setTools([
+    { id: "select", label: "Select tool" },
+    { id: "rectangle", label: "Updated rectangle tool" },
+    { id: "freehand", label: "Freehand tool" },
+  ]);
+
+  assert.notEqual(control("rectangle"), rectangle, "refresh creates replacement controls");
+  assert.equal(control("rectangle").textContent, "Updated rectangle tool");
+  assert.equal(document.activeElement, control("rectangle"));
+  assert.equal(document.activeElement.parentElement, root);
+});
+
+test("removing a focused tool moves focus to its next neighbor or the group", () => {
+  const { adapter, document, root, control } = setup();
+  control("rectangle").focus();
+  adapter.setTools([baseTools[0], baseTools[2]]);
+  assert.equal(document.activeElement, control("freehand"));
+
+  control("freehand").focus();
+  adapter.setTools([baseTools[0]]);
+  assert.equal(document.activeElement, control("select"), "uses the previous last control when no next control exists");
+
+  control("select").focus();
+  adapter.setTools([]);
+  assert.equal(document.activeElement, root, "an empty group is the deterministic focus fallback");
+  assert.equal(root.getAttribute("tabindex"), "-1");
 });
 
 test("empty groups remain named and safely expose no selected control", () => {

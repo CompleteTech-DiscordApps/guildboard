@@ -45,6 +45,7 @@ export function createToolChoice({
 
   root.setAttribute("role", "group");
   root.setAttribute("aria-label", groupLabel);
+  root.setAttribute("tabindex", "-1");
 
   function updateButtonState() {
     for (const tool of currentTools) {
@@ -54,7 +55,7 @@ export function createToolChoice({
     }
   }
 
-  function renderTools() {
+  function renderTools(focusTarget = null) {
     const nextButtons = new Map();
     const children = currentTools.map((tool) => {
       const button = root.ownerDocument.createElement("button");
@@ -75,6 +76,17 @@ export function createToolChoice({
     for (const [id, button] of nextButtons) buttons.set(id, button);
     root.replaceChildren(...children);
     updateButtonState();
+
+    if (focusTarget) {
+      const focusedButton = buttons.get(focusTarget.id);
+      if (focusedButton) {
+        focusedButton.focus();
+      } else {
+        const fallback = currentTools[Math.min(focusTarget.index, currentTools.length - 1)];
+        if (fallback) buttons.get(fallback.id).focus();
+        else root.focus();
+      }
+    }
   }
 
   renderTools();
@@ -91,9 +103,14 @@ export function createToolChoice({
 
     setTools(nextTools) {
       const normalized = normalizeTools(nextTools);
+      const activeElement = root.ownerDocument.activeElement;
+      const focusedTool = currentTools.find((tool) => buttons.get(tool.id) === activeElement);
+      const focusTarget = focusedTool
+        ? { id: focusedTool.id, index: currentTools.indexOf(focusedTool) }
+        : null;
       currentTools = normalized;
       if (!currentTools.some((tool) => tool.id === selectedId)) selectedId = null;
-      renderTools();
+      renderTools(focusTarget);
     },
   };
 }
