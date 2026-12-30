@@ -25,24 +25,30 @@ test("orders unsorted scheduled minutes before finding the first trigger", () =>
     firstTriggerMinute: 3 * minute,
     trailingStreak: { startMinute: minute, endMinute: 3 * minute, length: 3 },
   });
-  assert.deepEqual(result.windows.map(({ failed, missing, denominator }) => [failed, missing, denominator]), [
-    [2, 0, 2],
-    [1, 0, 2],
-  ]);
+  assert.deepEqual(
+    result.windows.map(({ failed, missing, denominator }) => [failed, missing, denominator]),
+    [
+      [2, 0, 2],
+      [1, 0, 2],
+    ],
+  );
 });
 
 test("carries one failure and two missing scheduled observations across adjacent windows", () => {
-  const result = evaluateSyntheticProbeStreaksV1([
-    input(0, 1, [sample(0, "failed")]),
-    input(1, 3),
-  ]);
+  const result = evaluateSyntheticProbeStreaksV1([input(0, 1, [sample(0, "failed")]), input(1, 3)]);
   assert.equal(result.firstTriggerMinute, 2 * minute);
   assert.deepEqual(result.series[0].trailingStreak, {
     startMinute: 0,
     endMinute: 2 * minute,
     length: 3,
   });
-  assert.deepEqual(result.windows.map(({ failed, missing }) => [failed, missing]), [[1, 0], [0, 2]]);
+  assert.deepEqual(
+    result.windows.map(({ failed, missing }) => [failed, missing]),
+    [
+      [1, 0],
+      [0, 2],
+    ],
+  );
 });
 
 test("a successful scheduled observation breaks the streak", () => {
@@ -65,10 +71,7 @@ test("a successful scheduled observation breaks the streak", () => {
 });
 
 test("a schedule gap breaks the streak while missing scheduled results remain bad", () => {
-  const result = evaluateSyntheticProbeStreaksV1([
-    input(0, 1, [sample(0, "failed")]),
-    input(2, 4),
-  ]);
+  const result = evaluateSyntheticProbeStreaksV1([input(0, 1, [sample(0, "failed")]), input(2, 4)]);
   assert.equal(result.firstTriggerMinute, undefined);
   assert.deepEqual(result.series[0].trailingStreak, {
     startMinute: 2 * minute,
@@ -86,9 +89,7 @@ test("rejects overlapping windows for the same series", () => {
 
 test("rejects duplicate observations using the window evaluator", () => {
   assert.equal(
-    evaluateSyntheticProbeStreaksV1([
-      input(0, 2, [sample(0, "failed"), sample(0, "good")]),
-    ]),
+    evaluateSyntheticProbeStreaksV1([input(0, 2, [sample(0, "failed"), sample(0, "good")])]),
     undefined,
   );
 });

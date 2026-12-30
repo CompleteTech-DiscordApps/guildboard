@@ -81,7 +81,10 @@ export function evaluateSyntheticProbeStreaksV1(inputs) {
       }
       previousMinute = minute;
     }
-    if (seriesFirstTrigger !== undefined && (firstTriggerMinute === undefined || seriesFirstTrigger < firstTriggerMinute))
+    if (
+      seriesFirstTrigger !== undefined &&
+      (firstTriggerMinute === undefined || seriesFirstTrigger < firstTriggerMinute)
+    )
       firstTriggerMinute = seriesFirstTrigger;
     seriesResults.push(
       Object.freeze({
