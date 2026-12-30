@@ -1,0 +1,61 @@
+name: Empty edge loopback experiment
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/empty-edge.yml'
+      - 'docs/verification/empty-edge-lane.md'
+      - 'infra/godaddy/nginx/README.md'
+      - 'infra/godaddy/nginx/empty-edge.conf.template'
+      - 'tests/infra/test_nginx_empty_edge.py'
+      - 'tests/verification/test_empty_edge_lane.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/empty-edge.yml'
+      - 'docs/verification/empty-edge-lane.md'
+      - 'infra/godaddy/nginx/README.md'
+      - 'infra/godaddy/nginx/empty-edge.conf.template'
+      - 'tests/infra/test_nginx_empty_edge.py'
+      - 'tests/verification/test_empty_edge_lane.py'
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  empty-edge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Check runner prerequisites
+        shell: bash
+        run: |
+          set -eu
+          for tool in nginx openssl; do
+            if ! command -v "$tool" >/dev/null 2>&1; then
+              echo "Required runner prerequisite is missing: $tool" >&2
+              exit 1
+            fi
+          done
+          nginx -v
+          openssl version
+      - name: Run the loopback-only experiment
+        shell: bash
+        run: |
+          set -uo pipefail
+          output="$(python -m unittest discover -s tests/infra -p test_nginx_empty_edge.py -v 2>&1)" || {
+            status=$?
+            printf '%s\n' "$output"
+            exit "$status"
+          }
+          printf '%s\n' "$output"
+          if ! printf '%s\n' "$output" | grep -Eq '^Ran [1-9][0-9]* tests?'; then
+            echo 'The empty-edge experiment discovered zero test cases.' >&2
+            exit 1
+          fi
