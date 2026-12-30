@@ -172,3 +172,41 @@ test('final coalesced projection equals the eager reference projection', () => {
   assert.equal(paints.at(-1).boardId, 'board-a');
   assert.deepEqual(paints.at(-1).scene, eager);
 });
+
+test('reentrant returns to the previous board or viewport require a full redraw', () => {
+  for (const transition of ['board', 'viewport']) {
+    let coalescer;
+    const original = {boardId: 'board-a', viewport};
+    const changed = transition === 'board' ? {...original, boardId: 'board-b'} :
+      {...original, viewport: {...viewport, x: 50}};
+    const fixture = makeCoalescer({onPaint: projection => {
+      if (projection.scene.revision === 2) {
+        coalescer.invalidate({...original, scene: scene(3), dirtyRegions: [regionB]});
+      }
+    }});
+    coalescer = fixture.coalescer;
+    coalescer.invalidate({...original, scene: scene(1), dirtyRegions: [regionA]});
+    fixture.scheduler.runNext();
+    coalescer.invalidate({...changed, scene: scene(2), dirtyRegions: [regionA]});
+    fixture.scheduler.runNext();
+    fixture.scheduler.runNext();
+    assert.equal(fixture.paints[2].fullRedraw, true, transition);
+    assert.equal(fixture.paints[2].dirtyRegions, null, transition);
+  }
+});
+
+test('rejected board switches leave accepted work scheduled', () => {
+  for (const invalid of [
+    {scene: scene(2), dirtyRegions: [{...regionA, width: -1}]},
+    {scene: {bad: () => {}}, dirtyRegions: [regionB]},
+  ]) {
+    const {scheduler, paints, coalescer} = makeCoalescer();
+    coalescer.invalidate({boardId: 'board-a', scene: scene(1), dirtyRegions: [regionA], viewport});
+    assert.throws(() => coalescer.invalidate({boardId: 'board-b', viewport, ...invalid}));
+    assert.equal(scheduler.callbacks.size, 1);
+    assert.equal(scheduler.cancelled.size, 0);
+    scheduler.runNext();
+    assert.equal(paints[0].boardId, 'board-a');
+    assert.equal(paints[0].scene.revision, 1);
+  }
+});

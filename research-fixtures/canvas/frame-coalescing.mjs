@@ -85,8 +85,6 @@ export class FrameCoalescer {
 
     const previousBoardId = this.#pending?.boardId ?? this.#paintedBoardId;
     const switching = previousBoardId !== null && previousBoardId !== boardId;
-    if (switching) this.#retireScheduled();
-
     const regions = mergeRegions(dirtyRegions);
     const previousViewport = this.#pending?.viewport ?? this.#paintedViewport;
     const viewportChanged = !switching && previousViewport !== null &&
@@ -99,13 +97,15 @@ export class FrameCoalescer {
       combined = [];
     }
 
-    this.#pending = {
+    const pending = {
       boardId,
       scene: immutableCopy(scene),
       viewport: immutableCopy(viewport),
       dirtyRegions: combined,
       fullRedraw,
     };
+    if (switching) this.#retireScheduled();
+    this.#pending = pending;
     if (this.#scheduled === null) this.#schedule();
     return true;
   }
@@ -140,6 +140,8 @@ export class FrameCoalescer {
       this.#pending = null;
       if (work === null) return;
       try {
+        this.#paintedBoardId = work.boardId;
+        this.#paintedViewport = work.viewport;
         this.#paint({
           boardId: work.boardId,
           scene: work.scene,
@@ -147,8 +149,6 @@ export class FrameCoalescer {
           dirtyRegions: work.fullRedraw ? null : immutableCopy(work.dirtyRegions),
           fullRedraw: work.fullRedraw,
         });
-        this.#paintedBoardId = work.boardId;
-        this.#paintedViewport = work.viewport;
         this.#needsFullRedraw = false;
       } catch (error) {
         this.#needsFullRedraw = true;
