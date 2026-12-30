@@ -3191,6 +3191,44 @@
         "packages/collaboration/test/wiring.test.ts",
         "tests/architecture-controls/test_sequencer_records.py"
       ]
+    },
+    {
+      "id": "DEC-0055",
+      "revision": 2,
+      "boundary": "packages/canvas/src/serialize.ts",
+      "old_sha256": "879e0e92d7f679bc6fb60fdb9776284dd43c5302a95a7f8258947754a55206a6",
+      "new_sha256": "74d80681b8ca81947c49c9c34f1fa91147aab4dd42f9b13ce0d824e72175c42b",
+      "rationale": "Convert decoded version 1 scenes using shared element validation and accepted revisions. Bound bytes before checking relationships on detached elements. Unsupported versions, app state and assets are rejected.",
+      "alternatives": [
+        "Persisting raw editor objects would retain untrusted counters and unsupported fields."
+      ],
+      "controls": [
+        "docs/adr/0201-canvas-schema-adapter-undo.md"
+      ],
+      "test_evidence": [
+        "packages/canvas/test/serialize.test.mjs",
+        "tests/engineering/build.test.mjs",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
+    },
+    {
+      "id": "DEC-0119",
+      "revision": 1,
+      "boundary": "packages/canvas/test/serialize.test.mjs",
+      "old_sha256": null,
+      "new_sha256": "371186ef2311bc287899ef474212b1bf3d31d54e5a13d3e8b52adf23fd85cf13",
+      "rationale": "Exercise the compiled canvas export through the package root, including early rejection of oversized scenes and invalid reciprocal bindings.",
+      "alternatives": [
+        "A relative import from dist makes the boundary check depend on generated files that a clean build removes."
+      ],
+      "controls": [
+        "docs/adr/0201-canvas-schema-adapter-undo.md"
+      ],
+      "test_evidence": [
+        "packages/canvas/test/serialize.test.mjs",
+        "tests/engineering/build.test.mjs",
+        "tests/architecture-controls/test_canvas_collaboration_wiring_records.py"
+      ]
     }
   ]
 }
