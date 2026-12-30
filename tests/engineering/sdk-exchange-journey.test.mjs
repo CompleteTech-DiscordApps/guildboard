@@ -15,15 +15,28 @@ test("queued SDK grant exchanges and resolves a member through public fake metho
   assert.equal(member.role, "editor");
   assert.deepEqual(journey.browserTrace(), ["authorization:grant"]);
   assert.deepEqual(journey.authority.callLog(), ["exchangeCode", "lookupMember"]);
-  assert.equal(JSON.stringify({ trace: journey.browserTrace(), calls: journey.authority.callLog() }).includes("journey-code"), false);
-  assert.equal(JSON.stringify({ trace: journey.browserTrace(), calls: journey.authority.callLog() }).includes(session), false);
+  assert.equal(
+    JSON.stringify({ trace: journey.browserTrace(), calls: journey.authority.callLog() }).includes(
+      "journey-code",
+    ),
+    false,
+  );
+  assert.equal(
+    JSON.stringify({ trace: journey.browserTrace(), calls: journey.authority.callLog() }).includes(
+      session,
+    ),
+    false,
+  );
 });
 
 test("cancelled authorization never reaches exchange", async () => {
   const journey = createSdkExchangeJourney();
   journey.queueCancellation({ reason: "user-cancelled" });
 
-  assert.deepEqual(await journey.authorize(), { status: "cancel", detail: { reason: "user-cancelled" } });
+  assert.deepEqual(await journey.authorize(), {
+    status: "cancel",
+    detail: { reason: "user-cancelled" },
+  });
   assert.deepEqual(journey.browserTrace(), ["authorization:cancel"]);
   assert.deepEqual(journey.authority.callLog(), []);
 });
@@ -42,7 +55,10 @@ test("dependency outage leaves the code usable for a fresh authorization start",
   assert.equal(journey.resolveMember(session).role, "viewer");
   assert.deepEqual(journey.browserTrace(), ["authorization:grant", "authorization:grant"]);
   assert.deepEqual(journey.authority.callLog(), ["exchangeCode", "exchangeCode", "lookupMember"]);
-  const logged = JSON.stringify({ trace: journey.browserTrace(), calls: journey.authority.callLog() });
+  const logged = JSON.stringify({
+    trace: journey.browserTrace(),
+    calls: journey.authority.callLog(),
+  });
   assert.equal(logged.includes("retryable-code"), false);
   assert.equal(logged.includes("fresh-start-code"), false);
   assert.equal(logged.includes(session), false);
@@ -57,7 +73,12 @@ test("a code expires while the client is paused before exchange", async () => {
   expectCode(() => journey.exchange(authorization.code), "INVALID_CODE");
   assert.deepEqual(journey.browserTrace(), ["authorization:grant"]);
   assert.deepEqual(journey.authority.callLog(), ["exchangeCode"]);
-  assert.equal(JSON.stringify({ trace: journey.browserTrace(), calls: journey.authority.callLog() }).includes("paused-code"), false);
+  assert.equal(
+    JSON.stringify({ trace: journey.browserTrace(), calls: journey.authority.callLog() }).includes(
+      "paused-code",
+    ),
+    false,
+  );
 });
 
 test("two actors may finish exchange and member resolution in reverse order", async () => {
@@ -81,7 +102,10 @@ test("two actors may finish exchange and member resolution in reverse order", as
     "exchangeCode",
     "lookupMember",
   ]);
-  const logged = JSON.stringify({ trace: journey.browserTrace(), calls: journey.authority.callLog() });
+  const logged = JSON.stringify({
+    trace: journey.browserTrace(),
+    calls: journey.authority.callLog(),
+  });
   assert.equal(logged.includes("actor-one-code"), false);
   assert.equal(logged.includes("actor-two-code"), false);
   assert.equal(logged.includes(firstSession), false);
