@@ -114,6 +114,63 @@ class LoadStatisticsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "finite and nonnegative"):
             summarize([Observation(at(1), at(1), at(2), "success", {"ack": float("nan")})])
 
+    def test_inflight_profile_matches_short_time_grid_with_warmup_carryover(self):
+        rows = [
+            Observation(at(1), at(2), at(6), "success"),  # carryover 3s in steady interval
+            Observation(at(4), at(4), at(8), "success"),
+            Observation(at(5), at(5), at(5), "success"),  # zero duration
+            Observation(at(7)),  # offered but never started
+        ]
+        profile = summarize(rows, end=10, warmup=3)["inflight_profile"]
+        # Occupancy on [3, 4), [4, 6), [6, 8), [8, 10) is 1, 2, 1, 0.
+        self.assertEqual(profile, {
+            "steady_interval_seconds": 7.0,
+            "peak_concurrency": 2,
+            "time_weighted_mean_concurrency": 1.0,
+            "carryover_at_start": 1,
+            "unfinished_at_end": 0,
+            "not_started_offers": 1,
+        })
+
+    def test_pending_work_and_simultaneous_completion_ties(self):
+        rows = [
+            Observation(at(1), at(2), at(5), "success"),
+            Observation(at(2), at(3), at(5), "timeout"),
+            Observation(at(4), at(4), None),
+        ]
+        profile = summarize(rows, end=10, warmup=2)["inflight_profile"]
+        self.assertEqual(profile["peak_concurrency"], 3)
+        self.assertEqual(profile["time_weighted_mean_concurrency"], 11 / 8)
+        self.assertEqual(profile["carryover_at_start"], 0)
+        self.assertEqual(profile["unfinished_at_end"], 1)
+
+    def test_baseline_sized_synthetic_run_and_timezone_equivalent_timestamps(self):
+        from datetime import timedelta
+
+        offset = timezone(timedelta(hours=-5))
+        rows = [
+            Observation(
+                at(i),
+                (at(i) + timedelta(milliseconds=10)).astimezone(offset),
+                (at(i) + timedelta(seconds=2)).astimezone(offset),
+                "success",
+            )
+            for i in range(1000)
+        ]
+        profile = summarize(rows, end=1002, warmup=0)["inflight_profile"]
+        self.assertEqual(profile["peak_concurrency"], 2)
+        self.assertGreater(profile["time_weighted_mean_concurrency"], 1.9)
+        self.assertEqual(profile["unfinished_at_end"], 0)
+
+    def test_zero_length_steady_interval_and_bad_chronology(self):
+        zero = summarize([Observation(at(1), at(1), at(1))], end=2, warmup=2)["inflight_profile"]
+        self.assertEqual(zero["steady_interval_seconds"], 0.0)
+        self.assertEqual(zero["time_weighted_mean_concurrency"], 0.0)
+        self.assertEqual(zero["peak_concurrency"], 0)
+        bad = Observation(at(1), at(3), at(2))
+        with self.assertRaisesRegex(ValueError, "completed_at is out of order"):
+            summarize([bad], end=4, warmup=0)
+
 
 if __name__ == "__main__":
     unittest.main()
