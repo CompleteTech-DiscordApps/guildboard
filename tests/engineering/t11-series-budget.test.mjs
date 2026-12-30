@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { OPERATIONAL_METRICS_V1 } from "../../apps/api/src/operational-metrics.ts";
-import { checkedAdd, createSeriesBudgetReport } from "../../scripts/engineering/t11-series-budget.mjs";
+import {
+  checkedAdd,
+  createSeriesBudgetReport,
+} from "../../scripts/engineering/t11-series-budget.mjs";
 
 const layouts = {
   operation_latency: [25, 50, 100],
@@ -20,7 +23,10 @@ test("enumerates the actual registry and independently checks every declared pro
   assert.deepEqual(report.missingLayouts, []);
   for (const [signal, definition] of Object.entries(OPERATIONAL_METRICS_V1)) {
     const row = report.signals.find((entry) => entry.signal === signal);
-    const product = Object.values(definition.dimensions).reduce((n, domain) => n * domain.length, 1);
+    const product = Object.values(definition.dimensions).reduce(
+      (n, domain) => n * domain.length,
+      1,
+    );
     assert.equal(row.logicalSeries, product, signal);
     assert.equal(row.declaredSeriesUpperBound, product, signal);
     if (definition.kind === "histogram") {
@@ -63,7 +69,13 @@ test("rejects duplicate dimension values and a declared product that does not ma
   assert.throws(
     () =>
       createSeriesBudgetReport(
-        { sample: { kind: "counter", dimensions: { outcome: ["ok", "failed"] }, seriesUpperBound: 3 } },
+        {
+          sample: {
+            kind: "counter",
+            dimensions: { outcome: ["ok", "failed"] },
+            seriesUpperBound: 3,
+          },
+        },
         {},
       ),
     /series upper bound mismatch/,
@@ -88,10 +100,24 @@ test("empty finite domains produce a zero product and require a matching declara
 });
 
 test("rejects unsafe aggregate addition and excessive or malformed histogram layouts", () => {
-  assert.throws(() => checkedAdd(Number.MAX_SAFE_INTEGER, 1, "synthetic total"), /unsafe aggregate/);
+  assert.throws(
+    () => checkedAdd(Number.MAX_SAFE_INTEGER, 1, "synthetic total"),
+    /unsafe aggregate/,
+  );
   const histogram = {
-    sample: { kind: "histogram", maxFiniteBuckets: 2, dimensions: { outcome: ["ok"] }, seriesUpperBound: 1 },
+    sample: {
+      kind: "histogram",
+      maxFiniteBuckets: 2,
+      dimensions: { outcome: ["ok"] },
+      seriesUpperBound: 1,
+    },
   };
-  assert.throws(() => createSeriesBudgetReport(histogram, { sample: [1, 2, 3] }), /invalid histogram layout/);
-  assert.throws(() => createSeriesBudgetReport(histogram, { sample: [2, 1] }), /invalid histogram layout/);
+  assert.throws(
+    () => createSeriesBudgetReport(histogram, { sample: [1, 2, 3] }),
+    /invalid histogram layout/,
+  );
+  assert.throws(
+    () => createSeriesBudgetReport(histogram, { sample: [2, 1] }),
+    /invalid histogram layout/,
+  );
 });

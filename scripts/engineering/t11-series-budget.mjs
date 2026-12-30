@@ -39,8 +39,9 @@ function histogramBucketCount(layouts, signal, definition) {
     !Array.isArray(buckets) ||
     buckets.length < 1 ||
     buckets.length > definition.maxFiniteBuckets ||
-    buckets.some((value, index) =>
-      !Number.isSafeInteger(value) || value < 0 || (index > 0 && value <= buckets[index - 1]),
+    buckets.some(
+      (value, index) =>
+        !Number.isSafeInteger(value) || value < 0 || (index > 0 && value <= buckets[index - 1]),
     )
   ) {
     throw new RangeError(`invalid histogram layout: ${signal}`);
@@ -94,15 +95,27 @@ export function createSeriesBudgetReport(registry, illustrativeLayouts = {}) {
         if (!Number.isSafeInteger(row.materializedCounters)) {
           throw new RangeError(`unsafe histogram counters: ${signal}`);
         }
-        materializedCounters = safeAdd(materializedCounters, row.materializedCounters, "materialized counters");
+        materializedCounters = safeAdd(
+          materializedCounters,
+          row.materializedCounters,
+          "materialized counters",
+        );
       }
     } else if (definition.kind === "counter" || definition.kind === "gauge") {
       row.materializedCounters = computedProduct;
-      materializedCounters = safeAdd(materializedCounters, computedProduct, "materialized counters");
+      materializedCounters = safeAdd(
+        materializedCounters,
+        computedProduct,
+        "materialized counters",
+      );
     } else {
       throw new TypeError(`unknown signal kind: ${signal}`);
     }
-    totals[definition.kind] = safeAdd(totals[definition.kind] ?? 0, computedProduct, `${definition.kind} logical series`);
+    totals[definition.kind] = safeAdd(
+      totals[definition.kind] ?? 0,
+      computedProduct,
+      `${definition.kind} logical series`,
+    );
     rows.push(row);
   }
 
@@ -136,5 +149,7 @@ const illustrativeLayouts = Object.freeze({
 });
 
 if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
-  process.stdout.write(`${JSON.stringify(createSeriesBudgetReport(OPERATIONAL_METRICS_V1, illustrativeLayouts), null, 2)}\n`);
+  process.stdout.write(
+    `${JSON.stringify(createSeriesBudgetReport(OPERATIONAL_METRICS_V1, illustrativeLayouts), null, 2)}\n`,
+  );
 }
