@@ -86,6 +86,8 @@ export function confirmSelection(state, boardId) {
 export function replaceBoardList(state, { guildId, boards }) {
   if (typeof guildId !== "string" || guildId.length === 0) throw new TypeError("guildId must be a nonempty string");
   const list = normalizeBoards(boards);
+  // A refresh, including one for another guild, is not authorization to read.
+  if (!state.readAvailable) return state;
   if (guildId !== state.guildId) {
     return freezeState({
       ...state,
@@ -94,7 +96,6 @@ export function replaceBoardList(state, { guildId, boards }) {
       currentBoardId: null,
       pendingBoardId: null,
       focusedBoardId: state.isOpen ? idAt(list, 0) : null,
-      readAvailable: true,
     });
   }
 

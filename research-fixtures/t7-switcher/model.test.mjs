@@ -144,6 +144,32 @@ test("read loss withdraws visible labels and identifiers", () => {
   assert.equal(confirmSelection(withdrawn, "b").currentBoardId, null);
 });
 
+for (const guildId of ["guild-1", "guild-2"]) {
+  test(`late refresh for ${guildId} cannot restore withdrawn metadata or focus`, () => {
+    let state = loseReadAccess(activatePointer(opened({ currentBoardId: "a" }), "b"));
+    state = openSwitcher(state);
+    state = replaceBoardList(state, { guildId, boards: boardList });
+    state = focusLast(focusFirst(openSwitcher(state)));
+    state = moveFocus(state, 1);
+    state = activatePointer(state, "a");
+    state = confirmSelection(state, "a");
+    assert.equal(state.readAvailable, false);
+    assert.deepEqual(state.boards, []);
+    assert.equal(state.focusedBoardId, null);
+    assert.equal(state.currentBoardId, null);
+    assert.equal(state.pendingBoardId, null);
+  });
+}
+
+test("a fresh switcher can be created after read access is restored", () => {
+  const withdrawn = loseReadAccess(opened());
+  assert.equal(withdrawn.readAvailable, false);
+  const fresh = openSwitcher(createSwitcher({ guildId: "guild-2", boards: boardList }));
+  assert.equal(fresh.readAvailable, true);
+  assert.deepEqual(fresh.boards, boardList);
+  assert.equal(fresh.focusedBoardId, "a");
+});
+
 test("large lists navigate and preserve focused identity through reorder", () => {
   const large = Array.from({ length: 5000 }, (_, index) => ({ id: `board-${index}`, name: `Board ${index}` }));
   let state = openSwitcher(createSwitcher({ guildId: "guild-1", boards: large }));
