@@ -15,7 +15,11 @@ const rectId = "00000000-0000-4000-8000-000000000001";
 const textId = "00000000-0000-4000-8000-000000000002";
 const neighborId = "00000000-0000-4000-8000-000000000003";
 
-const rectangle = (id: string, elementRevision: string, boundTextId: string | null = null): Element => ({
+const rectangle = (
+  id: string,
+  elementRevision: string,
+  boundTextId: string | null = null,
+): Element => ({
   schemaVersion: 1,
   id,
   elementRevision,
@@ -72,7 +76,12 @@ const update = (value: Element, expected: bigint): Change => ({
   op: "update",
   value: encode(value),
 });
-const remove = (id: string, expected: bigint): Change => ({ id, expected, op: "delete", value: "" });
+const remove = (id: string, expected: bigint): Change => ({
+  id,
+  expected,
+  op: "delete",
+  value: "",
+});
 const command = (operation: string, changes: Change[]): Command => ({
   scope: "guild/board/actor",
   lineage: "lineage",
