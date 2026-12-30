@@ -122,6 +122,7 @@ test("lockdown and generation changes before write authorization deny without ef
   const store = new SerializedStore();
   const gate = barrier();
   store.writeBarrier = gate;
+  assert.equal(decide(store.policy), "ALLOW");
   const pending = sequence(store, edit());
 
   await gate.entered;
