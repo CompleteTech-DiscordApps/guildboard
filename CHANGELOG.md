@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reuse checked TypeScript programs within each build and verify synthetic release
+  receipts once per handoff. Skip engineering on unrelated document-only pull requests.
+
 - Record the remaining channel-default authorization and integration handoff.
 - Add a disconnected Activity shell and static production build.
 - Add a non-listening Fastify API foundation with fail-closed integration hooks and bounded JSON validation.

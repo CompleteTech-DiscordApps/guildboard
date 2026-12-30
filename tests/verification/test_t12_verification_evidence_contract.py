@@ -225,7 +225,7 @@ SECURITY_KEYS = {(name, "review" if name == "independent-security-review" else "
 
 
 def matrix_outcome(required_keys, sources, candidate, scope, findings, dispositions, coverage=None,
-                   security_keys=SECURITY_KEYS):
+                   security_keys=SECURITY_KEYS, *, trace=None):
     """Re-resolve every selected row from the current independent sources."""
     if coverage is not None and not coverage.keys() <= required_keys:
         return "blocked"
@@ -234,6 +234,8 @@ def matrix_outcome(required_keys, sources, candidate, scope, findings, dispositi
     for key in sorted(keys):
         try:
             item, record = qualified_receipt(key, sources)
+            if trace is not None and item is not None:
+                trace[key] = item.receipt_sha256
             if coverage is not None and key in coverage and record is not None:
                 native_issue, behaviors = coverage[key]
                 evidence = record["evidence"]
@@ -429,7 +431,7 @@ def t13_projection(key, candidate, scope, sources, issue_map):
 
 
 def t13_handoff(bundle, sources, gate_registry, issue_map, findings, dispositions,
-                approvals, native_decisions, historical):
+                approvals, native_decisions, historical, *, trace=None):
     if (type(sources) is not EvidenceSources or type(bundle) is not t13.Bundle
             or type(gate_registry) is not dict or type(approvals) is not dict
             or type(native_decisions) is not dict):
@@ -482,9 +484,13 @@ def t13_handoff(bundle, sources, gate_registry, issue_map, findings, disposition
             or not set(projected) <= required
             or not current_grant(sources.authorities, selected["authorityRef"], "gate-matrix", matrix_subject, current)
             or not all(current_grant(sources.authorities, ref, "gate-prerequisite", [ref, *matrix_subject], current)
-                       for ref in selected["prerequisiteRefs"])
-            or matrix_outcome(required, sources, candidate, scope, findings, dispositions, minimum,
-                              security_keys) != "pass"):
+                       for ref in selected["prerequisiteRefs"])):
+        return "pending"
+    outcome = matrix_outcome(required, sources, candidate, scope, findings, dispositions, minimum,
+                             security_keys, trace=trace)
+    if trace is not None:
+        trace["outcome"] = outcome
+    if outcome != "pass":
         return "pending"
     evidence = [t13_projection(key, candidate, scope, sources, issue_map) for key in projected]
     if (any(row is None for row in evidence) or manifest["evidence"] != evidence
@@ -722,7 +728,7 @@ class VerificationEvidenceContractTests(unittest.TestCase):
     def finding_inventory(self, keys, sources, findings=(), *, security_keys=SECURITY_KEYS):
         matrix_keys = sorted(keys | security_keys)
         inventory = {"authorityRef": "complete-findings", "candidateSha": CANDIDATE, "scope": "release",
-                     "receiptSha256s": [qualified_receipt(key, sources)[0].receipt_sha256 for key in matrix_keys],
+                     "receiptSha256s": [digest(sources.receipts[sources.receipt_refs[key]]) for key in matrix_keys],
                      "findings": list(findings)}
         self.grant(sources.authorities, "finding-inventory", inventory["authorityRef"],
                    [matrix_keys, digest(encode(inventory))], "independent-security-inventory")
@@ -1112,10 +1118,13 @@ class VerificationEvidenceContractTests(unittest.TestCase):
 
         def assess(current):
             inventory = self.finding_inventory(keys, current, security_keys=security)
-            minimum = gate_coverage(gate, clients, keys)
-            outcome = matrix_outcome(keys, current, CANDIDATE, "release", inventory, {}, minimum, security)
+            # Observe the actual handoff rather than running the entire matrix twice.
+            # Even negative cases must reach it with every synthetic receipt intact.
+            trace = {}
             handoff = t13_handoff(bundle, current, {gate: matrix}, issue_map, inventory, {},
-                                  {ref: approval}, {ref: decision}, model.prior)
+                                  {ref: approval}, {ref: decision}, model.prior, trace=trace)
+            outcome = trace.pop("outcome")
+            self.assertEqual(trace, dict(zip(sorted(keys | security), inventory["receiptSha256s"], strict=True)))
             return outcome, handoff
         return expected, sources, assess
 
@@ -1127,6 +1136,12 @@ class VerificationEvidenceContractTests(unittest.TestCase):
         current.authorities.issuers.update(replacement.authorities.issuers)
         current.authorities.grants.update(replacement.authorities.grants)
         return current
+
+    def test_literal_assessment_requires_every_synthetic_receipt_to_qualify(self):
+        _, sources, assess = self.literal_handoff("GB-T13.G1", ["discord-win"], "local")
+        sources.receipts[sources.receipt_refs["integrated", "hosted"]] = b"{}"
+        with self.assertRaises(AssertionError):
+            assess(sources)
 
     def test_literal_mandatory_cases_block_omission_and_fail_independent_observations(self):
         # Both browser boundaries and every registered client (including Firefox
