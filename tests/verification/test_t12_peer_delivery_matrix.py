@@ -89,6 +89,33 @@ class PeerDeliveryMatrixTests(unittest.TestCase):
         self.assertEqual(result["summary"]["unexpected"], 1)
         self.assertEqual(result["summary"]["observed"], 1)
 
+    def test_unexpected_snapshot_does_not_count_as_catchup(self):
+        accepted = [
+            revision("g", "b", "l", 1, ["peer"], "h1"),
+            revision("g", "b", "l", 2, ["peer"], "h2"),
+            revision("g", "b", "l", 3, ["other"], "h3"),
+        ]
+        result = analyze_peer_delivery(accepted, [
+            projection("g", "b", "l", 1, "peer", "h1"),
+            projection("g", "b", "l", 3, "peer", "h3", "snapshot"),
+        ])
+        self.assertEqual(result["snapshot_catchup"], [])
+        self.assertEqual(result["summary"]["unexpected"], 1)
+
+    def test_snapshot_in_another_scope_does_not_count_as_catchup(self):
+        accepted = [
+            revision("g", "b", "l", 1, ["peer"], "h1"),
+            revision("g", "b", "l", 2, ["peer"], "h2"),
+        ]
+        for scope in [("other", "b", "l"), ("g", "other", "l"),
+                      ("g", "b", "other")]:
+            with self.subTest(scope=scope):
+                result = analyze_peer_delivery(accepted, [
+                    projection(*scope, 2, "peer", "h2", "snapshot")
+                ])
+                self.assertEqual(result["snapshot_catchup"], [])
+                self.assertEqual(result["summary"]["unexpected"], 1)
+
     def test_confirmed_exclusions_and_missing_eligibility_are_separate(self):
         accepted = [revision("g", "b", "l", 1, ["eligible"], "h1")]
         result = analyze_peer_delivery(

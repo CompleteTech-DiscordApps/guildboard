@@ -142,17 +142,15 @@ def analyze_peer_delivery(accepted_revisions, observed_projections,
                         "connection_instance": peer})
         later = accepted_by_scope[(guild, board, lineage)]
         correct_snapshots = [
-            (snapshot_revision, snapshot_row)
-            for snapshot_revision, snapshot_row in later.items()
+            snapshot_revision
+            for snapshot_revision in later
             if snapshot_revision > revision
             and any(item["kind"] == "snapshot"
-                    and item["revision"] == snapshot_revision
-                    and item["connection_instance"] == peer
-                    and item["state_hash"] == snapshot_row["state_hash"]
-                    for item in projections)
+                    for item in valid_projection_by_pair.get(
+                        (guild, board, lineage, snapshot_revision, peer), ()))
         ]
         if correct_snapshots:
-            snapshot_revision, _ = min(correct_snapshots)
+            snapshot_revision = min(correct_snapshots)
             snapshot_catchup.append({"guild_id": guild, "board_id": board,
                                     "lineage_id": lineage,
                                     "missed_revision": revision,
