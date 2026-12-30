@@ -18,10 +18,14 @@ export function evaluateSyntheticRestartAttemptV1(attempt, milestones) {
   const attemptId = ownData(attempt, "attemptId");
   const acknowledgedLoss = ownData(attempt, "acknowledgedLoss");
   if (
-    typeof deploymentId !== "string" || deploymentId.length === 0 ||
-    typeof attemptId !== "string" || attemptId.length === 0 ||
-    typeof acknowledgedLoss !== "boolean" || milestones.length > 16
-  ) return;
+    typeof deploymentId !== "string" ||
+    deploymentId.length === 0 ||
+    typeof attemptId !== "string" ||
+    attemptId.length === 0 ||
+    typeof acknowledgedLoss !== "boolean" ||
+    milestones.length > 16
+  )
+    return;
 
   const seen = new Map();
   for (let index = 0; index < milestones.length; index++) {
@@ -32,9 +36,14 @@ export function evaluateSyntheticRestartAttemptV1(attempt, milestones) {
     const kind = ownData(milestone, "kind");
     const monotonicMs = ownData(milestone, "monotonicMs");
     if (
-      deployment !== deploymentId || attemptKey !== attemptId || !KINDS.has(kind) ||
-      !Number.isSafeInteger(monotonicMs) || monotonicMs < 0 || seen.has(kind)
-    ) return;
+      deployment !== deploymentId ||
+      attemptKey !== attemptId ||
+      !KINDS.has(kind) ||
+      !Number.isSafeInteger(monotonicMs) ||
+      monotonicMs < 0 ||
+      seen.has(kind)
+    )
+      return;
     seen.set(kind, monotonicMs);
   }
 
@@ -43,11 +52,17 @@ export function evaluateSyntheticRestartAttemptV1(attempt, milestones) {
   const authorizedReadAt = seen.get("authorized_read");
   const confirmedWriteAt = seen.get("confirmed_write");
   const peerConvergedAt = seen.get("peer_converged");
-  const requiredPresent = authorizedReadAt !== undefined && confirmedWriteAt !== undefined && peerConvergedAt !== undefined;
+  const requiredPresent =
+    authorizedReadAt !== undefined &&
+    confirmedWriteAt !== undefined &&
+    peerConvergedAt !== undefined;
   const listenerReadyAt = seen.get("listener_ready");
-  const reversed = (authorizedReadAt !== undefined && authorizedReadAt < faultAt) ||
-    (confirmedWriteAt !== undefined && (authorizedReadAt === undefined || confirmedWriteAt < authorizedReadAt)) ||
-    (peerConvergedAt !== undefined && (confirmedWriteAt === undefined || peerConvergedAt < confirmedWriteAt));
+  const reversed =
+    (authorizedReadAt !== undefined && authorizedReadAt < faultAt) ||
+    (confirmedWriteAt !== undefined &&
+      (authorizedReadAt === undefined || confirmedWriteAt < authorizedReadAt)) ||
+    (peerConvergedAt !== undefined &&
+      (confirmedWriteAt === undefined || peerConvergedAt < confirmedWriteAt));
   if (reversed || (listenerReadyAt !== undefined && listenerReadyAt < faultAt)) return;
 
   const elapsedMs = requiredPresent
@@ -64,6 +79,12 @@ export function evaluateSyntheticRestartAttemptV1(attempt, milestones) {
     targetStatus: "illustrative",
     acknowledgedLoss,
     passed,
-    reason: !requiredPresent ? "missing_required_success" : acknowledgedLoss ? "acknowledged_loss" : elapsedMs > TARGET_MS ? "target_exceeded" : "passed",
+    reason: !requiredPresent
+      ? "missing_required_success"
+      : acknowledgedLoss
+        ? "acknowledged_loss"
+        : elapsedMs > TARGET_MS
+          ? "target_exceeded"
+          : "passed",
   });
 }
