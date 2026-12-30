@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an offline roster of audited manual observations by release gate.
+
 - Record the remaining channel-default authorization and integration handoff.
 - Add a disconnected Activity shell and static production build.
 - Add a non-listening Fastify API foundation with fail-closed integration hooks and bounded JSON validation.
