@@ -37,7 +37,7 @@ scoped link resolves to that clause's current traceability JSON entry; observati
 provenance. A missing or renamed mapped clause, mismatched verification owner,
 wrong row/source, or absent canonical case fails the offline audit.
 
-The report currently has **seven explicitly mapped clauses and 298 unmapped
+The report currently has **eight explicitly mapped clauses and 297 unmapped
 clauses**. `scopeMappingStatus` describes this coverage plan; it never supplies
 execution credit. All `scopeEvidenceStatus` values remain `pending`, and all
 observation rows remain `pending` or `blocked`. An issue-level link or documentation
@@ -55,6 +55,7 @@ and qualifying receipts.
 | T10 external HTTPS/WSS/reconnect/large-message/idle/renewal tests | #353 GoDaddy network: `https`, `wss`, `reconnect-restart`, `large-message`, both idle thresholds and `tls-renewal`. | T12 operational crosswalk and environment registry; real VPS execution is blocked. |
 | T10 firewall/database isolation and Discord launch | #353 GoDaddy `firewall-isolation`/`sql-asset-isolation`; separate `activity-startup` on each registered Discord row. | T12 production networking crosswalk; platform evidence remains blocked. |
 | T12 controlled UI launch/ready/auth/navigation and separate real supported clients | #396 browser: `controlled-launch`, `ready`, `auth`, `navigation`; each actual SDK row: `actual-launch`, `sdk-compatibility`. | T12 browser/SDK crosswalk; cancellation, drafts and other browser cases remain in the broader issue-level link. |
+| T12 distinguish mock coverage from platform compatibility evidence | #396 local browser: `controlled-launch` for the controlled SDK mock; each registered actual SDK row: `sdk-compatibility` for platform compatibility. | T12 browser/SDK crosswalk; mock coverage does not establish Discord compatibility, and actual-client compatibility remains unproven without owned platform receipts. |
 | T12 keyboard/screen-reader, load/resource and GoDaddy HTTPS/WSS/idle checks | #414 each client: `keyboard`, `screen-reader`; VPS load: `bounded-load`, `resource-budget`; VPS network: `https`, `wss`, both idle thresholds. | T12 client/AT and platform crosswalk; client support decisions and actual platform receipts remain unavailable. |
 | T12 production smoke after deployment | #417 GoDaddy: `verified-build`, `smoke`, `https-wss`; each Discord row: `verified-build`, `deployed-client-journey`. | T12 regression/smoke crosswalk; an approved deployed candidate is required. |
 

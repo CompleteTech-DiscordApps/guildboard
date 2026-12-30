@@ -75,6 +75,10 @@ TRACE_SCOPES = {
         ("browser-e2e", "local", 396, T12, ("controlled-launch", "ready", "auth", "navigation")),
         ("sdk-launch", "$discord", 396, T12, ("actual-launch", "sdk-compatibility")),
     ),
+    ("GB-T12.01.02", "distinguish mock coverage from platform compatibility evidence"): (
+        ("browser-e2e", "local", 396, T12, ("controlled-launch",)),
+        ("sdk-launch", "$discord", 396, T12, ("sdk-compatibility",)),
+    ),
     ("GB-T12.04.01", "Run keyboard/screen-reader scenarios, load/resource budgets and real GoDaddy HTTPS/WSS/idle timeout checks"): (
         ("accessibility-{client}", "$discord", 414, T12, ("keyboard", "screen-reader")),
         ("bounded-load", "vps-load", 414, T12, ("bounded-load", "resource-budget")),

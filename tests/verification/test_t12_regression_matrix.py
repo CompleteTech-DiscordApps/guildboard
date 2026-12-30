@@ -81,6 +81,10 @@ class RegressionMatrixTest(unittest.TestCase):
                 "browser-e2e": {"controlled-launch", "ready", "auth", "navigation"},
                 "sdk-launch": {"actual-launch", "sdk-compatibility"},
             },
+            ("GB-T12.01.02", "distinguish mock coverage from platform compatibility evidence"): {
+                "browser-e2e": {"controlled-launch"},
+                "sdk-launch": {"sdk-compatibility"},
+            },
             ("GB-T12.04.01", "Run keyboard/screen-reader scenarios, load/resource budgets and real GoDaddy HTTPS/WSS/idle timeout checks"): {
                 **{f"accessibility-{suffix}": {"keyboard", "screen-reader"} for suffix in
                    ("win", "mac", "chromium", "firefox", "ios", "android", "previews")},
@@ -112,7 +116,7 @@ class RegressionMatrixTest(unittest.TestCase):
             client_links = [link for link in links if link["row"][1].startswith("discord-")]
             if client_links:
                 self.assertEqual({link["row"][1] for link in client_links}, contract.DISCORD_ROWS)
-        self.assertEqual(sum(row["scopeMappingStatus"] == "unmapped" for row in clauses.values()), 298)
+        self.assertEqual(sum(row["scopeMappingStatus"] == "unmapped" for row in clauses.values()), 297)
         for identity, requirement in clauses.items():
             if identity not in expected:
                 self.assertEqual(requirement["scopeObservationLinks"], [])
@@ -122,6 +126,27 @@ class RegressionMatrixTest(unittest.TestCase):
         for feature in ("GB-T12.01.01", "GB-T12.02.01", "GB-T12.02.02", "GB-T12.03.01", "GB-T12.03.02"):
             self.assertTrue(all(row["scopeMappingStatus"] == "unmapped" for row in clauses.values()
                                 if row["feature"] == feature))
+
+    def test_mock_platform_clause_requires_canonical_case_and_registered_clients(self):
+        report = regression.audit(regression.ROOT, self.matrix)
+        identity = ("GB-T12.01.02", "distinguish mock coverage from platform compatibility evidence")
+        requirement = next(row for row in report["requirements"]
+                          if (row["feature"], row["text"]) == identity)
+        sdk_links = [row for row in requirement["scopeObservationLinks"] if row["row"][0] == "sdk-launch"]
+        self.assertEqual({row["row"][1] for row in sdk_links}, contract.DISCORD_ROWS)
+        self.assertTrue(all(row["cases"] == ["sdk-compatibility"] for row in sdk_links))
+
+        # Removing a required canonical case from a registered client row must
+        # invalidate the binding instead of silently retaining partial credit.
+        rows = copy.deepcopy(report["rows"])
+        client = next(row for row in rows if row["id"] == "sdk-launch"
+                      and row["environment"] == sorted(contract.DISCORD_ROWS)[0])
+        client["casesByGate"][regression.G3].remove("sdk-compatibility")
+        with self.assertRaisesRegex(ValueError, "missing canonical scope cases"):
+            regression.scope_observations(report["requirements"], rows, contract.DISCORD_ROWS)
+
+        # The separate launch clause retains the broader journey and actual
+        # launch subset; its exact cases are asserted independently above.
 
     def test_mapped_clauses_reject_stale_text_feature_and_missing_source(self):
         original_load = regression.load
