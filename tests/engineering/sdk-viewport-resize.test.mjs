@@ -11,10 +11,16 @@ function createMeasuredConsumer(clock, { cancelPending = true } = {}) {
   function usableArea(measurement) {
     const { width, height } = measurement.viewport;
     const { safeArea, shell } = measurement.layout;
-    const horizontal = (safeArea.left ?? 0) + (safeArea.right ?? 0) +
-      (shell.left ?? 0) + (shell.right ?? 0);
-    const vertical = (safeArea.top ?? 0) + (safeArea.bottom ?? 0) +
-      (shell.top ?? 0) + (shell.bottom ?? 0);
+    const horizontal =
+      (safeArea.left ?? 0) +
+      (safeArea.right ?? 0) +
+      (shell.left ?? 0) +
+      (shell.right ?? 0);
+    const vertical =
+      (safeArea.top ?? 0) +
+      (safeArea.bottom ?? 0) +
+      (shell.top ?? 0) +
+      (shell.bottom ?? 0);
     return {
       width: Math.max(0, width - horizontal),
       height: Math.max(0, height - vertical),
@@ -56,7 +62,12 @@ test("startup burst, zero size, rotation and nested insets settle to latest usab
   });
 
   fixture.emitViewport({ width: 0, height: 0 });
-  fixture.emitLayout({ insets: { safeArea: { top: 10, right: 12, bottom: 14, left: 8 }, shell: {} } });
+  fixture.emitLayout({
+    insets: {
+      safeArea: { top: 10, right: 12, bottom: 14, left: 8 },
+      shell: {},
+    },
+  });
   fixture.emitViewport({ width: 320, height: 640 });
   fixture.emitViewport({ width: 640, height: 320 });
   fixture.emitLayout({
