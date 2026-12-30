@@ -169,3 +169,47 @@ test("rejection observations do not claim or infer accepted-operation loss", () 
   assert.deepEqual(Object.keys(result), ["recoveryLevel", "recovery", "results"]);
   assert.equal(result.results[0].rejections, 3);
 });
+
+test("recovery requires consecutive non-overlapping windows for every component and queue", () => {
+  const expected = expectedFor();
+  const observations = observationsFor(expected, [
+    { depth: 0, capacity: 8, rejections: 0 },
+    { depth: 0, capacity: 8, rejections: 0 },
+  ]);
+  const withSecondStart = (startUtc) => expected.map((item, index) => ({
+    ...item,
+    interval: index === 0 ? item.interval : {
+      startUtc,
+      endUtc: new Date(Date.parse(startUtc) + 5 * 60 * 1000).toISOString(),
+    },
+  }));
+
+  assert.equal(evaluateSyntheticQueueObservationsV1({
+    expected: withSecondStart("2026-12-30T10:10:00.000Z"),
+    observations: withSecondStart("2026-12-30T10:10:00.000Z").map((item) => ({
+      ...item, depth: 0, capacity: 8, rejections: 0,
+    })),
+    recoveryLevel: 0,
+  }).recovery, "not_recovered");
+  assert.equal(evaluateSyntheticQueueObservationsV1({
+    expected: withSecondStart("2026-12-30T10:04:00.000Z"),
+    observations: withSecondStart("2026-12-30T10:04:00.000Z").map((item) => ({
+      ...item, depth: 0, capacity: 8, rejections: 0,
+    })),
+    recoveryLevel: 0,
+  }).recovery, "not_recovered");
+  const secondScope = expectedFor("api", "output").map((item, index) => ({
+    ...item,
+    interval: index === 0 ? item.interval : {
+      startUtc: "2026-12-30T10:10:00.000Z",
+      endUtc: "2026-12-30T10:15:00.000Z",
+    },
+  }));
+  const multipleScopes = [...expected, ...secondScope];
+  assert.equal(evaluateSyntheticQueueObservationsV1({
+    expected: multipleScopes,
+    observations: multipleScopes.map((item) => ({ ...item, depth: 0, capacity: 8, rejections: 0 })),
+    recoveryLevel: 0,
+  }).recovery, "not_recovered");
+  assert.equal(evaluateSyntheticQueueObservationsV1({ expected, observations, recoveryLevel: 0 }).recovery, "recovered");
+});

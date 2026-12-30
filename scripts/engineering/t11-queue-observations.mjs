@@ -29,6 +29,10 @@ function intervalKey(interval) {
   return `${startUtc}/${endUtc}`;
 }
 
+function intervalBounds(interval) {
+  return { start: Date.parse(interval.startUtc), end: Date.parse(interval.endUtc) };
+}
+
 function key(component, queue, interval) {
   const intervalId = intervalKey(interval);
   if (typeof component !== "string" || component.length === 0 || !QUEUES.has(queue) || !intervalId) return;
@@ -53,14 +57,28 @@ export function evaluateSyntheticQueueObservationsV1(input) {
   const expectedKeys = new Set();
   const expectedEntries = [];
   const intervals = new Set();
+  const intervalsByScope = new Map();
   for (const item of expected) {
     if (!plainRecord(item)) return;
     const itemKey = key(item.component, item.queue, item.interval);
     if (!itemKey || expectedKeys.has(itemKey)) return;
     expectedKeys.add(itemKey);
     intervals.add(intervalKey(item.interval));
+    const scope = JSON.stringify([item.component, item.queue]);
+    if (!intervalsByScope.has(scope)) intervalsByScope.set(scope, []);
+    intervalsByScope.get(scope).push(intervalBounds(item.interval));
     expectedEntries.push({ itemKey, component: item.component, queue: item.queue, interval: item.interval });
   }
+
+  const consecutiveForEveryScope = [...intervalsByScope.values()].every(
+    (scopeIntervals) => {
+      if (scopeIntervals.length < 2) return false;
+      scopeIntervals.sort((left, right) => left.start - right.start || left.end - right.end);
+      return scopeIntervals.every(
+        (interval, index) => index === 0 || scopeIntervals[index - 1].end === interval.start,
+      );
+    },
+  );
 
   const observedByKey = new Map();
   for (const observation of observations) {
@@ -97,7 +115,7 @@ export function evaluateSyntheticQueueObservationsV1(input) {
 
   const recovery = results.some((result) => !result.evidenceComplete)
     ? "unknown"
-    : intervals.size >= 2 && results.every(
+    : intervals.size >= 2 && consecutiveForEveryScope && results.every(
       (result) => result.capacity > 0 && result.rejections === 0 && result.occupancy <= recoveryLevel,
     )
       ? "recovered"
