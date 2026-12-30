@@ -4,8 +4,8 @@ function plainRecord(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
   if (prototype !== Object.prototype && prototype !== null) return false;
-  return Object.values(Object.getOwnPropertyDescriptors(value)).every(
-    (descriptor) => Object.hasOwn(descriptor, "value"),
+  return Object.values(Object.getOwnPropertyDescriptors(value)).every((descriptor) =>
+    Object.hasOwn(descriptor, "value"),
   );
 }
 
@@ -21,7 +21,8 @@ function intervalKey(interval) {
     typeof endUtc !== "string" ||
     !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(startUtc) ||
     !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(endUtc)
-  ) return;
+  )
+    return;
   const start = Date.parse(startUtc);
   const end = Date.parse(endUtc);
   if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) return;
@@ -35,7 +36,8 @@ function intervalBounds(interval) {
 
 function key(component, queue, interval) {
   const intervalId = intervalKey(interval);
-  if (typeof component !== "string" || component.length === 0 || !QUEUES.has(queue) || !intervalId) return;
+  if (typeof component !== "string" || component.length === 0 || !QUEUES.has(queue) || !intervalId)
+    return;
   return JSON.stringify([component, queue, intervalId]);
 }
 
@@ -52,7 +54,8 @@ export function evaluateSyntheticQueueObservationsV1(input) {
     !Number.isFinite(recoveryLevel) ||
     recoveryLevel < 0 ||
     recoveryLevel > 1
-  ) return;
+  )
+    return;
 
   const expectedKeys = new Set();
   const expectedEntries = [];
@@ -67,18 +70,21 @@ export function evaluateSyntheticQueueObservationsV1(input) {
     const scope = JSON.stringify([item.component, item.queue]);
     if (!intervalsByScope.has(scope)) intervalsByScope.set(scope, []);
     intervalsByScope.get(scope).push(intervalBounds(item.interval));
-    expectedEntries.push({ itemKey, component: item.component, queue: item.queue, interval: item.interval });
+    expectedEntries.push({
+      itemKey,
+      component: item.component,
+      queue: item.queue,
+      interval: item.interval,
+    });
   }
 
-  const consecutiveForEveryScope = [...intervalsByScope.values()].every(
-    (scopeIntervals) => {
-      if (scopeIntervals.length < 2) return false;
-      scopeIntervals.sort((left, right) => left.start - right.start || left.end - right.end);
-      return scopeIntervals.every(
-        (interval, index) => index === 0 || scopeIntervals[index - 1].end === interval.start,
-      );
-    },
-  );
+  const consecutiveForEveryScope = [...intervalsByScope.values()].every((scopeIntervals) => {
+    if (scopeIntervals.length < 2) return false;
+    scopeIntervals.sort((left, right) => left.start - right.start || left.end - right.end);
+    return scopeIntervals.every(
+      (interval, index) => index === 0 || scopeIntervals[index - 1].end === interval.start,
+    );
+  });
 
   const observedByKey = new Map();
   for (const observation of observations) {
@@ -98,7 +104,8 @@ export function evaluateSyntheticQueueObservationsV1(input) {
       nonnegativeCount(observation.capacity) &&
       nonnegativeCount(observation.rejections),
     );
-    const fullCapacity = complete && observation.capacity > 0 ? observation.depth >= observation.capacity : null;
+    const fullCapacity =
+      complete && observation.capacity > 0 ? observation.depth >= observation.capacity : null;
     const result = {
       component: entry.component,
       queue: entry.queue,
@@ -108,16 +115,20 @@ export function evaluateSyntheticQueueObservationsV1(input) {
       capacity: complete ? observation.capacity : null,
       fullCapacity: complete ? fullCapacity : null,
       rejections: complete ? observation.rejections : null,
-      occupancy: complete && observation.capacity > 0 ? observation.depth / observation.capacity : null,
+      occupancy:
+        complete && observation.capacity > 0 ? observation.depth / observation.capacity : null,
     };
     return Object.freeze(result);
   });
 
   const recovery = results.some((result) => !result.evidenceComplete)
     ? "unknown"
-    : intervals.size >= 2 && consecutiveForEveryScope && results.every(
-      (result) => result.capacity > 0 && result.rejections === 0 && result.occupancy <= recoveryLevel,
-    )
+    : intervals.size >= 2 &&
+        consecutiveForEveryScope &&
+        results.every(
+          (result) =>
+            result.capacity > 0 && result.rejections === 0 && result.occupancy <= recoveryLevel,
+        )
       ? "recovered"
       : "not_recovered";
 
