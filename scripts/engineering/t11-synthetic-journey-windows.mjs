@@ -24,13 +24,22 @@ export function evaluateSyntheticJourneyWindowsV1(windows) {
     const bad = ownData(summary, "bad");
     const complete = ownData(summary, "complete");
     if (
-      typeof profile !== "string" || profile.length === 0 ||
+      typeof profile !== "string" ||
+      profile.length === 0 ||
       (journey !== "board_open" && journey !== "edit") ||
-      !Number.isSafeInteger(start) || start < 0 || start % WINDOW_MS !== 0 || start < previousStart ||
-      !Number.isSafeInteger(eligible) || eligible < 0 ||
-      !Number.isSafeInteger(bad) || bad < 0 || bad > eligible ||
+      !Number.isSafeInteger(start) ||
+      start < 0 ||
+      start % WINDOW_MS !== 0 ||
+      start < previousStart ||
+      !Number.isSafeInteger(eligible) ||
+      eligible < 0 ||
+      !Number.isSafeInteger(bad) ||
+      bad < 0 ||
+      bad > eligible ||
       typeof complete !== "boolean"
-    ) return;
+    ) {
+      return;
+    }
     previousStart = start;
 
     const key = JSON.stringify([profile, journey]);
