@@ -96,6 +96,16 @@ class RecoveryAssetCutoverTest(unittest.TestCase):
             self.run_case(events=(foreign, self.events[1])), 'scope_mismatch')
         self.assert_failure_is_atomic(self.run_case(expected=()), 'reference_mismatch')
 
+    def test_non_integer_revisions_are_rejected_inside_and_after_cut(self):
+        malformed_tail = replace(self.events[0], revision='5')
+        self.assert_failure_is_atomic(
+            self.run_case(events=(self.events[0], malformed_tail), target=5),
+            'invalid_event')
+
+        malformed_after_cut = replace(self.events[0], revision='5')
+        self.assert_failure_is_atomic(
+            self.run_case(events=(malformed_after_cut,), target=4), 'invalid_event')
+
     def test_bounds_and_malformed_changes(self):
         self.assert_failure_is_atomic(self.run_case(max_events=1), 'invalid_input')
         self.assert_failure_is_atomic(self.run_case(max_bytes=4), 'invalid_input')

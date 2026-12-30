@@ -79,8 +79,9 @@ def observe(snapshot, events, target, expected_references, catalog, prior, *,
     lineage_scope = (*scope, snapshot.lineage)
     if any(type(v) is not str or not v or len(v) > 128 for v in lineage_scope):
         return result('invalid_input')
-    in_cut = tuple(event for event in events if type(event.revision) is int
-                   and event.revision <= target)
+    if any(type(event.revision) is not int for event in events):
+        return result('invalid_event')
+    in_cut = tuple(event for event in events if event.revision <= target)
     if len(in_cut) > max_events:
         return result('invalid_input')
     if any((event.guild, event.board, event.lineage) != lineage_scope for event in in_cut):
