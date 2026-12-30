@@ -35,6 +35,32 @@ test('repeated previews translate the frozen original by the same whole-selectio
   assert.notStrictEqual(first[0], original[0]);
 });
 
+test('each preview deeply detaches nested element data from the source and other previews', () => {
+  const original = Object.freeze([
+    Object.freeze(element('line', {
+      points: [[0, 0], [10, 3]],
+      groupIds: ['group-a'],
+      startBinding: {elementId: 'box'},
+    })),
+  ]);
+
+  const first = previewPastePlacement(original, {x: 0, y: 0}, {x: 5, y: -2}, bounds);
+  const second = previewPastePlacement(original, {x: 0, y: 0}, {x: 5, y: -2}, bounds);
+
+  first[0].points[1][0] = 99;
+  first[0].startBinding.elementId = 'changed';
+  first[0].groupIds.push('group-b');
+
+  assert.deepEqual(original[0].points, [[0, 0], [10, 3]]);
+  assert.deepEqual(original[0].startBinding, {elementId: 'box'});
+  assert.deepEqual(original[0].groupIds, ['group-a']);
+  assert.deepEqual(second[0].points, [[0, 0], [10, 3]]);
+  assert.deepEqual(second[0].startBinding, {elementId: 'box'});
+  assert.deepEqual(second[0].groupIds, ['group-a']);
+  assert.notStrictEqual(first[0].points, original[0].points);
+  assert.notStrictEqual(first[0].points, second[0].points);
+});
+
 test('supports negative targets and zero displacement', () => {
   const source = [element('one', {x: 4, y: 9})];
   assert.deepEqual(previewPastePlacement(source, {x: 3, y: 5}, {x: -7, y: -11}, bounds), [

@@ -38,7 +38,7 @@ export function previewPastePlacement(selection, anchor, target, bounds) {
         x < bounds.minX || x > bounds.maxX || y < bounds.minY || y > bounds.maxY) {
       return null;
     }
-    preview.push({...element, x, y});
+    preview.push({...structuredClone(element), x, y});
   }
   return preview;
 }
