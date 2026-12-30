@@ -125,6 +125,13 @@ def evaluate_inventory(
             global_flags.add("inconsistent_measurement")
 
     results: list[VolumeResult] = []
+    observed_inventory_categories = {
+        category
+        for allocation_id, item in global_allocations.items()
+        if allocation_id not in conflicted_allocations and item.volume in volume_by_name
+        for category in item.categories
+    }
+    missing_inventory_categories = required - observed_inventory_categories
     for volume in volume_list:
         flags: set[str] = set()
         if any(value is None for value in (volume.capacity_bytes,
@@ -157,13 +164,11 @@ def evaluate_inventory(
         for allocation_id in conflicted:
             unique.pop(allocation_id, None)
 
-        observed_categories: set[str] = set()
         category_bytes = {category: 0 for category in sorted(DEFAULT_CATEGORIES)}
         category_bytes["shared"] = 0
         known_total = 0
         unknown_bytes = False
         for item in unique.values():
-            observed_categories.update(item.categories)
             if item.bytes is None:
                 unknown_bytes = True
                 flags.add("unknown_measurement")
@@ -172,7 +177,7 @@ def evaluate_inventory(
             key = item.categories[0] if len(item.categories) == 1 else "shared"
             category_bytes[key] += item.bytes
 
-        if required - observed_categories:
+        if missing_inventory_categories:
             flags.add("missing_measurement")
         classified_bytes = None if unknown_bytes else known_total
         unaccounted = (None if unknown_bytes or volume.used_bytes is None

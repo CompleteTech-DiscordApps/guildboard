@@ -35,8 +35,8 @@ class CapacityInventoryTests(unittest.TestCase):
 
     def test_multi_volume_layout_keeps_usage_scoped_and_unaccounted_separate(self):
         result = evaluate_inventory(
-            [self.volume("db", 1000, 800, 100, 650),
-             self.volume("assets", 500, 400, 50, 300)],
+            [self.volume("db", 1000, 800, 100, 400),
+             self.volume("assets", 500, 400, 50, 250)],
             [
                 self.measurement("state-1", "live_state", 300),
                 self.measurement("receipt-1", "retained_receipts", 100),
@@ -47,13 +47,29 @@ class CapacityInventoryTests(unittest.TestCase):
         db = self.result_for(result)
         assets = self.result_for(result, "assets")
         self.assertEqual(db.classified_bytes, 400)
-        self.assertEqual(db.unaccounted_bytes, 250)
-        self.assertEqual(db.headroom_bytes, 350)
+        self.assertEqual(db.unaccounted_bytes, 0)
+        self.assertEqual(db.headroom_bytes, 600)
         self.assertEqual(db.category_bytes["live_state"], 300)
         self.assertEqual(db.category_bytes["retained_receipts"], 100)
         self.assertEqual(assets.classified_bytes, 250)
-        self.assertEqual(assets.unaccounted_bytes, 50)
-        self.assertEqual(assets.headroom_bytes, 200)
+        self.assertEqual(assets.unaccounted_bytes, 0)
+        self.assertEqual(assets.headroom_bytes, 250)
+        self.assertEqual(db.status, "within_bounds")
+        self.assertEqual(assets.status, "within_bounds")
+        self.assertNotIn("missing_measurement", db.flags)
+        self.assertNotIn("missing_measurement", assets.flags)
+
+    def test_required_category_absent_everywhere_marks_inventory_incomplete(self):
+        result = evaluate_inventory(
+            [self.volume("db", used=40), self.volume("assets", used=20)],
+            [self.measurement("state", "live_state", 40),
+             self.measurement("asset", "assets", 20, "assets")],
+            ("live_state", "assets", "backups"),
+        )
+        for volume in result.volumes:
+            self.assertEqual(volume.status, "unknown")
+            self.assertIn("missing_measurement", volume.flags)
+        self.assertIn("missing_measurement", result.flags)
 
     def test_retained_receipts_can_exhaust_headroom_without_any_deletion_decision(self):
         measurements = [
