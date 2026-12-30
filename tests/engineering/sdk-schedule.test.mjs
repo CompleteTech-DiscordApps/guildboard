@@ -55,7 +55,11 @@ test("rejects malformed and oversized plans before registering a timer", () => {
     clearTimeout: (handle) => clock.clearTimeout(handle),
     advanceBy: (milliseconds) => clock.advanceBy(milliseconds),
   };
-  const schedule = createSdkSchedule({ sdk: createFakeEmbeddedSdk(), clock: observedClock, maxEvents: 2 });
+  const schedule = createSdkSchedule({
+    sdk: createFakeEmbeddedSdk(),
+    clock: observedClock,
+    maxEvents: 2,
+  });
 
   for (const plan of [
     null,
