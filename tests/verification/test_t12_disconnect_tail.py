@@ -110,6 +110,31 @@ class DisconnectTailTests(unittest.TestCase):
         self.assertEqual(result.missed_revisions,
                          (("lineage-a", 11), ("lineage-b", 1)))
 
+    def test_lineage_returns_to_cursor_lineage(self):
+        rows = [cursor(10), accepted(11, START + 1),
+                accepted(1, START + 2, lineage="lineage-b"),
+                accepted(12, START + 3)]
+        for observations in (rows, list(reversed(rows))):
+            result = analyze(observations)
+            self.assertTrue(result.lineage_changed)
+            self.assertEqual(result.accepted_observations, 3)
+            self.assertEqual(result.missed_revisions,
+                             (("lineage-a", 11), ("lineage-a", 12), ("lineage-b", 1)))
+            self.assertEqual(result.gaps, ())
+
+    def test_conflicting_cursors_leave_experiment_status_unknown(self):
+        for count in (0, 500, 501):
+            with self.subTest(count=count):
+                rows = [cursor(10), cursor(11, lineage="lineage-b")]
+                rows += [accepted(rev, START + 1) for rev in range(1, count + 1)]
+                result = analyze(rows)
+                self.assertTrue(result.cursor_conflict)
+                self.assertIsNone(result.pre_cursor)
+                self.assertIsNone(result.end_cut)
+                self.assertEqual(result.missed_revisions, ())
+                self.assertIsNone(result.within_proposed_experiment)
+                self.assertIsNone(result.exceeded_proposed_experiment)
+
     def test_conflicting_observation_order_is_deterministic(self):
         rows = [
             cursor(20), accepted(21, START + 1, editor=1),

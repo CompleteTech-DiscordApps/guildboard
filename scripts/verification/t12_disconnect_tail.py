@@ -42,14 +42,16 @@ class DisconnectTailResult:
     gaps: tuple[int, ...]
     conflicts: tuple[tuple[str, int], ...]
     event_limit: int
-    within_proposed_experiment: bool
+    within_proposed_experiment: bool | None
 
     @property
     def missed_count(self) -> int:
         return len(self.missed_revisions)
 
     @property
-    def exceeded_proposed_experiment(self) -> bool:
+    def exceeded_proposed_experiment(self) -> bool | None:
+        if self.within_proposed_experiment is None:
+            return None
         return not self.within_proposed_experiment
 
 
@@ -78,6 +80,7 @@ def analyze_disconnect_tail(offers: Iterable[object], observations: Iterable[Obs
     Exact duplicate accepted observations deduplicate. Contradictory records for
     one scoped revision appear in ``conflicts`` and are excluded from the count.
     Inputs are sorted/indexed semantically, so input order does not matter.
+    A conflicting cursor makes the experiment status unknown (None).
     """
     selected = _client(client)
     if not _nat(start_ns) or not _nat(duration_ns) or duration_ns == 0:
@@ -144,7 +147,7 @@ def analyze_disconnect_tail(offers: Iterable[object], observations: Iterable[Obs
         end_lineage, end_cut = pre_lineage, (None if cursor_conflict else pre_cursor)
     if cursor_conflict:
         missed, gaps = (), ()
-    elif pre_lineage is not None and end_lineage == pre_lineage and pre_cursor is not None:
+    elif not lineage_changed and pre_lineage is not None and end_lineage == pre_lineage and pre_cursor is not None:
         missed = tuple(sorted((lin, rev) for lin, rev in clean
                               if lin == pre_lineage and rev > pre_cursor))
         missed_revisions = {rev for _, rev in missed}
@@ -157,4 +160,4 @@ def analyze_disconnect_tail(offers: Iterable[object], observations: Iterable[Obs
     return DisconnectTailResult(selected, start_ns, end_ns, offer_count, len(accepted), rejected,
         retries, foreign_board, foreign_guild, pre_lineage, pre_cursor, cursor_conflict,
         end_lineage, end_cut, missed, lineage_changed, gaps, conflicts, event_limit,
-        len(missed) <= event_limit)
+        None if cursor_conflict else len(missed) <= event_limit)
