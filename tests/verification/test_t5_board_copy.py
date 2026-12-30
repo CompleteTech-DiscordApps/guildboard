@@ -97,8 +97,22 @@ class BoardCopyTests(unittest.TestCase):
 
     def test_copy_survives_source_removal_without_source_authorization(self):
         removed = (None, self.after[1], self.sentinel)
-        result = self.observe(removed, source_removed=True, source_read_allowed=False)
+        result = self.observe(removed, source_removed=True,
+                              source_access_lost_after_copy=True)
         self.assertTrue(result.ok, result.errors)
+        self.assertTrue(result.source_access_lost_after_copy)
+
+    def test_copy_survives_later_source_access_loss_while_source_remains(self):
+        result = self.observe(source_access_lost_after_copy=True)
+        self.assertTrue(result.ok, result.errors)
+        self.assertFalse(result.no_side_effects)
+        self.assertTrue(result.source_access_lost_after_copy)
+
+    def test_source_read_denial_during_copy_still_requires_no_effects(self):
+        result = self.observe((self.source, self.destination, self.sentinel),
+                              source_read_allowed=False)
+        self.assertFalse(result.ok)
+        self.assertTrue(result.no_side_effects, result.errors)
 
     def test_physical_deduplication_is_not_a_logical_reference_invariant(self):
         deduplicated = replace(self.after[1], assets={

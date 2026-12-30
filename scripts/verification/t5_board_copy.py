@@ -37,6 +37,7 @@ class CopyObservation:
     no_side_effects: bool
     logical_reference_count: int
     physical_object_count: int
+    source_access_lost_after_copy: bool
 
 
 def _unique_inventories(inventories: tuple[BoardInventory | None, ...]) -> bool:
@@ -50,6 +51,7 @@ def observe_copy(
     reference_mapping: Mapping[str, str],
     *,
     source_read_allowed: bool = True,
+    source_access_lost_after_copy: bool = False,
     destination_write_allowed: bool = True,
     validation_available: bool = True,
     publication_complete: bool = True,
@@ -61,11 +63,14 @@ def observe_copy(
     each board, so deliberately colliding IDs in different guilds are valid.
     Physical object IDs are reported for distinction only; this observer does
     not require either deduplication or physical byte copying.
+    ``source_read_allowed`` describes authorization during the copy attempt.
+    ``source_access_lost_after_copy`` records a later access change and does not
+    invalidate an already successful destination.
     """
     errors: list[str] = []
     if len(before) != 3 or len(after) != 3:
         return CopyObservation(False, ("three independent inventories are required",),
-                               False, 0, 0)
+                               False, 0, 0, source_access_lost_after_copy)
     source_before, destination_before, sentinel_before = before
     source_after, destination_after, sentinel_after = after
     if not _unique_inventories(before) or not _unique_inventories(after):
@@ -85,7 +90,7 @@ def observe_copy(
     if sentinel_after != sentinel_before:
         errors.append("sentinel inventory changed")
 
-    denied = ((not source_read_allowed and not source_removed)
+    denied = (not source_read_allowed
               or not destination_write_allowed or not validation_available
               or not publication_complete)
     if denied:
@@ -147,14 +152,9 @@ def observe_copy(
     if not source_removed and source_after is not None and source_after.assets:
         if set(source_before.references) != set(source_before.assets):
             errors.append("source fixture contains dangling or unreferenced assets")
-    if source_removed and not source_read_allowed:
-        # A successful copy is independent of later source authorization.
-        pass
-    elif not source_read_allowed and not denied:
-        errors.append("source read denial cannot accompany a successful copy")
-
     # No-effect cases are reported explicitly; all before/after inventories must
     # match, including source, destination, and the colliding sentinel.
     no_effects = after == before
     ok = not errors
-    return CopyObservation(ok, tuple(errors), no_effects, logical_count, physical_count)
+    return CopyObservation(ok, tuple(errors), no_effects, logical_count, physical_count,
+                           source_access_lost_after_copy)
