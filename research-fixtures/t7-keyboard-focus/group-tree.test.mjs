@@ -7,7 +7,7 @@ const groups = {
   inner: { id: "inner", name: "Planning" },
   other: { id: "other", name: "Archive" },
 };
-const item = (id, name, groupPath = []) => ({ id, name, groupPath });
+const item = (id, name, groupPath = []) => ({ id, name, groupPath, authorized: true });
 const initialRecords = [
   item("a", "Alpha", [groups.outer]),
   item("b", "Beta", [groups.outer, groups.inner]),
@@ -101,6 +101,20 @@ test("repeated names stay distinct by stable IDs", () => {
   assert.notEqual(row(view, "group:outer").id, row(view, "group:inner").id);
 });
 
+test("group and object identities with the same ID keep focus and parent navigation distinct", () => {
+  const shared = { id: "same", name: "Shared group" };
+  const view = make([item("same", "Same object", [shared])]);
+  assert.equal(view.rows.filter(({ focused }) => focused).length, 1);
+  assert.equal(view.focusId, "same");
+  assert.equal(view.focusKind, "object");
+  const parent = view.moveToParent();
+  assert.equal(parent.focusId, "same");
+  assert.equal(parent.focusKind, "group");
+  assert.equal(parent.rows.filter(({ focused }) => focused).length, 1);
+  assert.equal(parent.rows.find(({ kind }) => kind === "group").focused, true);
+  assert.equal(parent.moveToChild().focusKind, "object");
+});
+
 test("view-only access keeps the outline navigable without implying edit authority", () => {
   const view = make(initialRecords, { access: "viewer" });
   assert.equal(view.focusId, "a");
@@ -128,7 +142,11 @@ test("deleted or unauthorized labels cannot enter the view model", () => {
     item("live", "Visible", [groups.outer]),
     { ...item("gone", "Deleted label", [groups.outer]), deleted: true },
     { ...item("private", "unauthorized label", [groups.outer]), authorized: false },
+    { id: "unmarked", name: "Unmarked label", groupPath: [groups.outer] },
+    { ...item("malformed-delete", "Malformed delete label", [groups.outer]), deleted: "yes" },
   ], { displayOrder: ["live"] });
   assert.equal(JSON.stringify(view).includes("Deleted label"), false);
   assert.equal(JSON.stringify(view).includes("unauthorized"), false);
+  assert.equal(JSON.stringify(view).includes("Unmarked label"), false);
+  assert.equal(JSON.stringify(view).includes("Malformed delete label"), false);
 });
