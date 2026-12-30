@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 const freeze = (value) => Object.freeze(value);
 
 function requireAdapters(adapters) {
@@ -21,8 +23,18 @@ function copyInventory(inventory) {
   });
 }
 
-function stableInventory(inventory) {
-  return JSON.stringify(inventory);
+function sameInventory(left, right) {
+  const sameRows = (a, b) => {
+    if (a.length !== b.length) return false;
+    const remaining = [...b];
+    return a.every((row) => {
+      const index = remaining.findIndex((candidate) => isDeepStrictEqual(row, candidate));
+      if (index === -1) return false;
+      remaining.splice(index, 1);
+      return true;
+    });
+  };
+  return sameRows(left.boards, right.boards) && sameRows(left.defaultLinks, right.defaultLinks);
 }
 
 /** Deterministic synthetic identities for isolated board-create scenario runs. */
@@ -155,7 +167,7 @@ export async function runBoardCreateRetryScenario({ adapters, seed = "board-crea
   responses.otherGuild = await adapters.create(requests.otherGuild);
   observations.afterOtherGuild = await observe();
 
-  const beforeViewer = stableInventory(observations.afterOtherGuild);
+  const beforeViewer = observations.afterOtherGuild;
   responses.viewer = await adapters.create(requests.viewer);
   observations.afterViewer = await observe();
 
@@ -186,7 +198,7 @@ export async function runBoardCreateRetryScenario({ adapters, seed = "board-crea
   });
   observations.afterChanged = freeze({
     inventory: observations.afterChanged,
-    inventoryUnchanged: stableInventory(observations.afterChanged) === stableInventory(observations.afterRetry.inventory),
+    inventoryUnchanged: sameInventory(observations.afterChanged, observations.afterRetry.inventory),
   });
   observations.afterDistinct = freeze({
     inventory: observations.afterDistinct,
@@ -199,7 +211,7 @@ export async function runBoardCreateRetryScenario({ adapters, seed = "board-crea
   });
   observations.afterViewer = freeze({
     inventory: observations.afterViewer,
-    inventoryUnchanged: stableInventory(observations.afterViewer) === beforeViewer,
+    inventoryUnchanged: sameInventory(observations.afterViewer, beforeViewer),
   });
   observations.afterFirst = freeze({
     inventory: observations.afterFirst,

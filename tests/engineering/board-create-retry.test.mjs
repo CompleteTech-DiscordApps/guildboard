@@ -57,7 +57,10 @@ test("board creation retry preserves identity, scope and default links", async (
     seed: "guildboard-create-retry-v1",
   });
 
-  assert.notEqual(result.requests.first.transportRequestId, result.requests.retry.transportRequestId);
+  assert.notEqual(
+    result.requests.first.transportRequestId,
+    result.requests.retry.transportRequestId,
+  );
   assert.deepEqual(result.responses.first, { delivered: false, reason: "response-lost" });
   assert.deepEqual(result.responses.retry, {
     ok: true,
@@ -111,4 +114,41 @@ test("independent inventory observer catches duplicate rows with the same claime
   assert.equal(observed.originalIdCount, 2);
   assert.equal(observed.defaultLinkCount, 2);
   assert.equal(observed.duplicateDetected, true);
+});
+
+test("inventory comparisons ignore row and property order but retain duplicates", async () => {
+  const memory = createMemoryAdapters();
+  let reads = 0;
+  const adapters = {
+    ...memory.adapters,
+    async readInventory() {
+      const inventory = memory.state();
+      reads += 1;
+      if (reads % 2 === 0) {
+        for (const key of ["boards", "defaultLinks"]) {
+          inventory[key] = inventory[key]
+            .reverse()
+            .map((row) => Object.fromEntries(Object.entries(row).reverse()));
+        }
+      }
+      return inventory;
+    },
+  };
+  const result = await runBoardCreateRetryScenario({ adapters });
+  assert.equal(result.observations.afterChanged.inventoryUnchanged, true);
+  assert.equal(result.observations.afterViewer.inventoryUnchanged, true);
+
+  const duplicateMemory = createMemoryAdapters();
+  let duplicateReads = 0;
+  const duplicateAdapters = {
+    ...duplicateMemory.adapters,
+    async readInventory() {
+      const inventory = duplicateMemory.state();
+      duplicateReads += 1;
+      if (duplicateReads === 6) inventory.defaultLinks.push({ ...inventory.defaultLinks[0] });
+      return inventory;
+    },
+  };
+  const duplicateResult = await runBoardCreateRetryScenario({ adapters: duplicateAdapters });
+  assert.equal(duplicateResult.observations.afterViewer.inventoryUnchanged, false);
 });
