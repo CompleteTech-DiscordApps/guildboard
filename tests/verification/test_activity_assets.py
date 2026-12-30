@@ -83,6 +83,43 @@ class ActivityAssetTests(unittest.TestCase):
         with self.assertRaisesRegex(CHECKER.AssetError, "absent from completed manifest"):
             self.check(manifest)
 
+    def test_non_namespaced_shell_assets_fail(self):
+        cases = (
+            '<link rel="stylesheet" href="css/main.css">'
+            '<script src="/activity-assets/{id}/js/main.js"></script>',
+            '<link rel="stylesheet" href="https://example.invalid/main.css">'
+            '<script src="/activity-assets/{id}/js/main.js"></script>',
+            '<img src="/images/logo.svg">'
+            '<script src="/activity-assets/{id}/js/main.js"></script>',
+        )
+        for shell in cases:
+            with self.subTest(shell=shell):
+                _, manifest = self.make_bundle(
+                    {"js/main.js": "export {};", "css/main.css": "a{}"}, shell
+                )
+                with self.assertRaisesRegex(CHECKER.AssetError, "outside the required bundle namespace"):
+                    self.check(manifest)
+
+    def test_unquoted_hex_escape_with_whitespace_terminator(self):
+        _, manifest = self.make_bundle(
+            {
+                "js/main.js": "export {};",
+                "css/main.css": ".font{src:url(../fonts/font\\20 face.woff2)}",
+                "fonts/font face.woff2": b"synthetic font bytes",
+            }
+        )
+        self.assertEqual(self.check(manifest), 0)
+
+    def test_css_reference_scan_does_not_slice_remaining_suffix(self):
+        class NoSuffixSlices(str):
+            def __getitem__(self, key):
+                if isinstance(key, slice):
+                    raise AssertionError("scanner copied a CSS suffix")
+                return super().__getitem__(key)
+
+        text = NoSuffixSlices("a{color:red}" * 10000)
+        self.assertEqual(CHECKER.css_references(text, "large.css"), [])
+
     def test_mixed_bundle_ids_fail(self):
         self.make_bundle(
             {"js/main.js": "export {};", "css/main.css": "a{}"},

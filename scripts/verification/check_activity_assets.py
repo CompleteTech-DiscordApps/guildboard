@@ -13,6 +13,8 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+CSS_HEX_ESCAPE = re.compile(r"[0-9a-fA-F]{1,6}")
+
 
 class AssetError(ValueError):
     pass
@@ -38,7 +40,7 @@ def css_unescape(value: str) -> str:
                 i += 1
             i += 1
             continue
-        match = re.match(r"[0-9a-fA-F]{1,6}", value[i:])
+        match = CSS_HEX_ESCAPE.match(value, i)
         if match:
             point = int(match.group(), 16)
             out.append("\ufffd" if point == 0 or point > 0x10FFFF else chr(point))
@@ -51,10 +53,29 @@ def css_unescape(value: str) -> str:
     return "".join(out)
 
 
+def css_escape_end(text: str, at: int) -> int:
+    """Return the position after a CSS escape beginning at a backslash."""
+    at += 1
+    if at >= len(text):
+        return at
+    if text[at] in "0123456789abcdefABCDEF":
+        start = at
+        while at < len(text) and at - start < 6 and text[at] in "0123456789abcdefABCDEF":
+            at += 1
+        if at < len(text) and text[at] in " \t\r\n\f":
+            if text[at] == "\r" and at + 1 < len(text) and text[at + 1] == "\n":
+                at += 1
+            at += 1
+        return at
+    return at + 1
+
+
 def css_references(text: str, source: str) -> list[tuple[str, str]]:
     """Return (kind, URL) references, rejecting malformed or unsupported tokens."""
     refs: list[tuple[str, str]] = []
     i = 0
+    import_pattern = re.compile(r"@([a-zA-Z-]+)")
+    url_pattern = re.compile(r"url\s*\(", re.I)
 
     def skip_space_comments(at: int) -> int:
         while at < len(text):
@@ -80,10 +101,10 @@ def css_references(text: str, source: str) -> list[tuple[str, str]]:
                 buf.append(text[start:at])
                 return css_unescape("".join(buf)), at + 1
             if char == "\\":
-                at += 1
-                if at >= len(text):
+                end = css_escape_end(text, at)
+                if end <= at + 1:
                     break
-                at += 1
+                at = end
             else:
                 at += 1
         raise AssetError(f"{source}: unsupported CSS syntax: unterminated string")
@@ -101,11 +122,19 @@ def css_references(text: str, source: str) -> list[tuple[str, str]]:
             char = text[at]
             if char == ")":
                 return css_unescape("".join(buf).strip()), at + 1
-            if char in "\"'(" or (char.isspace() and text[at:].strip()[:1] not in ("", ")")):
+            if char in "\"'(":
                 raise AssetError(f"{source}: unsupported CSS syntax in unquoted url()")
-            if char == "\\" and at + 1 < len(text):
-                buf.extend((char, text[at + 1]))
-                at += 2
+            if char.isspace():
+                end = at
+                while end < len(text) and text[end].isspace():
+                    end += 1
+                if end < len(text) and text[end] != ")":
+                    raise AssetError(f"{source}: unsupported CSS syntax in unquoted url()")
+                return css_unescape("".join(buf).strip()), end + (end < len(text))
+            if char == "\\":
+                end = css_escape_end(text, at)
+                buf.append(text[at:end])
+                at = end
             else:
                 buf.append(char)
                 at += 1
@@ -119,25 +148,23 @@ def css_references(text: str, source: str) -> list[tuple[str, str]]:
             _, i = quoted(i)
             continue
         if text[i] == "@":
-            name = re.match(r"@([a-zA-Z-]+)", text[i:])
+            name = import_pattern.match(text, i)
             if name and name.group(1).lower() == "import":
                 i += len(name.group())
                 i = skip_space_comments(i)
                 if i < len(text) and text[i] in "\"'":
                     value, i = quoted(i)
-                elif re.match(r"url\s*\(", text[i:], re.I):
-                    opening = re.match(r"url\s*\(", text[i:], re.I)
-                    assert opening
-                    value, i = url_function(i + opening.end())
+                elif (opening := url_pattern.match(text, i)):
+                    value, i = url_function(opening.end())
                 else:
                     raise AssetError(f"{source}: unsupported CSS @import syntax")
                 refs.append(("import", value))
                 continue
         if text[i] == "\\":
             raise AssetError(f"{source}: unsupported CSS syntax: escaped identifier")
-        name = re.match(r"url\s*\(", text[i:], re.I)
+        name = url_pattern.match(text, i)
         if name and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] in "_-")):
-            value, i = url_function(i + name.end())
+            value, i = url_function(name.end())
             refs.append(("url", value))
             continue
         i += 1
@@ -178,10 +205,15 @@ class ShellLinks(html.parser.HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
         rel = (values.get("rel") or "").lower().split()
-        for attr in ("src", "href"):
-            value = values.get(attr)
-            if value and value.startswith("/activity-assets/"):
-                self.references.append(("stylesheet" if tag == "link" and attr == "href" and "stylesheet" in rel else "shell", value))
+        refs = []
+        if values.get("src") and tag in {"script", "img", "source", "audio", "video", "track", "input", "embed", "iframe"}:
+            refs.append(values["src"])
+        asset_link_rels = {"stylesheet", "preload", "modulepreload", "icon", "mask-icon", "apple-touch-icon", "manifest", "prefetch"}
+        if tag == "link" and values.get("href") and asset_link_rels.intersection(rel):
+            refs.append(values["href"])
+        for value in refs:
+            if value:
+                self.references.append(("stylesheet" if tag == "link" and "stylesheet" in rel else "shell", value))
 
 
 def check(entry: Path, manifest_path: Path, output_root: Path) -> int:
@@ -204,7 +236,7 @@ def check(entry: Path, manifest_path: Path, output_root: Path) -> int:
     for _, url in shell_refs:
         match = re.match(r"^/activity-assets/([0-9a-f]{64})/", url)
         if not match:
-            raise AssetError(f"shell has unsupported or malformed asset URL: {url}")
+            raise AssetError(f"shell has asset URL outside the required bundle namespace: {url}")
         ids.add(match.group(1))
     if len(ids) != 1:
         raise AssetError("shell references mixed bundle IDs")
