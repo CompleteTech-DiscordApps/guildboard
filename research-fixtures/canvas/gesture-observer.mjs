@@ -1,0 +1,97 @@
+// Synthetic rectangle trace only. Callback order is observable; callback origin is not.
+const DEFAULT_MAX_ENTRIES = 200;
+const DEFAULT_MAX_ELEMENTS = 100;
+
+function project(elements, maxElements) {
+  if (!Array.isArray(elements) || elements.length > maxElements) {
+    throw new RangeError(`elements must be an array of at most ${maxElements}`);
+  }
+  return elements.map(element => {
+    const {id, type, x, y, width, height, isDeleted = false} = element;
+    if (typeof id !== 'string' || type !== 'rectangle') {
+      throw new TypeError('only identified synthetic rectangles are supported');
+    }
+    return {id, type, x, y, width, height, isDeleted: Boolean(isDeleted)};
+  });
+}
+
+function changedIds(before, after) {
+  const left = new Map(before.map(element => [element.id, element]));
+  const right = new Map(after.map(element => [element.id, element]));
+  const ids = new Set([...left.keys(), ...right.keys()]);
+  return [...ids].filter(id => JSON.stringify(left.get(id)) !== JSON.stringify(right.get(id))).sort();
+}
+
+function deletedIds(scene, ids) {
+  const byId = new Map(scene.map(element => [element.id, element]));
+  return ids.filter(id => !byId.has(id) || byId.get(id).isDeleted);
+}
+
+export function createGestureObserver(initialElements, {
+  maxEntries = DEFAULT_MAX_ENTRIES,
+  maxElements = DEFAULT_MAX_ELEMENTS,
+} = {}) {
+  if (!Number.isInteger(maxEntries) || maxEntries < 1 || !Number.isInteger(maxElements) || maxElements < 1) {
+    throw new RangeError('trace and element bounds must be positive integers');
+  }
+  let accepted = project(initialElements, maxElements);
+  let observed = project(initialElements, maxElements);
+  let active = null;
+  let viewMode = false;
+  let overflow = false;
+  const entries = [];
+
+  function append(entry) {
+    if (entries.length >= maxEntries) {
+      overflow = true;
+      return;
+    }
+    entries.push(structuredClone(entry));
+  }
+
+  return {
+    beginGesture(id) {
+      if (active) throw new Error('a gesture is already active');
+      if (typeof id !== 'string' || id.length === 0) throw new TypeError('gesture id is required');
+      active = {id, observedIds: new Set(), remoteIds: new Set()};
+      append({type: 'gesture-start', gestureId: id});
+    },
+    accept(elements, {kind = 'accepted'} = {}) {
+      if (!['accepted', 'remote', 'rollback'].includes(kind)) throw new TypeError('unsupported update kind');
+      const next = project(elements, maxElements);
+      const ids = changedIds(accepted, next);
+      append({type: 'accepted-update', kind, changedIds: ids, deletedIds: deletedIds(next, ids)});
+      if (active && kind === 'remote') ids.forEach(id => active.remoteIds.add(id));
+      accepted = next;
+    },
+    observe(elements) {
+      const next = project(elements, maxElements);
+      const ids = changedIds(observed, next);
+      // Hydration that now matches the accepted scene is not a local gesture candidate.
+      const candidateIds = changedIds(accepted, next);
+      const attributedGestureId = active && !viewMode ? active.id : null;
+      append({type: 'callback', changedIds: ids, deletedIds: deletedIds(next, ids),
+        candidateIds, gestureId: attributedGestureId, viewMode, lateAfterViewMode: viewMode});
+      if (active && !viewMode) candidateIds.forEach(id => active.observedIds.add(id));
+      observed = next;
+      return ids;
+    },
+    beginViewMode() {
+      if (viewMode) return;
+      viewMode = true;
+      append({type: 'view-mode-start'});
+    },
+    endGesture(status = 'completed') {
+      if (!active) throw new Error('no active gesture');
+      if (!['completed', 'cancelled'].includes(status)) throw new TypeError('unsupported gesture status');
+      const ambiguousIds = [...active.observedIds].filter(id => active.remoteIds.has(id)).sort();
+      const result = {type: 'gesture-end', gestureId: active.id, status, ambiguousIds};
+      append(result);
+      active = null;
+      return structuredClone(result);
+    },
+    read() {
+      return {entries: structuredClone(entries), overflow};
+    },
+  };
+}
