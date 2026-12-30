@@ -90,13 +90,21 @@ test("returns the same arrangement for the same measurements", () => {
 
 test("fits at the exact minimum-width boundary and reports one pixel below as insufficient", () => {
   const probe = layoutToolbar(input({ availableWidth: 344 }));
-  const insets = input().insets.inlineStart + input().insets.inlineEnd;
-  const atBoundary = layoutToolbar(input({ availableWidth: probe.minimumWidth + insets }));
-  const belowBoundary = layoutToolbar(input({ availableWidth: probe.minimumWidth + insets - 1 }));
+  const atBoundary = layoutToolbar(input({ availableWidth: 240 }));
+  const belowBoundary = layoutToolbar(input({ availableWidth: 239 }));
 
+  assert.equal(probe.minimumWidth, 216);
+  assert.equal(atBoundary.minimumWidth, 216);
   assert.equal(atBoundary.fitsMinimum, true);
+  assert.equal(atBoundary.fits, true);
+  assert.equal(atBoundary.usedWidth, 216);
   assert.equal(belowBoundary.fitsMinimum, false);
   assert.equal(belowBoundary.fits, false);
+  for (let availableWidth = 236; availableWidth < 240; availableWidth++) {
+    const result = layoutToolbar(input({ availableWidth }));
+    assert.equal(result.fitsMinimum, false);
+    assert.equal(result.fits, false);
+  }
 });
 
 test("reports when identity, permission, and minimum controls cannot fit", () => {

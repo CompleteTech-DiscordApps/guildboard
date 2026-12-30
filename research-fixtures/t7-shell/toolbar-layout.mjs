@@ -56,7 +56,7 @@ export function layoutToolbar(input) {
   const count = 2 + Number(showParticipants) + Number(hasOverflow);
   const minimumWidth = identity.minWidth + permission.minWidth
     + (showParticipants ? participants.minWidth : 0)
-    + (hasOverflow ? overflow.minWidth : 0)
+    + (hasOverflow ? overflow.width : 0)
     + Math.max(0, count - 1) * gap;
   const usedWidth = required(showParticipants, visible.length, hasOverflow);
   const fitsMinimum = contentWidth >= minimumWidth;
