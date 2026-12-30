@@ -100,6 +100,33 @@ test("step buttons support negative bounds and repeated single activations", () 
   assert.deepEqual([f.object.x, f.object.y], [2, 1]);
 });
 
+test("incomplete native number entry survives rendering on either axis", () => {
+  for (const axis of ["x", "y"]) {
+    const f = setup({ limits: { min: -5, max: 5 } });
+    const input = f.byId(`semantic-move-${axis}`);
+    let exposed = input.value;
+    let pending = "";
+    Object.defineProperty(input, "value", {
+      get: () => exposed,
+      set: (value) => { exposed = value; pending = ""; },
+    });
+    // Model a native number input: a lone sign is displayed but exposes "".
+    const type = (character) => {
+      pending += character;
+      exposed = pending === "-" ? "" : pending;
+      input.dispatch("input");
+    };
+    type("-");
+    assert.match(f.byId("semantic-move-preview").textContent, /invalid/);
+    type("5");
+    assert.equal(input.value, "-5");
+    assert.match(f.byId("semantic-move-preview").textContent,
+      axis === "x" ? /at \(-5, 0\)/ : /at \(0, -5\)/);
+    f.button("Move object").click();
+    assert.equal(f.object[axis], -5);
+  }
+});
+
 test("partial invalid input is field-specific, focuses the first invalid field, and never moves accepted state", () => {
   const f = setup({ object: { id: "a", x: 8, y: 9 } });
   const x = f.byId("semantic-move-x");

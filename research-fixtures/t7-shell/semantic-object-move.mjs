@@ -86,9 +86,8 @@ export function mountSemanticObjectMove({
   };
   const valid = (axis) => isIntegerInRange(draft[axis], bounds);
   const render = () => {
-    fields.x.input.value = draft.x;
-    fields.y.input.value = draft.y;
     for (const axis of ["x", "y"]) {
+      if (fields[axis].input.value !== draft[axis]) fields[axis].input.value = draft[axis];
       const fieldValid = valid(axis);
       fields[axis].error.textContent = fieldValid ? "" :
         `Enter a whole number from ${bounds.min} to ${bounds.max}.`;
