@@ -124,6 +124,46 @@ test("a remote-change conflict is reported without claiming a confirmed history 
   assert.equal(ui.undo.disabled, false);
 });
 
+test("unknown request outcomes stay disabled until fresh availability is supplied", async () => {
+  let calls = 0;
+  const { preview, ui } = fixture(async () => {
+    calls += 1;
+    return { status: "unknown" };
+  });
+  preview.update(resolved());
+  ui.undo.click();
+  await Promise.resolve();
+
+  assert.equal(ui.status.textContent, "Undo outcome is unknown. Reconcile the board before trying again.");
+  assert.equal(ui.undo.disabled, true);
+  ui.undo.click();
+  assert.equal(calls, 1);
+
+  preview.update(resolved());
+  assert.equal(ui.undo.disabled, false);
+  ui.undo.click();
+  assert.equal(calls, 2);
+});
+
+test("rejected requests stay disabled until fresh availability is supplied", async () => {
+  let calls = 0;
+  const { preview, ui } = fixture(async () => {
+    calls += 1;
+    throw new Error("request failed");
+  });
+  preview.update(resolved());
+  ui.undo.click();
+  await Promise.resolve();
+
+  assert.equal(ui.status.textContent, "Undo outcome is unknown. Reconcile the board before trying again.");
+  assert.equal(ui.undo.disabled, true);
+  ui.undo.click();
+  assert.equal(calls, 1);
+
+  preview.update(resolved());
+  assert.equal(ui.undo.disabled, false);
+});
+
 test("confirmed undo can be followed by redo from the next resolved summary", async () => {
   const { preview, ui } = fixture(async () => ({ status: "confirmed" }));
   preview.update(resolved());
@@ -157,6 +197,27 @@ test("viewer transition removes action details, moves focus, and reports read-on
   assert.equal(ui.undo.getAttribute("aria-label"), "Undo unavailable");
   assert.equal(ui.document.activeElement, ui.fallback);
   assert.equal(ui.status.textContent, "View only. Undo and redo are unavailable.");
+});
+
+test("returning from viewer access clears stale read-only feedback", () => {
+  const { preview, ui } = fixture();
+  preview.update(resolved());
+  preview.update(resolved({ access: "viewer" }));
+  assert.equal(ui.status.textContent, "View only. Undo and redo are unavailable.");
+
+  preview.update(resolved());
+  assert.equal(ui.undo.disabled, false);
+  assert.equal(ui.status.textContent, "");
+});
+
+test("returning from no access clears stale unavailable feedback", () => {
+  const { preview, ui } = fixture();
+  preview.update(resolved({ access: "none" }));
+  assert.equal(ui.status.textContent, "Undo and redo are unavailable.");
+
+  preview.update(resolved());
+  assert.equal(ui.undo.disabled, false);
+  assert.equal(ui.status.textContent, "");
 });
 
 test("viewer transition clears an in-flight request and ignores its later result", async () => {

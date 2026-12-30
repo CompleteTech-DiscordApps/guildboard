@@ -31,6 +31,7 @@ export function mountHistoryPreview({ undoButton, redoButton, status, focusFallb
   let summaries = { undo: null, redo: null };
   let canRequest = false;
   let pending = null;
+  let needsReconciliation = false;
   let requestGeneration = 0;
 
   function focusAfterAvailabilityChange(previouslyFocused) {
@@ -44,7 +45,7 @@ export function mountHistoryPreview({ undoButton, redoButton, status, focusFallb
       ? undoButton
       : redoButton.ownerDocument?.activeElement === redoButton ? redoButton : null;
     for (const kind of ACTIONS) {
-      setAction(buttons[kind], kind, summaries[kind], canRequest && pending === null);
+      setAction(buttons[kind], kind, summaries[kind], canRequest && pending === null && !needsReconciliation);
     }
     focusAfterAvailabilityChange(focused);
   }
@@ -79,12 +80,14 @@ export function mountHistoryPreview({ undoButton, redoButton, status, focusFallb
       } else if (result?.status === "conflict") {
         setStatus(status, `${actionLabel(kind)} conflicted because the board changed remotely. No history change was confirmed.`);
       } else {
+        needsReconciliation = true;
         setStatus(status, `${actionLabel(kind)} outcome is unknown. Reconcile the board before trying again.`);
       }
       render();
     } catch {
       if (pending !== operation || operation.generation !== requestGeneration) return;
       pending = null;
+      needsReconciliation = true;
       setStatus(status, `${actionLabel(kind)} outcome is unknown. Reconcile the board before trying again.`);
       render();
     }
@@ -104,9 +107,11 @@ export function mountHistoryPreview({ undoButton, redoButton, status, focusFallb
     update(next) {
       const replaced = context !== null && (context.boardId !== next.boardId || context.lineageId !== next.lineageId);
       const accessWithdrawn = context !== null && canRequest && next.access !== "editor";
+      const accessRestored = context !== null && !canRequest && next.access === "editor";
       context = { boardId: next.boardId, lineageId: next.lineageId };
       canRequest = next.access === "editor";
       summaries = { undo: next.actions?.undo ?? null, redo: next.actions?.redo ?? null };
+      needsReconciliation = false;
       if (replaced || accessWithdrawn) {
         requestGeneration += 1;
         pending = null;
@@ -117,8 +122,8 @@ export function mountHistoryPreview({ undoButton, redoButton, status, focusFallb
         setStatus(status, "View only. Undo and redo are unavailable.");
       } else if (next.access !== "editor") {
         setStatus(status, "Undo and redo are unavailable.");
-      } else if (pending === null && next.feedback) {
-        setStatus(status, next.feedback);
+      } else if (pending === null && (accessRestored || typeof next.feedback === "string")) {
+        setStatus(status, next.feedback ?? "");
       }
       render();
     },
