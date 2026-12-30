@@ -23,8 +23,14 @@ test("revoking one overlapping session preserves its fresh sibling and observer"
 
   authority.revokeSession(first);
   assertCode(() => authority.lookupMember(first, fixture.guilds.subject), "INVALID_SESSION");
-  assert.equal(authority.lookupMember(second, fixture.guilds.subject).actorId, fixture.actors.viewer.id);
-  assert.equal(authority.lookupMember(observer, fixture.guilds.subject).actorId, fixture.actors.observer.id);
+  assert.equal(
+    authority.lookupMember(second, fixture.guilds.subject).actorId,
+    fixture.actors.viewer.id,
+  );
+  assert.equal(
+    authority.lookupMember(observer, fixture.guilds.subject).actorId,
+    fixture.actors.observer.id,
+  );
 
   assert.deepEqual(authority.callLog(), [
     "exchangeCode",
@@ -53,7 +59,10 @@ test("staggered session deadlines expire at their own exact instants", (t) => {
 
   clock.advanceBy(90);
   assertCode(() => authority.lookupMember(first, fixture.guilds.subject), "INVALID_SESSION");
-  assert.equal(authority.lookupMember(second, fixture.guilds.subject).actorId, fixture.actors.viewer.id);
+  assert.equal(
+    authority.lookupMember(second, fixture.guilds.subject).actorId,
+    fixture.actors.viewer.id,
+  );
   clock.advanceBy(10);
   assertCode(() => authority.lookupMember(second, fixture.guilds.subject), "INVALID_SESSION");
 
