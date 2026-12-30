@@ -90,12 +90,15 @@ export function createVisibleAssetHandles({createHandle, revokeHandle}) {
       if (entries.has(assetId)) continue;
       const entry = {scopeKey: activeScopeKey, state: 'pending', revoked: false};
       entries.set(assetId, entry);
-      pending.push(start(assetId, bytes, entry));
+      pending.push(start(assetId, bytes, entry).then(result => ({entry, result})));
     }
     const results = await Promise.all(pending);
     return {
-      created: results.filter(result => result.status === 'ready'),
-      failed: results.filter(result => result.status === 'failed'),
+      created: results.filter(({entry, result}) => result.status === 'ready' &&
+        !disposed && !entry.revoked && entry.state === 'ready' &&
+        entries.get(result.assetId) === entry && activeScopeKey === entry.scopeKey)
+        .map(({result}) => result),
+      failed: results.filter(({result}) => result.status === 'failed').map(({result}) => result),
       visible: desired.size,
     };
   }

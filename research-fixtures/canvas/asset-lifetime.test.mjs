@@ -16,6 +16,42 @@ const deferred = () => {
 };
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
+test('revalidates fast creations when an interrupted batch finishes', async () => {
+  for (const interruption of ['removal', 'access', 'scope', 'dispose', 'reattach', 'partial']) {
+    const slow = deferred();
+    const revoked = [];
+    let fastCalls = 0;
+    const manager = createVisibleAssetHandles({
+      createHandle: (bytes, {assetId}) => assetId === 'slow'
+        ? slow.promise : `${assetId}:${++fastCalls}`,
+      revokeHandle: handle => revoked.push(handle),
+    });
+    const batch = manager.update({scope: scope(), visibleAssets: [ref('fast'), ref('slow')]});
+    await tick();
+    assert.equal(manager.get('fast'), 'fast:1', interruption);
+
+    if (interruption === 'dispose') manager.dispose();
+    else if (interruption === 'access') await manager.update({scope: scope(), readAccess: false});
+    else if (interruption === 'scope') await manager.update({scope: scope('other'), visibleAssets: []});
+    else if (interruption === 'partial') await manager.update({scope: scope(), visibleAssets: [ref('fast')]});
+    else {
+      await manager.update({scope: scope(), visibleAssets: []});
+      if (interruption === 'reattach') {
+        await manager.update({scope: scope(), visibleAssets: [ref('fast')]});
+        assert.equal(manager.get('fast'), 'fast:2');
+      }
+    }
+
+    slow.resolve('slow:1');
+    const result = await batch;
+    assert.deepEqual(result.created, interruption === 'partial'
+      ? [{assetId: 'fast', status: 'ready', handle: 'fast:1'}] : [], interruption);
+    assert.equal(revoked.includes('fast:1'), interruption !== 'partial', interruption);
+    assert.ok(revoked.includes('slow:1'), interruption);
+    manager.dispose();
+  }
+});
+
 test('shares one handle for multiple visible references and revokes on the last removal', async () => {
   const created = [];
   const revoked = [];
