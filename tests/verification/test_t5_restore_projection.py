@@ -1,4 +1,5 @@
 import unittest
+from time import perf_counter
 
 from scripts.verification.t5_restore_projection import (
     Checkpoint, Marker, Node, Reference, project_restore,
@@ -79,6 +80,27 @@ class T5RestoreProjectionTest(unittest.TestCase):
         for graph in (ambiguous, dangling):
             with self.subTest(graph=graph), self.assertRaises(ValueError):
                 project_restore(graph, [])
+
+    def test_deepest_first_dependency_chain_is_traversed_without_rescanning(self):
+        edge_count = 6000
+        nodes = [node("record", "root", "author")]
+        nodes.extend(node("attachment", f"asset-{index}", "storage")
+                     for index in range(edge_count))
+        references = [
+            ref(f"link-{index}", f"asset-{index - 1}", f"asset-{index}",
+                "attachment", "author")
+            for index in range(1, edge_count)
+        ]
+        references.append(ref("link-root", "root", "asset-0", "attachment", "author"))
+        graph = checkpoint(nodes, list(reversed(references)))
+
+        started = perf_counter()
+        result = project_restore(graph, [])
+        elapsed = perf_counter() - started
+
+        self.assertEqual(len(result.attachments), edge_count)
+        self.assertEqual(len(result.references), edge_count)
+        self.assertLess(elapsed, 3.0)
 
 
 if __name__ == "__main__":

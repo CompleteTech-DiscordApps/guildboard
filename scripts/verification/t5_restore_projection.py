@@ -1,5 +1,6 @@
 """Pure fixture oracle for scoped T5 document-restore reference pruning."""
 
+from collections import deque
 from dataclasses import dataclass
 
 
@@ -116,24 +117,26 @@ def project_restore(checkpoint, markers, *, publication_markers=()):
 
     live = {key for key, node in nodes.items()
             if key[:2] == scope and node.kind == "record" and node.owner not in fenced}
-    # References form dependency edges. Propagate reachability from records so
-    # shared assets remain only while at least one surviving path reaches them.
+    # References form dependency edges. Index eligible edges by source, then
+    # visit each reachable source once so shared assets survive any live path.
+    adjacency = {}
+    for key, reference in references.items():
+        if key[:2] != scope or reference.owner in fenced:
+            continue
+        source = (reference.guild, reference.board, reference.source)
+        target = (reference.guild, reference.board, reference.target)
+        if nodes[target].owner not in fenced:
+            adjacency.setdefault(source, []).append((key, target))
+
     live_references = set()
-    changed = True
-    while changed:
-        changed = False
-        for key, reference in references.items():
-            if key[:2] != scope:
-                continue
-            source = (reference.guild, reference.board, reference.source)
-            target = (reference.guild, reference.board, reference.target)
-            target_node = nodes[target]
-            if (key not in live_references and source in live and reference.owner not in fenced
-                    and target_node.owner not in fenced):
-                live_references.add(key)
-                changed = True
-                if target not in live:
-                    live.add(target)
+    pending = deque(live)
+    while pending:
+        source = pending.popleft()
+        for key, target in adjacency.get(source, ()):
+            live_references.add(key)
+            if target not in live:
+                live.add(target)
+                pending.append(target)
     # Any dependency cycle that is not rooted in a surviving record is dead;
     # references to it are excluded by the reachability pass above.
     ids = lambda kind: tuple(sorted(node.identity for key, node in nodes.items()
