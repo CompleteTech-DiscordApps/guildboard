@@ -41,7 +41,10 @@ test("short write leaves partial volatile progress and retry can complete public
   assert.deepEqual(storage.write("retry", "pending", input), { ok: false, code: "SHORT_WRITE" });
   input.fill(0);
   assert.deepEqual(storage.read("retry", "pending"), bytes(4, 5));
-  assert.deepEqual(storage.write("retry", "pending", bytes(4, 5, 6, 7)), { ok: true, bytesWritten: 4 });
+  assert.deepEqual(storage.write("retry", "pending", bytes(4, 5, 6, 7)), {
+    ok: true,
+    bytesWritten: 4,
+  });
   assert.deepEqual(storage.syncFile("retry", "pending"), { ok: true });
   assert.deepEqual(storage.rename("retry", "pending", "final"), { ok: true });
   assert.deepEqual(storage.syncDirectory("retry"), { ok: true });
@@ -62,7 +65,10 @@ test("restart loses volatile bytes before file sync and retains them after file 
   after.restart("n");
   assert.equal(after.read("n", "f"), undefined);
   assert.deepEqual(entries(after, "n"), []);
-  assert.deepEqual(after.stableInventory("n").contents.map(({ bytes: value }) => value), [bytes(8, 9)]);
+  assert.deepEqual(
+    after.stableInventory("n").contents.map(({ bytes: value }) => value),
+    [bytes(8, 9)],
+  );
 });
 
 test("restart distinguishes directory entry loss before sync from survival after sync", () => {
@@ -138,6 +144,15 @@ test("namespaces stay independent and returned byte snapshots are caller-owned",
 });
 
 test("rejects malformed faults without constructing an ambiguous schedule", () => {
-  assert.throws(() => createFixtureStorage({ faults: [{ operation: "rename", call: 0, kind: "fail" }] }), /Invalid fixture fault/u);
-  assert.throws(() => createFixtureStorage({ faults: [{ operation: "syncFile", call: 1, kind: "short-write", bytesWritten: 1 }] }), /Short writes/u);
+  assert.throws(
+    () => createFixtureStorage({ faults: [{ operation: "rename", call: 0, kind: "fail" }] }),
+    /Invalid fixture fault/u,
+  );
+  assert.throws(
+    () =>
+      createFixtureStorage({
+        faults: [{ operation: "syncFile", call: 1, kind: "short-write", bytesWritten: 1 }],
+      }),
+    /Short writes/u,
+  );
 });
