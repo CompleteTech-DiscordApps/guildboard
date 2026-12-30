@@ -26,6 +26,25 @@ class T12IssueImpactTest(unittest.TestCase):
             if observation["row"] != result["directRowOwnership"][0]["row"]
         ))
 
+    def test_requirement_reference_observations_keep_the_row_limitation(self):
+        result = impact.lookup(self.report, 300)
+        row_limitations = {
+            (row["id"], row["environment"]): row["limitation"]
+            for row in self.report["rows"]
+        }
+        observations = [
+            observation
+            for reference in result["requirementReferences"]
+            for key in ("observations", "scopedObservations")
+            for observation in reference[key]
+        ]
+        self.assertTrue(observations)
+        for observation in observations:
+            self.assertEqual(
+                observation["limitation"],
+                row_limitations[tuple(observation["row"])],
+            )
+
     def test_multiple_gates_keep_their_own_case_sets(self):
         result = impact.lookup(self.report, 455)
         integrated = next(row for row in result["directRowOwnership"] if row["row"] == ["integrated", "hosted"])

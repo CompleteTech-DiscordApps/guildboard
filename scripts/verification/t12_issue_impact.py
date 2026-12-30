@@ -48,6 +48,7 @@ def lookup(report, issue_number):
             "method": row["method"],
             "cases": link["cases"],
             "status": link["status"],
+            "limitation": row["limitation"],
             "relationship": ("direct_row_owner" if row["issue"] == issue_number
                              else "requirement_reference"),
         }
