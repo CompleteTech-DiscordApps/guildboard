@@ -61,6 +61,35 @@ class RestoreElapsedTest(unittest.TestCase):
         self.assertEqual(result.reason, "reversed_milestone")
         self.assertIsNone(result.elapsed_ms)
 
+    def test_restoration_before_declaration_is_unknown(self):
+        result = trial(declaration=observation(1000), credentials=1100, keys=1200,
+                       restore=100, verify=200,
+                       checks=(ServiceCheck("desktop", observation(300)),))
+        self.assertEqual((result.timing, result.reason, result.elapsed_ms),
+                         (TIMING_UNKNOWN, "reversed_milestone", None))
+
+    def test_recovery_after_verification_is_unknown(self):
+        for recovery in ("credentials", "keys"):
+            with self.subTest(recovery=recovery):
+                result = trial(**{recovery: 1600})
+                self.assertEqual((result.timing, result.reason, result.elapsed_ms),
+                                 (TIMING_UNKNOWN, "reversed_milestone", None))
+
+    def test_each_path_contributes_its_own_uncertainty_bounds(self):
+        result = trial(checks=(ServiceCheck("desktop", observation(6000)),
+                               ServiceCheck("mobile", observation(1500, uncertainty_ms=5000))))
+        self.assertEqual((result.timing, result.elapsed_min_ms, result.elapsed_max_ms),
+                         (TIMING_BREACH, 6000, 6500))
+
+    def test_missing_path_does_not_hide_a_proven_breach(self):
+        result = trial(checks=(ServiceCheck("desktop", observation(6000)),))
+        self.assertEqual((result.timing, result.service_verification, result.reason),
+                         (TIMING_BREACH, SERVICE_INCOMPLETE, "elapsed_limit_exceeded"))
+        self.assertEqual(result.missing_paths, ("mobile",))
+        self.assertIsNone(result.elapsed_ms)
+        self.assertIsNone(result.elapsed_min_ms)
+        self.assertIsNone(result.elapsed_max_ms)
+
     def test_incomparable_monotonic_origins_make_timing_unknown(self):
         result = trial(checks=(ServiceCheck("desktop", observation(1500, clock_id="origin-a")),
                                ServiceCheck("mobile", observation(1600, clock_id="origin-b"))))

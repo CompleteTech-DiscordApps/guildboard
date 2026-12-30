@@ -105,6 +105,9 @@ def calculate(declaration, credential_recovery, key_recovery, data_restoration,
     declaration_ms = declaration.at_ms
     if (credential_recovery.at_ms < declaration_ms
             or key_recovery.at_ms < declaration_ms
+            or data_restoration.at_ms < declaration_ms
+            or verification.at_ms < credential_recovery.at_ms
+            or verification.at_ms < key_recovery.at_ms
             or verification.at_ms < data_restoration.at_ms
             or any(checks[path].at_ms < verification.at_ms for path in required_paths if path in checks)):
         return Result(TIMING_UNKNOWN, service_status, None, None, None,
@@ -112,16 +115,23 @@ def calculate(declaration, credential_recovery, key_recovery, data_restoration,
                       tuple(provenance))
 
     if missing_paths:
-        return Result(TIMING_UNKNOWN, service_status, None, None, None,
-                      trial_limit_ms, missing_paths, "missing_required_service_path",
+        proven_breach = any(
+            check.at_ms - check.uncertainty_ms
+            - declaration_ms - declaration.uncertainty_ms > trial_limit_ms
+            for check in checks.values())
+        return Result(TIMING_BREACH if proven_breach else TIMING_UNKNOWN,
+                      service_status, None, None, None,
+                      trial_limit_ms, missing_paths,
+                      "elapsed_limit_exceeded" if proven_breach else "missing_required_service_path",
                       tuple(provenance))
 
     final_ms = max(checks[path].at_ms for path in required_paths)
     elapsed = final_ms - declaration_ms
-    uncertainty = declaration.uncertainty_ms + max(
-        checks[path].uncertainty_ms for path in required_paths)
-    minimum = max(0, elapsed - uncertainty)
-    maximum = elapsed + uncertainty
+    minimum = max(0, max(check.at_ms - check.uncertainty_ms
+                         for check in checks.values())
+                  - declaration_ms - declaration.uncertainty_ms)
+    maximum = (max(check.at_ms + check.uncertainty_ms for check in checks.values())
+               - declaration_ms + declaration.uncertainty_ms)
     if minimum > trial_limit_ms:
         timing = TIMING_BREACH
         reason = "elapsed_limit_exceeded"
