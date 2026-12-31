@@ -73,9 +73,10 @@ export function createIdleDeadlineQueue(clock, { maxPending = DEFAULT_MAX_PENDIN
       if (!selected) break;
       pending.delete(selected.handle);
       callbacksRun += 1;
+      const didTimeout = selected.deadline !== undefined && selected.deadline <= now;
       const deadline = Object.freeze({
-        didTimeout: selected.deadline !== undefined && selected.deadline <= now,
-        timeRemaining: () => remaining,
+        didTimeout,
+        timeRemaining: () => (didTimeout ? 0 : remaining),
         consume(milliseconds) {
           validateMilliseconds(milliseconds, "consumed frame budget");
           remaining = Math.max(0, remaining - milliseconds);

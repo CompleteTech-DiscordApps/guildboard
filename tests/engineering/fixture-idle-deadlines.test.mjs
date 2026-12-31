@@ -70,6 +70,27 @@ test("busy periods expire timeouts without making remaining time negative", () =
   assert.equal(result.pendingCount, 0);
 });
 
+test("timeout-triggered callbacks report zero remaining time with a positive turn budget", () => {
+  const { clock, queue } = fixture();
+  let observed;
+  queue.requestIdleCallback(
+    (deadline) => {
+      observed = {
+        didTimeout: deadline.didTimeout,
+        timeRemaining: deadline.timeRemaining(),
+      };
+    },
+    { timeout: 1 },
+  );
+
+  clock.advanceBy(2);
+  const result = queue.runTurn({ budgetMs: 10 });
+
+  assert.deepEqual(observed, { didTimeout: true, timeRemaining: 0 });
+  assert.equal(result.remainingTimeMs, 10);
+  assert.equal(result.callbacksRun, 1);
+});
+
 test("explicit budget consumption bounds callbacks per turn and leaves work queued", () => {
   const { queue } = fixture();
   const seen = [];
