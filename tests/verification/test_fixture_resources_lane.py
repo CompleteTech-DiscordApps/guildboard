@@ -88,6 +88,28 @@ class FixtureResourcesLaneTests(unittest.TestCase):
         self.assertRegex(result.stdout + result.stderr, r"(?i)resourcewarning|resource warning")
         self.assertNotIn("late-private-text", result.stdout + result.stderr)
 
+    def test_imported_helper_shutdown_warning_fails_without_contents(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "outside_helper.py").write_text(
+                "LEAK = open(__file__ + '.private-path', 'w')\n"
+                "LEAK.write('helper-private-text')\n",
+                encoding="utf-8",
+            )
+            suite = self.make_suite(
+                root,
+                "suite",
+                "import unittest, outside_helper\n"
+                "class Check(unittest.TestCase):\n"
+                "    def test_pass(self): self.assertTrue(True)\n",
+            )
+            result = self.run_suite(root, suite)
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ResourceWarning detected", output)
+        self.assertNotIn("helper-private-text", output)
+        self.assertNotIn("outside_helper.py.private-path", output)
+
     def test_ordinary_test_failure_is_reported(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

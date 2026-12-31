@@ -170,11 +170,15 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             if completed.stdout:
                 sys.stdout.write(completed.stdout)
-            if completed.stderr:
-                sys.stderr.write(completed.stderr)
             warned = marker.exists() and marker.stat().st_size > 0
+            shutdown_warning = "resourcewarning" in completed.stderr.casefold()
+            if completed.stderr and not shutdown_warning:
+                sys.stderr.write(completed.stderr)
             if warned:
                 print("error: ResourceWarning detected; warning contents suppressed")
+                status = 1
+            if shutdown_warning:
+                print("error: ResourceWarning detected at child shutdown; warning contents suppressed")
                 status = 1
             if completed.returncode:
                 status = 1
