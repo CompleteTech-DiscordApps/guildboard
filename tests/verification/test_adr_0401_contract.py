@@ -37,7 +37,11 @@ class TestHarnessDecision(unittest.TestCase):
         self.assertIn("`offline-verification.yml`", lane)
         self.assertIn("path-filtered", lane)
         self.assertIn("`fake` (`fixture`) for the offline process workflow", lane)
-        self.assertIn("`run_offline_fixtures.py` runs only the process harness suite with `python -O`", ADR)
+        self.assertIn(
+            "`run_offline_fixtures.py` runs both the process harness and worker-overlap suites with `python -O`",
+            ADR,
+        )
+        self.assertIn("optimized Python process fixture suites", lane)
         handoff = " ".join(HANDOFF.split())
         self.assertIn("`offline-verification.yml` runs the optimized process harness as `fake` (`fixture`) evidence", handoff)
         self.assertIn("[delivery fixture](../verification/t12-delivery-fixture.md)", handoff)
