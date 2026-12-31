@@ -156,4 +156,3 @@ def run_backfill(
             state.journal[scope] = (*fence, 0)
         elif state.journal.get(scope) != (*fence, len(rows)):
             raise FenceError("scope is incomplete and cannot be journaled complete")
-
