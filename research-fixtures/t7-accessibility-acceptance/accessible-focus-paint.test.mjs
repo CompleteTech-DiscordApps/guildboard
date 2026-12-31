@@ -46,6 +46,27 @@ test("fractional zoom and coordinates preserve fractional visible geometry", () 
   assert.deepEqual(result.affectedEdges, ["top", "right", "bottom"]);
 });
 
+test("rounding at fractional clip edges keeps a fully visible focus ring visible", () => {
+  const result = assessFocusPaint({
+    ...base,
+    ring: { x: 2.8, y: 2.7, width: 2.4, height: 1 },
+    target: { x: 3, y: 2.8, width: 1, height: 0.5 },
+    clips: [{ x: 1.7, y: 2.4, width: 3.6, height: 3.5 }],
+  });
+  assert.equal(result.status, "visible");
+  assert.equal(result.visibleArea, 2.4);
+  assert.deepEqual(result.affectedEdges, []);
+});
+
+test("a rounded zero-width target and clip touch is obscured", () => {
+  const result = assessFocusPaint({
+    ...base,
+    target: { x: 0.2, y: 10, width: 2.7, height: 12 },
+    clips: [{ x: 2.9, y: 0, width: 100, height: 100 }],
+  });
+  assert.equal(result.targetStatus, "obscured");
+});
+
 test("a visible target is partial when clipping cuts only its focus outline", () => {
   const result = assessFocusPaint({
     ...base,
