@@ -106,7 +106,7 @@ export function createZoomTrajectory(input) {
       segmentDuration = nextReducedMotion ? 0 : nextDuration;
       targetZoom = nextTarget;
       lastTime = time;
-      return { supported: true, state: immediate, done: nextReducedMotion || current.done };
+      return { supported: true, state: immediate, done: nextReducedMotion };
     },
   };
   return { supported: true, trajectory };

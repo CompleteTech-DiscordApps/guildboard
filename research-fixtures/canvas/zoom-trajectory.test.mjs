@@ -96,6 +96,7 @@ test('retargeting starts at the current sampled state and preserves the anchor',
   const fixed = scenePoint(viewport, before.state, anchor);
   const retargeted = trajectory.retarget(0.5, 260, { duration: 300 });
   assert.equal(retargeted.supported, true);
+  assert.equal(retargeted.done, false);
   sameState(retargeted.state, before.state);
   const middle = trajectory.sample(410);
   const point = scenePoint(viewport, middle.state, anchor);
@@ -112,6 +113,7 @@ test('retargeting on the original final tick starts from its final state', () =>
   assert.equal(final.done, true);
   const retargeted = trajectory.retarget(2, 500, { duration: 200 });
   assert.equal(retargeted.supported, true);
+  assert.equal(retargeted.done, false);
   sameState(retargeted.state, final.state);
   const halfway = trajectory.sample(600);
   assert.ok(halfway.state.zoom < 3 && halfway.state.zoom > 2);
