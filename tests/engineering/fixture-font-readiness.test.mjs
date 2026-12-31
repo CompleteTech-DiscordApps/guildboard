@@ -9,7 +9,7 @@ test("holds fallback measurement until simultaneous font requests settle and the
   assert.equal(firstReady, secondReady);
 
   const body = fonts.request("Guildboard Sans");
-  const canvas = fonts.request("Guildboard Display");
+  fonts.request("Guildboard Display");
   const measurements = ["fallback"];
   fonts.subscribe(() => measurements.push("fresh"));
   let readySettled = false;
