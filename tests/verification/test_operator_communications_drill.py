@@ -1,10 +1,21 @@
 """Offline coverage checks for the synthetic operator communications tabletop."""
 
 from pathlib import Path
+import re
 import unittest
 
 
 DOC = Path(__file__).parents[2] / "docs/verification/operator-communications-drill.md"
+
+
+def markdown_heading_anchors(text):
+    """Return GitHub-style anchors for the document's plain ATX headings."""
+    anchors = set()
+    for heading in re.findall(r"^#{1,6}\s+(.+?)\s*#*\s*$", text, re.MULTILINE):
+        anchor = heading.lower()
+        anchor = re.sub(r"[^\w\- ]", "", anchor)
+        anchors.add(re.sub(r"\s+", "-", anchor.strip()))
+    return anchors
 
 
 class OperatorCommunicationsDrillTest(unittest.TestCase):
@@ -15,7 +26,7 @@ class OperatorCommunicationsDrillTest(unittest.TestCase):
     def test_local_references_exist(self):
         references = (
             "../specifications/GB-T11-S1-sre-operations-contract.md#incident-roles-and-handoffs",
-            "../runbooks/README.md#scenario-handoff",
+            "../runbooks/README.md#outage-triage-and-handoff",
             "../runbooks/partial-outage-tabletop.md",
             "../../SECURITY.md",
         )
@@ -24,6 +35,10 @@ class OperatorCommunicationsDrillTest(unittest.TestCase):
                 target = reference.split("#", 1)[0]
                 self.assertTrue((DOC.parent / target).resolve().is_file())
                 self.assertIn(reference, self.text)
+                if "#" in reference:
+                    anchor = reference.split("#", 1)[1]
+                    target_text = (DOC.parent / target).resolve().read_text(encoding="utf-8")
+                    self.assertIn(anchor, markdown_heading_anchors(target_text))
 
     def test_timed_conflicting_reports_and_later_correction_are_present(self):
         for marker in ("00:00", "00:10", "00:20", "00:35", "00:50"):
