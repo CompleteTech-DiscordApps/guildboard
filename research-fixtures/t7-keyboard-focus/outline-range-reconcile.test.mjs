@@ -68,6 +68,10 @@ test("same IDs in a replacement board require a fresh anchor", () => {
   const begin = started(["a", "b", "c"], "b", "board-old");
   const result = extendAccessibleRangeGesture(begin.gesture, begin.state, objects("a", "b", "c"), "c", "board-new");
   assert.equal(result.status, "reanchor-required");
+  assert.deepEqual(result.state, state("c", [], null));
+  assert.deepEqual(result.addedIds, []);
+  assert.deepEqual(result.removedIds, ["b"]);
+  assert.deepEqual(result.changed, ["scope-changed"]);
   assert.equal(result.state.anchorId, null);
   assert.equal(result.gesture, null);
 });

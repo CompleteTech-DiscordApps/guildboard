@@ -57,12 +57,12 @@ export function extendAccessibleRangeGesture(gesture, current, objects, endpoint
 
   const nowVisible = visibleIds(objects);
   if (gesture.scopeId !== scopeId) {
-    const state = { ...focused.state, anchorId: null };
+    const state = { ...focused.state, selectedIds: [], anchorId: null };
     return {
       status: "reanchor-required",
       state,
       addedIds: [],
-      removedIds: [...(current?.selectedIds ?? [])].filter((id) => nowVisible.includes(id) && !state.selectedIds.includes(id)),
+      removedIds: [...new Set(current?.selectedIds ?? [])].filter((id) => nowVisible.includes(id)),
       changed: ["scope-changed"],
       gesture: null,
     };
