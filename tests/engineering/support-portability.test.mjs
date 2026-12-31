@@ -53,7 +53,10 @@ const passingSuite = 'import { test } from "node:test"; test("fixture pass", () 
 
 test("launcher resolves checkout-relative suites from a path containing spaces", () => {
   const { launcher } = makeCheckout();
-  const arbitraryWorkingDirectory = path.join(path.dirname(launcher), "working directory with spaces");
+  const arbitraryWorkingDirectory = path.join(
+    path.dirname(launcher),
+    "working directory with spaces",
+  );
   mkdirSync(arbitraryWorkingDirectory);
   writeSuites(path.dirname(path.dirname(path.dirname(launcher))), [
     passingSuite,
