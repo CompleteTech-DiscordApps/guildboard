@@ -30,8 +30,18 @@ test("traversal reports its completed entry and invalid traversals do not notify
   assert.equal(history.go(-2), false);
   assert.equal(history.go(1), false);
   assert.deepEqual(traversals, [
-    { location: "https://guildboard.test/board/a", state: null, index: 0, completed: true },
-    { location: "https://guildboard.test/board/b", state: { board: "b" }, index: 1, completed: true },
+    {
+      location: "https://guildboard.test/board/a",
+      state: null,
+      index: 0,
+      completed: true,
+    },
+    {
+      location: "https://guildboard.test/board/b",
+      state: { board: "b" },
+      index: 1,
+      completed: true,
+    },
   ]);
 });
 
