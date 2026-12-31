@@ -6,18 +6,20 @@ export function createParticipantListState({ expanded = false } = {}) {
     readAuthorized: false,
     expanded: Boolean(expanded),
     participants: EMPTY,
+    labelByIdentity: new Map(),
     focusedIdentity: null,
   };
 }
 
 /** Apply one already-authorized participant snapshot to the presentation model. */
 export function applyParticipantSnapshot(state, snapshot) {
-  if (!snapshot?.readAuthorized || typeof snapshot.boardId !== "string" || !snapshot.boardId) {
+  if (snapshot?.readAuthorized !== true || typeof snapshot.boardId !== "string" || !snapshot.boardId) {
     return {
       boardId: null,
       readAuthorized: false,
       expanded: state.expanded,
       participants: EMPTY,
+      labelByIdentity: new Map(),
       focusedIdentity: null,
     };
   }
@@ -39,12 +41,18 @@ export function applyParticipantSnapshot(state, snapshot) {
   }
 
   const participants = [...byIdentity.values()];
+  const labelByIdentity = assignLabels(
+    participants,
+    boardChanged ? new Map() : state.labelByIdentity,
+    boardChanged ? EMPTY : state.participants,
+  );
   const focusedIdentity = boardChanged ? null : state.focusedIdentity;
   return {
     boardId: snapshot.boardId,
     readAuthorized: true,
     expanded: state.expanded,
     participants,
+    labelByIdentity,
     focusedIdentity:
       focusedIdentity && byIdentity.has(focusedIdentity) ? focusedIdentity : null,
   };
@@ -75,11 +83,10 @@ export function projectParticipantList(state) {
     };
   }
 
-  const labels = uniqueLabels(state.participants.map((person) => person.displayName));
-  const rows = state.participants.map((person, index) => ({
+  const rows = state.participants.map((person) => ({
     identity: person.identity,
-    label: labels[index],
-    accessibleName: labels[index],
+    label: state.labelByIdentity.get(person.identity),
+    accessibleName: state.labelByIdentity.get(person.identity),
     focused: person.identity === state.focusedIdentity,
   }));
   const count = rows.length;
@@ -98,21 +105,46 @@ function normalizedName(value) {
   return typeof value === "string" && value.trim() ? value.trim() : "Participant";
 }
 
-function uniqueLabels(names) {
+function assignLabels(participants, previousLabels, previousParticipants) {
   const totals = new Map();
-  for (const name of names) totals.set(name, (totals.get(name) ?? 0) + 1);
+  const literalNames = new Set();
+  const oldNameByIdentity = new Map(previousParticipants.map((person) => [person.identity, person.displayName]));
+  for (const person of participants) {
+    totals.set(person.displayName, (totals.get(person.displayName) ?? 0) + 1);
+    literalNames.add(person.displayName);
+  }
 
+  const labels = new Map();
   const used = new Set();
-  return names.map((name) => {
-    let label = name;
-    if (totals.get(name) > 1 || used.has(label)) {
-      let suffix = 2;
-      do {
-        label = `${name} (${suffix})`;
-        suffix += 1;
-      } while (used.has(label) || totals.has(label));
+  for (const person of participants) {
+    const name = person.displayName;
+    const prior = previousLabels.get(person.identity);
+    if (oldNameByIdentity.get(person.identity) !== name || typeof prior !== "string") continue;
+    const duplicate = totals.get(name) > 1;
+    const isSuffix = prior.startsWith(`${name} (`) && /^.+ \(\d+\)$/.test(prior);
+    if ((duplicate && !isSuffix) || (!duplicate && prior !== name && !isSuffix)) continue;
+    if ((literalNames.has(prior) && prior !== name) || used.has(prior)) continue;
+    labels.set(person.identity, prior);
+    used.add(prior);
+  }
+
+  for (const person of participants) {
+    if (labels.has(person.identity)) continue;
+    const name = person.displayName;
+    if (totals.get(name) === 1 && !used.has(name)) {
+      labels.set(person.identity, name);
+      used.add(name);
+      continue;
     }
+
+    let suffix = 2;
+    let label;
+    do {
+      label = `${name} (${suffix})`;
+      suffix += 1;
+    } while (used.has(label) || literalNames.has(label));
+    labels.set(person.identity, label);
     used.add(label);
-    return label;
-  });
+  }
+  return labels;
 }
