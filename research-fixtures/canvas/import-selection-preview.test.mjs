@@ -77,11 +77,11 @@ test('removes unresolved requirements when their asset entry is not selected', (
 });
 
 test('preserves approved links and rejects duplicate or invalid positions', () => {
-  const source = envelope([link('guide')]);
+  const source = envelope([link('guide'), text('other')]);
   const accepted = projectImportSelectionPreview(source, [0], { policy, scopedAssetIds: new Set() });
   assert.deepEqual(accepted.entries, [{ sourcePosition: 0, kind: 'link', text: 'guide', url: approvedUrl }]);
 
-  for (const positions of [[0, 0], [-1], [1], [0.5], [Number.MAX_SAFE_INTEGER], null]) {
+  for (const positions of [[0, 0], [-1], [2], [0.5], [Number.MAX_SAFE_INTEGER], null]) {
     assert.deepEqual(projectImportSelectionPreview(source, positions, { policy, scopedAssetIds: new Set() }), {
       ok: false,
       code: 'INVALID_SELECTION',
@@ -89,6 +89,32 @@ test('preserves approved links and rejects duplicate or invalid positions', () =
       summary: { linkCount: 0, assetCount: 0, repeatedReferences: [], unresolvedAssets: [] },
     });
   }
+});
+
+test('rejects a missing position instead of returning a partial preview', () => {
+  const positions = [0, 1];
+  delete positions[1];
+  assert.deepEqual(projectImportSelectionPreview(envelope([text('first'), text('second')]), positions), {
+    ok: false,
+    code: 'INVALID_SELECTION',
+    entries: [],
+    summary: { linkCount: 0, assetCount: 0, repeatedReferences: [], unresolvedAssets: [] },
+  });
+});
+
+test('rejects selections longer than the document before reading positions', () => {
+  const positions = [0, 0];
+  Object.defineProperty(positions, 0, { get: () => assert.fail('read an oversized selection') });
+  assert.equal(projectImportSelectionPreview(envelope([text('only')]), positions).code, 'INVALID_SELECTION');
+});
+
+test('uses the same positions for validation and preview', () => {
+  const positions = [0];
+  let reads = 0;
+  Object.defineProperty(positions, 0, { get: () => reads++ });
+  const result = projectImportSelectionPreview(envelope([text('first'), text('second')]), positions);
+  assert.deepEqual(result.entries, [{ sourcePosition: 0, ...text('first') }]);
+  assert.equal(reads, 1);
 });
 
 test('does not allow selection to rescue an invalid complete document', () => {

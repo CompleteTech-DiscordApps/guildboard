@@ -42,19 +42,34 @@ function summarize(entries) {
   };
 }
 
+function validatePositions(sourcePositions, entryCount) {
+  if (!Array.isArray(sourcePositions)) return null;
+  const { length } = sourcePositions;
+  if (length > entryCount) return null;
+
+  const selected = new Set();
+  for (let index = 0; index < length; index++) {
+    if (!Object.hasOwn(sourcePositions, index)) return null;
+    const position = sourcePositions[index];
+    if (!Number.isSafeInteger(position) || position < 0 || position >= entryCount || selected.has(position)) {
+      return null;
+    }
+    selected.add(position);
+  }
+  return selected;
+}
+
 /**
  * Project selected source positions from a fully validated bounded import.
- * This fixture only reviews content; it does not authorize or write imports.
+ * This read-only fixture uses only the supplied review inventory. It neither
+ * authorizes asset access nor implements import persistence or retention.
  */
 export function projectImportSelectionPreview(serialized, sourcePositions, options = {}) {
   const reviewed = projectImportReview(serialized, options);
   if (!reviewed.ok) return reviewed;
 
-  if (
-    !Array.isArray(sourcePositions) ||
-    sourcePositions.some((position) => !Number.isSafeInteger(position) || position < 0 || position >= reviewed.entries.length) ||
-    new Set(sourcePositions).size !== sourcePositions.length
-  ) {
+  const selectedPositions = validatePositions(sourcePositions, reviewed.entries.length);
+  if (!selectedPositions) {
     return {
       ok: false,
       code: 'INVALID_SELECTION',
@@ -63,7 +78,6 @@ export function projectImportSelectionPreview(serialized, sourcePositions, optio
     };
   }
 
-  const selectedPositions = new Set(sourcePositions);
   const entries = reviewed.entries.flatMap((entry, sourcePosition) =>
     selectedPositions.has(sourcePosition) ? [{ sourcePosition, ...entry }] : [],
   );
