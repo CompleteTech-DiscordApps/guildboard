@@ -69,6 +69,20 @@ test('places both endpoints and chooses the outgoing segment at an exact bend', 
   closePoint(bend.tangent, { x: 0, y: 1 });
 });
 
+test('chooses the outgoing segment at a rotated exact bend with a signed offset', () => {
+  const element = path({ angle: 0.3 });
+  const bend = place(element, 0.75, 5);
+  const rotatedBend = scenePoint(element, { x: 30, y: 0 });
+  const sine = Math.sin(element.angle);
+  const cosine = Math.cos(element.angle);
+  assert.equal(bend.supported, true);
+  closePoint(bend.tangent, { x: -sine, y: cosine });
+  closePoint(bend.anchor, {
+    x: rotatedBend.x - cosine * 5,
+    y: rotatedBend.y - sine * 5,
+  });
+});
+
 test('skips repeated interior points and rejects a path with no measurable length', () => {
   const repeated = path({
     points: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 10 }],
