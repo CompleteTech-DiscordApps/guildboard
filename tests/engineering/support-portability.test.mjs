@@ -97,6 +97,17 @@ test("launcher rejects a successful Node exit that ran zero tests", () => {
   assert.match(result.stdout, /# tests 3/);
 });
 
+test("launcher rejects suites where every test is skipped", () => {
+  const { root, launcher } = makeCheckout();
+  const skippedSuite = 'import { test } from "node:test"; test.skip("fixture skipped", () => {});';
+  writeSuites(root, [skippedSuite, skippedSuite, skippedSuite]);
+
+  const result = run(launcher, root);
+  assert.equal(result.status, 1, result.stderr + result.stdout);
+  assert.match(result.stdout, /# pass 0/);
+  assert.match(result.stdout, /# skipped 3/);
+});
+
 test("launcher forwards termination and exits unsuccessfully", async () => {
   const { root, launcher } = makeCheckout();
   writeSuites(root, [

@@ -50,9 +50,9 @@ if (missing.length > 0) {
 
   child.once("close", (code) => {
     if (stopTimer) clearTimeout(stopTimer);
-    const testCount = stdout.match(/^# tests (\d+)\s*$/m);
+    const passedTests = stdout.match(/^# pass (\d+)\s*$/m);
     const suiteWrappers = [...stdout.matchAll(/^# Subtest: (tests\/engineering\/[^\r\n]+)\r?$/gm)].length;
-    const executedTests = testCount ? Number(testCount[1]) - suiteWrappers : 0;
+    const executedTests = passedTests ? Number(passedTests[1]) - suiteWrappers : 0;
     if (interrupted || code !== 0 || executedTests <= 0) {
       process.exitCode = code === 0 ? 1 : (code ?? 1);
     }
