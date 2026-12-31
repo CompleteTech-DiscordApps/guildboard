@@ -48,6 +48,54 @@ class TestBranches(unittest.TestCase):
         self.assertEqual(findings[0].certainty, "conditional")
         self.assertEqual((findings[0].first.line, findings[0].later.line), (4, 6))
 
+    def test_else_with_nested_if_keeps_sibling_method_and_class_definitions(self):
+        source = '''\
+import unittest
+class TestPlatform(unittest.TestCase):
+    if choose_one:
+        pass
+    else:
+        if platform_check:
+            pass
+        def test_path(self): pass
+    def test_path(self): pass
+if choose_one:
+    pass
+else:
+    if platform_check:
+        pass
+    class TestDuplicate(unittest.TestCase): pass
+class TestDuplicate(unittest.TestCase): pass
+'''
+        findings, errors = self.scan_temporary_source(source)
+        self.assertEqual(errors, [])
+        self.assertEqual([(item.scope, item.name, item.certainty,
+                           item.first.line, item.later.line) for item in findings], [
+            ("TestPlatform", "test_path", "conditional", 8, 9),
+            ("module", "TestDuplicate", "conditional", 15, 16),
+        ])
+
+    def test_locally_derived_test_classes_are_scanned_transitively(self):
+        source = '''\
+import unittest
+class BaseChecks(unittest.TestCase):
+    def test_base(self): pass
+class MiddleChecks(BaseChecks):
+    def test_middle(self): pass
+class DerivedChecks(MiddleChecks):
+    def test_repeated(self): pass
+    def test_repeated(self): pass
+class DerivedChecks(MiddleChecks):
+    def test_other(self): pass
+'''
+        findings, errors = self.scan_temporary_source(source)
+        self.assertEqual(errors, [])
+        self.assertEqual([(item.scope, item.name, item.first.line, item.later.line)
+                          for item in findings], [
+            ("module", "DerivedChecks", 6, 9),
+            ("DerivedChecks", "test_repeated", 7, 8),
+        ])
+
     def test_similar_names_distinct_classes_and_nested_scopes_do_not_collide(self):
         source = '''\
 import unittest

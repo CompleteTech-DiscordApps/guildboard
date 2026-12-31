@@ -38,12 +38,8 @@ class Finding:
 def _branch_bodies(statement: ast.stmt) -> list[tuple[int, list[ast.stmt]]]:
     """Return statement alternatives and their stable ordinal within a node."""
     if isinstance(statement, ast.If):
-        alternatives = [(0, statement.body), (1, statement.orelse)]
-        for index, nested in enumerate(statement.orelse):
-            if isinstance(nested, ast.If):
-                alternatives = [(0, statement.body), (index + 1, [nested])]
-                break
-        return [(index, body) for index, body in alternatives if body]
+        return [(index, body) for index, body in
+                ((0, statement.body), (1, statement.orelse)) if body]
     if isinstance(statement, (ast.For, ast.AsyncFor, ast.While)):
         result = [(0, statement.body)]
         if statement.orelse:
@@ -96,13 +92,18 @@ def inspect_source(source: str, path: str) -> tuple[list[Finding], str | None]:
         return [], f"{path}:{line}: syntax error"
 
     findings: list[Finding] = []
-    classes = _definitions(tree.body, kind="test class")
+    module_classes: list[tuple[ast.ClassDef, tuple]] = []
+    _collect_all_classes(tree.body, (), module_classes)
+    test_class_names = _test_class_names(node for node, _ in module_classes)
+    classes = [Definition(node.name, "test class", node.lineno, node.col_offset, branch)
+               for node, branch in module_classes
+               if _is_test_class(node, test_class_names)]
     findings.extend(_duplicates(classes, path, "module", "test class"))
 
     # Only classes in the module's lexical scope (including conditional module
     # suites) are considered; nested classes are not unittest module tests.
     class_nodes: list[tuple[ast.ClassDef, tuple]] = []
-    _collect_classes(tree.body, (), class_nodes)
+    _collect_classes(tree.body, (), class_nodes, test_class_names)
     for node, class_branch in class_nodes:
         methods = _class_methods(node)
         # A method inside a conditional suite inherits that condition.
@@ -114,21 +115,51 @@ def inspect_source(source: str, path: str) -> tuple[list[Finding], str | None]:
     return findings, None
 
 
-def _collect_classes(body: list[ast.stmt], branch: tuple,
-                     target: list[tuple[ast.ClassDef, tuple]]) -> None:
+def _collect_all_classes(body: list[ast.stmt], branch: tuple,
+                         target: list[tuple[ast.ClassDef, tuple]]) -> None:
     for statement in body:
-        if isinstance(statement, ast.ClassDef) and _is_test_class(statement):
+        if isinstance(statement, ast.ClassDef):
             target.append((statement, branch))
         for ordinal, nested_body in _branch_bodies(statement):
-            _collect_classes(nested_body, branch + ((statement.lineno, ordinal),), target)
+            _collect_all_classes(nested_body, branch + ((statement.lineno, ordinal),), target)
 
 
-def _is_test_class(node: ast.ClassDef) -> bool:
-    if node.name.startswith("Test"):
-        return True
+def _collect_classes(body: list[ast.stmt], branch: tuple,
+                     target: list[tuple[ast.ClassDef, tuple]],
+                     test_class_names: set[str]) -> None:
+    for statement in body:
+        if isinstance(statement, ast.ClassDef) and _is_test_class(statement, test_class_names):
+            target.append((statement, branch))
+        for ordinal, nested_body in _branch_bodies(statement):
+            _collect_classes(nested_body, branch + ((statement.lineno, ordinal),),
+                             target, test_class_names)
+
+
+def _test_class_names(nodes) -> set[str]:
+    classes = list(nodes)
+    names = {node.name for node in classes
+             if node.name.startswith("Test") or _has_testcase_base(node)}
+    changed = True
+    while changed:
+        changed = False
+        for node in classes:
+            if node.name not in names and any(
+                    isinstance(base, ast.Name) and base.id in names for base in node.bases):
+                names.add(node.name)
+                changed = True
+    return names
+
+
+def _has_testcase_base(node: ast.ClassDef) -> bool:
     return any((isinstance(base, ast.Name) and base.id == "TestCase") or
                (isinstance(base, ast.Attribute) and base.attr == "TestCase")
                for base in node.bases)
+
+
+def _is_test_class(node: ast.ClassDef, test_class_names: set[str]) -> bool:
+    if node.name.startswith("Test"):
+        return True
+    return node.name in test_class_names
 
 
 def _duplicates(definitions: list[Definition], path: str, scope: str,
