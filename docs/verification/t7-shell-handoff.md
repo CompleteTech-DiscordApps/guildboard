@@ -10,9 +10,12 @@ The state names and transition requirements below are specified by the
 [GB-T7.S1 v1 shell presentation contract](../workstreams/T7.md#versioned-state-and-errors).
 That contract and [ADR 0400](../adr/0400-activity-interface.md) are marked
 proposed in this checkout. Treat them as specified behavior for the handoff,
-not as an accepted product decision. The accepted [GB-T0.S1 system contract](../specifications/GB-T0-S1-system-contract.md)
-governs server authority, accepted state, write commit and protected read
-release; the fixture does not implement those server fences.
+not as an accepted product decision. The [GB-T0.S1 system contract, revision
+0.1](../specifications/GB-T0-S1-system-contract.md) was adopted under PR #481,
+though its pinned header still says “proposed, not accepted and not an
+implementation authorization.” It specifies the intended server authority,
+accepted state, write commit and protected read release; the fixture does not
+implement those server fences.
 
 ## Follow one synthetic note
 

@@ -58,6 +58,11 @@ class T7ShellHandoffTests(unittest.TestCase):
     def test_walkthrough_references_resolve(self):
         self.assertEqual(reference_errors(self.doc), [])
 
+    def test_t0_contract_status_and_intended_behavior_are_qualified(self):
+        self.assertIn("was adopted under PR #481", self.doc)
+        self.assertIn("its pinned header still says “proposed, not accepted", self.doc)
+        self.assertIn("It specifies the intended server authority", self.doc)
+
     def test_broken_reference_is_reported(self):
         errors = reference_errors(self.doc + "\n[broken](not-here.md#missing)\n")
         self.assertIn("missing target: not-here.md#missing", errors)
