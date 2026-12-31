@@ -32,7 +32,10 @@ test("fresh child imports allow exports and paths containing spaces", () => {
 });
 
 test("detects descriptor, environment, cwd and listener changes without values", () => {
-  const global = module("global.mjs", "Object.defineProperty(globalThis, 'gbImportProbe', { value: true });\n");
+  const global = module(
+    "global.mjs",
+    "Object.defineProperty(globalThis, 'gbImportProbe', { value: true });\n",
+  );
   const environment = module("environment.mjs", "process.env.GB_IMPORT_PROBE = 'private-value';\n");
   const cwd = module("cwd.mjs", "process.chdir('elsewhere');\n");
   const listeners = module("listener.mjs", "process.on('uncaughtExceptionMonitor', () => {});\n");
