@@ -9,9 +9,16 @@ export function createCaptureLifecycle({onComplete = () => {}, onCancel = () => 
 
   function settle(gesture, outcome, reason = null) {
     if (active !== gesture) return false;
-    // Retire identity before user callbacks: release and preview callbacks may reenter.
+    // Retire identity and release capture before callbacks can start another gesture.
     active = null;
     let failure;
+    if (gesture.captureAcquired) {
+      try {
+        gesture.releaseCapture(gesture.token);
+      } catch {
+        // Settlement cannot be undone by a capture-release failure.
+      }
+    }
     try {
       gesture.clearPreview();
     } catch (error) {
@@ -46,7 +53,8 @@ export function createCaptureLifecycle({onComplete = () => {}, onCancel = () => 
       if (active) throw new Error('a gesture is already active');
 
       const token = Object.freeze({surface, pointerId, gestureId, instance: nextInstance++});
-      const gesture = {token, surface, pointerId, gestureId, acquireCapture, releaseCapture, clearPreview};
+      const gesture = {token, surface, pointerId, gestureId, acquireCapture, releaseCapture, clearPreview,
+        captureAcquired: false};
       active = gesture;
       let acquired = false;
       try {
@@ -55,23 +63,14 @@ export function createCaptureLifecycle({onComplete = () => {}, onCancel = () => 
         acquired = false;
       }
       if (active !== gesture) return token;
+      gesture.captureAcquired = acquired;
       if (!acquired) settle(gesture, 'cancelled', 'capture-acquisition-failed');
       return token;
     },
 
     pointerUp(token) {
       if (!matches(token)) return false;
-      const gesture = active;
-      // Clear/complete before releaseCapture, since release can synchronously emit lost capture.
-      try {
-        return settle(gesture, 'completed');
-      } finally {
-        try {
-          gesture.releaseCapture(token);
-        } catch {
-          // Pointer-up already ended the draft; release failure cannot reopen it.
-        }
-      }
+      return settle(active, 'completed');
     },
 
     lostCapture(token) {

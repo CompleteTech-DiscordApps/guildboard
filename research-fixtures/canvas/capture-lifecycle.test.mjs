@@ -25,6 +25,47 @@ test('pointer-up completes once and treats synchronous lost capture during relea
   assert.deepEqual(calls.map(({type}) => type), ['clear', 'complete']);
 });
 
+test('completion releases the old capture before its callback starts a new gesture', () => {
+  const events = [];
+  let lifecycle;
+  let replacement;
+  lifecycle = createCaptureLifecycle({
+    onComplete: () => {
+      events.push('complete');
+      replacement = lifecycle.beginGesture({surface: 'surface', pointerId: 4, gestureId: 'next',
+        acquireCapture: () => { events.push('acquire-next'); return true; }});
+    },
+  });
+  const first = lifecycle.beginGesture({surface: 'surface', pointerId: 4, gestureId: 'first',
+    acquireCapture: () => true,
+    releaseCapture: () => events.push('release-first'),
+  });
+
+  assert.equal(lifecycle.pointerUp(first), true);
+  assert.deepEqual(events, ['release-first', 'complete', 'acquire-next']);
+  assert.equal(lifecycle.isActive(replacement), true);
+});
+
+test('preview cleanup releases the old capture before its callback starts a new gesture', () => {
+  const events = [];
+  let lifecycle;
+  let replacement;
+  lifecycle = createCaptureLifecycle({onCancel: () => events.push('cancel')});
+  const first = lifecycle.beginGesture({surface: 'surface', pointerId: 4, gestureId: 'first',
+    acquireCapture: () => true,
+    releaseCapture: () => events.push('release-first'),
+    clearPreview: () => {
+      events.push('clear-first');
+      replacement = lifecycle.beginGesture({surface: 'surface', pointerId: 4, gestureId: 'next',
+        acquireCapture: () => { events.push('acquire-next'); return true; }});
+    },
+  });
+
+  assert.equal(lifecycle.pointerCancel(first), true);
+  assert.deepEqual(events, ['release-first', 'clear-first', 'acquire-next', 'cancel']);
+  assert.equal(lifecycle.isActive(replacement), true);
+});
+
 test('unexpected lost capture cancels the matching gesture and ignores unrelated pointers', () => {
   const {lifecycle, calls, begin} = harness();
   const {token} = begin();
