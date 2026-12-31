@@ -55,7 +55,32 @@ class WorkerOutputTests(unittest.TestCase):
         self.assertIn(("stdout", "out", "row"), {
             (item.stream, item.kind, item.value) for item in result.observations
         })
-        self.assertEqual(child.poll(), 0)
+        self.assertEqual(child.wait(timeout=5), 0)
+
+    def test_argument_validation_failure_closes_both_pipes(self):
+        child = self.launch("import time; time.sleep(10)")
+        with self.assertRaisesRegex(ValueError, "^deadline$"):
+            collect_worker_output(
+                child,
+                deadline=-1,
+                expected_records={"stdout": 0, "stderr": 0},
+            )
+        self.assertTrue(child.stdout.closed)
+        self.assertTrue(child.stderr.closed)
+
+    def test_missing_stream_failure_closes_available_pipe(self):
+        child = self.launch("import time; time.sleep(10)")
+        lost_stdout = child.stdout
+        child.stdout = None
+        with self.assertRaisesRegex(ValueError, "^streams$"):
+            collect_worker_output(
+                child,
+                deadline=time.monotonic() + 5,
+                expected_records={"stdout": 0, "stderr": 0},
+            )
+        self.assertTrue(child.stderr.closed)
+        self.assertFalse(lost_stdout.closed)
+        lost_stdout.close()
 
     def test_final_fragment_is_truncated_and_error_hides_bytes(self):
         secret = "synthetic-secret-marker"
@@ -79,7 +104,7 @@ class WorkerOutputTests(unittest.TestCase):
         with self.assertRaises(WorkerOutputError) as caught:
             self.collect(child, {"stdout": 1, "stderr": 0})
         self.assertEqual(caught.exception.code, "early_exit")
-        self.assertEqual(child.poll(), 0)
+        self.assertEqual(child.wait(timeout=5), 0)
 
     def test_writer_that_does_not_close_hits_deadline_without_reaping(self):
         child = self.launch("import time; time.sleep(10)")

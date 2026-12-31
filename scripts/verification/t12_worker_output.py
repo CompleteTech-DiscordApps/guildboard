@@ -59,32 +59,8 @@ def collect_worker_output(
     Records are retained in stream arrival order and never contain raw text.
     Any incomplete final line is a truncated-record error.
     """
-    if type(deadline) not in (int, float) or not math.isfinite(deadline) or deadline < 0:
-        raise ValueError("deadline")
-    if type(max_record_bytes) is not int or not 32 <= max_record_bytes <= 4096:
-        raise ValueError("max_record_bytes")
-    if type(max_records) is not int or not 1 <= max_records <= 8192:
-        raise ValueError("max_records")
-    if not isinstance(expected_records, Mapping) or set(expected_records) != {"stdout", "stderr"}:
-        raise ValueError("expected_records")
-    counts = {}
-    for name in ("stdout", "stderr"):
-        count = expected_records[name]
-        if type(count) is not int or not 0 <= count <= max_records:
-            raise ValueError("expected_records")
-        counts[name] = count
-    if sum(counts.values()) > max_records:
-        raise ValueError("expected_records")
-
-    streams = {"stdout": getattr(child, "stdout", None), "stderr": getattr(child, "stderr", None)}
-    if any(stream is None or not hasattr(stream, "fileno") for stream in streams.values()):
-        raise ValueError("streams")
-
-    totals = {"stdout": 0, "stderr": 0}
-    buffers = {"stdout": bytearray(), "stderr": bytearray()}
-    seen = {"stdout": 0, "stderr": 0}
-    observations: list[Observation] = []
-    selector = selectors.DefaultSelector()
+    streams = {}
+    selector = None
     primary: BaseException | None = None
 
     def decode_line(name: str, line: bytes) -> Observation:
@@ -107,6 +83,33 @@ def collect_worker_output(
         return Observation(name, record["kind"], record["value"])
 
     try:
+        for name in ("stdout", "stderr"):
+            streams[name] = getattr(child, name, None)
+        if type(deadline) not in (int, float) or not math.isfinite(deadline) or deadline < 0:
+            raise ValueError("deadline")
+        if type(max_record_bytes) is not int or not 32 <= max_record_bytes <= 4096:
+            raise ValueError("max_record_bytes")
+        if type(max_records) is not int or not 1 <= max_records <= 8192:
+            raise ValueError("max_records")
+        if not isinstance(expected_records, Mapping) or set(expected_records) != {"stdout", "stderr"}:
+            raise ValueError("expected_records")
+        counts = {}
+        for name in ("stdout", "stderr"):
+            count = expected_records[name]
+            if type(count) is not int or not 0 <= count <= max_records:
+                raise ValueError("expected_records")
+            counts[name] = count
+        if sum(counts.values()) > max_records:
+            raise ValueError("expected_records")
+
+        if any(stream is None or not hasattr(stream, "fileno") for stream in streams.values()):
+            raise ValueError("streams")
+
+        totals = {"stdout": 0, "stderr": 0}
+        buffers = {"stdout": bytearray(), "stderr": bytearray()}
+        seen = {"stdout": 0, "stderr": 0}
+        observations: list[Observation] = []
+        selector = selectors.DefaultSelector()
         for name, stream in streams.items():
             os.set_blocking(stream.fileno(), False)
             selector.register(stream, selectors.EVENT_READ, name)
@@ -152,11 +155,14 @@ def collect_worker_output(
         raise
     finally:
         close_errors = []
-        try:
-            selector.close()
-        except BaseException as error:
-            close_errors.append(error)
+        if selector is not None:
+            try:
+                selector.close()
+            except BaseException as error:
+                close_errors.append(error)
         for stream in streams.values():
+            if stream is None or not hasattr(stream, "close"):
+                continue
             try:
                 stream.close()
             except BaseException as error:
