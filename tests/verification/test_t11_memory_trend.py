@@ -55,6 +55,38 @@ class MemoryTrendTests(unittest.TestCase):
         self.assertEqual(result["missing_pairs"], 2)
         self.assertEqual(result["pairs"], [])
 
+    def test_missing_leading_and_trailing_point_cycles_use_cohort_coverage(self):
+        rows = [
+            sample(0, 100), sample(1, 110), sample(2, 120),
+            sample(0, 900, point="peak"), sample(1, 910, point="peak"),
+        ]
+        trailing = analyze_memory_trend(rows, sampling_tolerance_ns=0)
+        self.assertEqual(trailing["paired_count"], 3)
+        self.assertEqual(trailing["missing_pairs"], 1)
+
+        leading_rows = [
+            sample(0, 100), sample(1, 110), sample(2, 120),
+            sample(1, 910, point="peak"), sample(2, 920, point="peak"),
+        ]
+        leading = analyze_memory_trend(leading_rows, sampling_tolerance_ns=0)
+        self.assertEqual(leading["paired_count"], 3)
+        self.assertEqual(leading["missing_pairs"], 1)
+
+    def test_expected_range_counts_cycle_absent_for_every_point(self):
+        rows = [sample(0, 100), sample(1, 110)]
+        result = analyze_memory_trend(
+            rows, sampling_tolerance_ns=0, expected_cycle_range=(0, 2)
+        )
+        self.assertEqual(result["paired_count"], 1)
+        self.assertEqual(result["missing_pairs"], 1)
+
+    def test_expected_cycle_range_is_validated(self):
+        with self.assertRaises(ValueError):
+            analyze_memory_trend([], sampling_tolerance_ns=0, expected_cycle_range=(2, 1))
+        with self.assertRaises(ValueError):
+            analyze_memory_trend([sample(2, 100)], sampling_tolerance_ns=0,
+                                 expected_cycle_range=(0, 1))
+
     def test_duplicate_timestamps_make_pair_ambiguous(self):
         rows = [sample(0, 100), sample(1, 120), sample(1, 120)]
         result = analyze_memory_trend(rows, sampling_tolerance_ns=0)
