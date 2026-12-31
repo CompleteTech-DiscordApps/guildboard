@@ -39,6 +39,13 @@ class MatrixBlockerPathsTest(unittest.TestCase):
         self.assertEqual(gate["cycles"], [["gate", "left", "gate"]])
         self.assertEqual(gate["transitiveDependencies"], ["left"])
 
+    def test_overlapping_cycles_closed_by_cross_edge_are_both_reported(self):
+        manifest = {"items": [
+            issue("A", ["B", "C"]), issue("B", ["C"]), issue("C", ["A"]),
+        ]}
+        gate = paths.analyze(audit([("A", 7, ["B", "C"])]), manifest)["gates"][0]
+        self.assertEqual(gate["cycles"], [["A", "B", "C", "A"], ["A", "C", "A"]])
+
     def test_disconnected_component_is_not_reported(self):
         manifest = {"items": [issue("gate", ["needed"]), issue("needed"),
                               issue("orphan-a", ["orphan-b"]), issue("orphan-b")]}

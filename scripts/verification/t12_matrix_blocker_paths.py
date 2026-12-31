@@ -60,29 +60,30 @@ def _shortest_chain(start, target, graph):
 
 def _cycles(nodes, graph):
     """Find and normalize every directed cycle reachable in the selected graph."""
-    state = {}
-    stack = []
-    positions = {}
     found = set()
 
-    def visit(node):
-        state[node] = 1
-        positions[node] = len(stack)
-        stack.append(node)
-        for child in sorted(graph.get(node, ())):
-            if child not in nodes:
-                continue
-            if state.get(child, 0) == 0:
-                visit(child)
-            elif state.get(child) == 1:
-                found.add(_cycle_key(stack[positions[child]:] + [child]))
-        stack.pop()
-        positions.pop(node)
-        state[node] = 2
+    # Make each cycle start at its lexicographically smallest node. Unlike a
+    # global visited set, path-local membership still finds cycles closed by a
+    # cross-edge after an earlier traversal has finished.
+    ordered = sorted(nodes)
+    for start in ordered:
+        path = [start]
+        on_path = {start}
 
-    for node in sorted(nodes):
-        if state.get(node, 0) == 0:
-            visit(node)
+        def visit(node):
+            for child in sorted(graph.get(node, ())):
+                if child not in nodes or child < start:
+                    continue
+                if child == start:
+                    found.add(_cycle_key(path + [start]))
+                elif child not in on_path:
+                    path.append(child)
+                    on_path.add(child)
+                    visit(child)
+                    on_path.remove(child)
+                    path.pop()
+
+        visit(start)
     return [list(cycle) for cycle in sorted(found)]
 
 
