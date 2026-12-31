@@ -44,6 +44,12 @@ export function mountSemanticPanPad({
       inRange(confirmedPosition.y + dy, bounds?.y);
   }
 
+  function canReturnToOrigin() {
+    return Boolean(confirmedPosition) &&
+      inRange(0, bounds?.x) &&
+      inRange(0, bounds?.y);
+  }
+
   function send(dx, dy) {
     if (!active || !canMove(dx, dy)) return;
     onNavigate({ dx, dy, animated: !reducedMotion });
@@ -66,7 +72,7 @@ export function mountSemanticPanPad({
   origin.textContent = "Return to origin";
   origin.setAttribute("aria-label", "Return viewport to origin");
   const originHandler = () => {
-    if (!active || !confirmedPosition) return;
+    if (!active || !canReturnToOrigin()) return;
     const dx = -confirmedPosition.x;
     const dy = -confirmedPosition.y;
     if (dx || dy) onNavigate({ dx, dy, animated: !reducedMotion });
@@ -81,7 +87,7 @@ export function mountSemanticPanPad({
     for (const [name, x, y] of DIRECTIONS) {
       buttons.get(name).disabled = !canMove(x * stepX, y * stepY);
     }
-    buttons.get("origin").disabled = !confirmedPosition ||
+    buttons.get("origin").disabled = !canReturnToOrigin() ||
       (confirmedPosition.x === 0 && confirmedPosition.y === 0);
   }
 

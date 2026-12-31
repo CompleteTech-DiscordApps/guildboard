@@ -98,6 +98,29 @@ test("disables each direction at its boundary and origin only at confirmed origi
   assert.equal(group.query("Return viewport to origin").disabled, false);
 });
 
+test("disables and refuses return to origin when configured bounds exclude it", () => {
+  const { pad, requests, group } = setup({
+    bounds: { x: { min: 5, max: 20 }, y: { min: 0, max: 20 } },
+  });
+  const origin = group.query("Return viewport to origin");
+  pad.updatePosition({ x: 10, y: 0 });
+
+  assert.equal(origin.disabled, true);
+  origin.click();
+  assert.deepEqual(requests, []);
+  origin.disabled = false;
+  origin.click();
+  assert.deepEqual(requests, []);
+
+  pad.updatePosition({ x: 0, y: 10 });
+  assert.equal(origin.disabled, true);
+  origin.click();
+  assert.deepEqual(requests, []);
+  origin.disabled = false;
+  origin.click();
+  assert.deepEqual(requests, []);
+});
+
 test("rapid reversal emits each relative intent without optimistic position changes", () => {
   const { pad, requests, group } = setup({ stepX: 5 });
   pad.updatePosition({ x: 12, y: 4 });
