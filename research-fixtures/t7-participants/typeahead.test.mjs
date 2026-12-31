@@ -189,4 +189,3 @@ test("identical participant identities in different access contexts do not share
   assert.equal(switched.state.buffer, "b");
   assert.equal(switched.focusIdentity, "same-id");
 });
-
