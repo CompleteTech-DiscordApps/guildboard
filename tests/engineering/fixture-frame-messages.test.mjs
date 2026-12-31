@@ -97,7 +97,10 @@ test("disposing during dispatch stops remaining listeners and clears queued even
   assert.deepEqual(events, ["first"]);
   assert.equal(frames.pendingCount, 0);
   assert.equal(frames.deliverNext(), false);
-  assert.throws(() => frames.parent.postMessage("late", frames.child.origin), /disposed/);
+  assert.throws(
+    () => frames.parent.postMessage("late", frames.child.origin),
+    /disposed/,
+  );
   frames.dispose();
 });
 
