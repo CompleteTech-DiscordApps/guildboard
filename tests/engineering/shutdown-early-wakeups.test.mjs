@@ -62,6 +62,7 @@ test("reconnect and flush reschedule early wakeups, then clear the latest timer 
       let now = 200.25;
       t.mock.method(performance, "now", () => now);
       t.mock.timers.enable({ apis: ["setTimeout"] });
+      const clearTimeout = t.mock.method(globalThis, "clearTimeout");
       const pending = Promise.withResolvers();
       const started = Promise.withResolvers();
       let signal;
@@ -93,8 +94,13 @@ test("reconnect and flush reschedule early wakeups, then clear the latest timer 
       wakeEarly(t, (value) => (now = value), 207.25);
       wakeEarly(t, (value) => (now = value), 209.5);
       assert.equal(signal.aborted, false);
+      const clearsBeforeSettlement = clearTimeout.mock.callCount();
       pending.resolve();
       const result = await shutdown;
+      assert.equal(
+        clearTimeout.mock.callCount(),
+        clearsBeforeSettlement + (phase === "reconnect" ? 2 : 1),
+      );
       assert.equal(coordinator.shutdown(), shutdown);
       assert.equal(await coordinator.shutdown(), result);
 
