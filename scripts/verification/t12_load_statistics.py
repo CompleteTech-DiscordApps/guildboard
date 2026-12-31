@@ -44,6 +44,55 @@ def _nearest_rank(values: list[float], percentile: int) -> float | None:
     return ordered[rank - 1]
 
 
+def _inflight_profile(
+    observations: list[Observation], *, warmup_ended_at: datetime, run_ended_at: datetime
+) -> dict[str, int | float]:
+    """Measure half-open attempt intervals over the declared steady window.
+
+    Attempts occupy ``[started_at, completed_at)``; an attempt without a
+    completion occupies through ``run_ended_at``. Events at an equal instant
+    are applied as one net change, so zero-duration attempts add no occupancy.
+    """
+    start = warmup_ended_at
+    end = run_ended_at
+    duration = (end - start).total_seconds()
+    events: dict[datetime, int] = {start: 0, end: 0}
+    carryover = 0
+    unfinished = 0
+    for item in observations:
+        began = item.started_at
+        if began is None:
+            continue
+        completed = item.completed_at
+        if began < start and (completed is None or completed > start):
+            carryover += 1
+        if completed is None or completed > end:
+            unfinished += 1
+        left = max(began, start)
+        right = min(completed if completed is not None else end, end)
+        if left < right:
+            events[left] = events.get(left, 0) + 1
+            events[right] = events.get(right, 0) - 1
+
+    active = 0
+    peak = 0
+    area = 0.0
+    previous = start
+    for timestamp in sorted(events):
+        area += active * (timestamp - previous).total_seconds()
+        active += events[timestamp]
+        peak = max(peak, active)
+        previous = timestamp
+    mean = area / duration if duration else 0.0
+    return {
+        "steady_interval_seconds": duration,
+        "peak_concurrency": peak,
+        "time_weighted_mean_concurrency": mean,
+        "carryover_at_start": carryover,
+        "unfinished_at_end": unfinished,
+    }
+
+
 def summarize_run(
     observations: list[Observation] | tuple[Observation, ...],
     *,
@@ -136,6 +185,14 @@ def summarize_run(
         "completed": len(completed),
         "not_started": len(measured) - len(started),
         "outstanding": len(started) - len(completed),
+        "inflight_profile": {
+            **_inflight_profile(
+                [item for item in observations if item.offered_at <= run_ended_at],
+                warmup_ended_at=warmup_ended_at,
+                run_ended_at=run_ended_at,
+            ),
+            "not_started_offers": sum(item.started_at is None for item in measured),
+        },
         "outcomes": outcome_counts,
         "scheduling_lag_ms": {
             "sample_count": len(scheduling_lag),

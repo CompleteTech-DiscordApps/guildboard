@@ -1,4 +1,5 @@
 """Offline recipient accounting for synthetic T12 fanout trials."""
+import time
 import unittest
 
 from scripts.verification.t12_peer_delivery_matrix import analyze_peer_delivery
@@ -71,11 +72,29 @@ class PeerDeliveryMatrixTests(unittest.TestCase):
             projection("g", "b", "l", 3, "peer", "h3", "snapshot"),
         ]
         result = analyze_peer_delivery(accepted, observed)
-        self.assertEqual([x["revision"] for x in result["missing"]], [2])
+        self.assertEqual([x["revision"] for x in result["missing"]], [2, 3])
         self.assertEqual(len(result["snapshot_catchup"]), 1)
         catchup = result["snapshot_catchup"][0]
         self.assertEqual((catchup["missed_revision"], catchup["snapshot_revision"]), (2, 3))
+        self.assertEqual(result["summary"]["missing"], 2)
+
+    def test_snapshot_at_expected_revision_does_not_clear_live_delivery(self):
+        result = analyze_peer_delivery(
+            [revision("g", "b", "l", 1, ["peer"], "h1")],
+            [projection("g", "b", "l", 1, "peer", "h1", "snapshot")],
+        )
+        self.assertEqual(result["summary"]["observed"], 0)
         self.assertEqual(result["summary"]["missing"], 1)
+        self.assertEqual(result["snapshot_catchup"], [])
+
+    def test_missing_delivery_accounting_scales_without_snapshot_observations(self):
+        accepted = [revision("g", "b", "l", number, ["peer"], f"h{number}")
+                    for number in range(1, 5001)]
+        started = time.perf_counter()
+        result = analyze_peer_delivery(accepted, [])
+        elapsed = time.perf_counter() - started
+        self.assertEqual(result["summary"]["missing"], 5000)
+        self.assertLess(elapsed, 2.5)
 
     def test_repeated_emission_and_unexpected_recipient_are_distinct(self):
         accepted = [revision("g", "b", "l", 1, ["expected"], "h1")]

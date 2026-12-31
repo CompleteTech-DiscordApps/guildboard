@@ -3,6 +3,7 @@
 This module compares fixture records only. It does not infer recipient
 eligibility, implement a delivery policy, or measure delivery timing or bytes.
 """
+from bisect import bisect_right
 from collections import Counter, defaultdict
 
 
@@ -59,7 +60,6 @@ def analyze_peer_delivery(accepted_revisions, observed_projections,
     missing eligibility evidence are returned as separate, unchanged inventories.
     """
     accepted = {}
-    accepted_by_scope = defaultdict(dict)
     expected_pairs = set()
     for row in accepted_revisions:
         if not isinstance(row, dict):
@@ -82,7 +82,6 @@ def analyze_peer_delivery(accepted_revisions, observed_projections,
                       "state_hash": state_hash,
                       "expected_recipients": tuple(recipients)}
         accepted[key] = normalized
-        accepted_by_scope[scope][revision] = normalized
         expected_pairs.update((*key, peer) for peer in recipients)
 
     projections = []
@@ -104,6 +103,7 @@ def analyze_peer_delivery(accepted_revisions, observed_projections,
     unexpected = []
     hash_mismatch = []
     valid_projection_by_pair = defaultdict(list)
+    snapshots_by_scope_peer = defaultdict(set)
     for projection in projections:
         scope = projection["scope"]
         revision = projection["revision"]
@@ -123,14 +123,24 @@ def analyze_peer_delivery(accepted_revisions, observed_projections,
                                   "connection_instance": peer})
             continue
         valid_projection_by_pair[pair].append(projection)
+        if projection["kind"] == "snapshot":
+            snapshots_by_scope_peer[(scope, peer)].add(revision)
+
+    snapshots_by_scope_peer = {
+        key: sorted(revisions)
+        for key, revisions in snapshots_by_scope_peer.items()
+    }
 
     missing = []
     snapshot_catchup = []
     observed_pairs = set()
     for pair in sorted(expected_pairs):
         guild, board, lineage, revision, peer = pair
-        matching = valid_projection_by_pair.get(pair, ())
-        if matching:
+        matching_live = any(
+            projection["kind"] == "live"
+            for projection in valid_projection_by_pair.get(pair, ())
+        )
+        if matching_live:
             observed_pairs.add(pair)
             repeat_count = max(0, emissions[pair] - 1)
             if repeat_count:
@@ -140,17 +150,11 @@ def analyze_peer_delivery(accepted_revisions, observed_projections,
         missing.append({"guild_id": guild, "board_id": board,
                         "lineage_id": lineage, "revision": revision,
                         "connection_instance": peer})
-        later = accepted_by_scope[(guild, board, lineage)]
-        correct_snapshots = [
-            snapshot_revision
-            for snapshot_revision in later
-            if snapshot_revision > revision
-            and any(item["kind"] == "snapshot"
-                    for item in valid_projection_by_pair.get(
-                        (guild, board, lineage, snapshot_revision, peer), ()))
-        ]
-        if correct_snapshots:
-            snapshot_revision = min(correct_snapshots)
+        snapshot_revisions = snapshots_by_scope_peer.get(
+            ((guild, board, lineage), peer), ())
+        next_snapshot = bisect_right(snapshot_revisions, revision)
+        if next_snapshot < len(snapshot_revisions):
+            snapshot_revision = snapshot_revisions[next_snapshot]
             snapshot_catchup.append({"guild_id": guild, "board_id": board,
                                     "lineage_id": lineage,
                                     "missed_revision": revision,
