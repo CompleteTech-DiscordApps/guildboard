@@ -28,6 +28,16 @@ raise SystemExit(0 if result.wasSuccessful() else 1)
 """
 
 
+def has_discoverable_tests(directory: Path) -> bool:
+    for child in directory.iterdir():
+        if child.is_file() and child.name.startswith("test") and child.suffix == ".py":
+            return True
+        if child.is_dir() and (child / "__init__.py").is_file():
+            if has_discoverable_tests(child):
+                return True
+    return False
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -43,12 +53,18 @@ def main(argv: list[str] | None = None) -> int:
         metavar="DIRECTORY",
         help="suite directory relative to --root; may be repeated",
     )
+    parser.add_argument(
+        "--check-inventory",
+        action="store_true",
+        help="require configured research-fixtures suites to match discoverable suites",
+    )
     args = parser.parse_args(argv)
     root = args.root.resolve()
     if not root.is_dir():
         parser.error(f"repository root is not a directory: {root}")
 
     suites: list[Path] = []
+    seen: set[Path] = set()
     for value in args.suite:
         candidate = (root / value).resolve()
         try:
@@ -59,7 +75,42 @@ def main(argv: list[str] | None = None) -> int:
         if not candidate.is_dir():
             print(f"error: suite directory is missing: {value}", file=sys.stderr)
             return 2
+        if candidate in seen:
+            print(f"error: duplicate suite: {value}", file=sys.stderr)
+            return 2
+        seen.add(candidate)
         suites.append(candidate)
+
+    if args.check_inventory:
+        fixture_root = (root / "research-fixtures").resolve()
+        configured: set[Path] = set()
+        for suite in suites:
+            try:
+                suite.relative_to(fixture_root)
+            except ValueError:
+                continue
+            configured.add(suite)
+        discoverable = {
+            directory.resolve()
+            for directory in fixture_root.iterdir()
+            if directory.is_dir()
+            and has_discoverable_tests(directory)
+        } if fixture_root.is_dir() else set()
+        missing = sorted(path.relative_to(root).as_posix() for path in discoverable - configured)
+        stale = sorted(path.relative_to(root).as_posix() for path in configured - discoverable)
+        if missing or stale:
+            details = []
+            if missing:
+                details.append("unconfigured: " + ", ".join(missing))
+            if stale:
+                details.append("not discoverable: " + ", ".join(stale))
+            print(
+                "error: research fixture suite inventory mismatch ("
+                + "; ".join(details)
+                + ")",
+                file=sys.stderr,
+            )
+            return 2
 
     status = 0
     for suite in suites:

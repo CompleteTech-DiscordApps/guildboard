@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { previewPathReversal } from './path-reversal.mjs';
+import { previewPathVertexEdit } from './path-anchors.mjs';
 
 function path(overrides = {}) {
   return {
@@ -86,6 +87,102 @@ test('reverses line endpoints too and handles omitted decorations', () => {
   closePoints(sceneVertices(result.element), [...before].reverse());
   assert.equal(result.element.startArrowhead, 'diamond');
   assert.equal(result.element.endArrowhead, undefined);
+});
+
+test('detaches mutable decorations and refuses sparse, invalid-option, and overflowing inputs safely', () => {
+  const original = path({
+    startArrowhead: { kind: 'start', data: { marker: ['a'] } },
+    endArrowhead: { kind: 'end', data: { marker: ['b'] } },
+  });
+  const snapshot = structuredClone(original);
+  const result = previewPathReversal(original);
+  assert.equal(result.supported, true);
+  assert.notEqual(result.element.startArrowhead, original.endArrowhead);
+  assert.notEqual(result.element.startArrowhead.data, original.endArrowhead.data);
+  result.element.startArrowhead.data.marker.push('preview');
+  assert.deepEqual(original, snapshot);
+
+  const sparse = path({ points: new Array(2) });
+  const sparseSnapshot = structuredClone(sparse);
+  assert.doesNotThrow(() => {
+    assert.deepEqual(previewPathReversal(sparse), { supported: false, reason: 'invalid-geometry' });
+  });
+  assert.deepEqual(sparse, sparseSnapshot);
+
+  for (const options of [null, [], 42]) {
+    assert.doesNotThrow(() => {
+      assert.deepEqual(previewPathReversal(path(), options), { supported: false, reason: 'invalid-options' });
+    });
+  }
+
+  const overflowing = path({
+    x: Number.MAX_VALUE,
+    width: Number.MAX_VALUE,
+    points: [{ x: 0, y: 0 }, { x: Number.MAX_VALUE, y: 10 }],
+  });
+  const overflowingSnapshot = structuredClone(overflowing);
+  assert.doesNotThrow(() => {
+    assert.deepEqual(previewPathReversal(overflowing), { supported: false, reason: 'invalid-geometry' });
+  });
+  assert.deepEqual(overflowing, overflowingSnapshot);
+});
+
+test('edited rotated arrows keep intended world vertices through two reversals', () => {
+  const original = path({
+    x: -8, y: 13, width: 18, height: 12, angle: Math.PI / 5,
+    points: [{ x: 0, y: 0 }, { x: 8, y: 12 }, { x: 18, y: 4 }],
+  });
+  const snapshot = structuredClone(original);
+  const initialWorld = sceneVertices(original);
+  const editedWorld = [initialWorld[0], { x: -4.25, y: 32.5 }, initialWorld[2]];
+  const edited = previewPathVertexEdit(original, { kind: 'move', index: 1, point: editedWorld[1] });
+  assert.equal(edited.supported, true);
+  closePoints(sceneVertices(edited.element), editedWorld);
+
+  const once = previewPathReversal(edited.element);
+  assert.equal(once.supported, true);
+  closePoints(sceneVertices(once.element), [...editedWorld].reverse());
+  const twice = previewPathReversal(once.element);
+  assert.equal(twice.supported, true);
+  closePoints(sceneVertices(twice.element), editedWorld);
+  assert.equal(twice.element.angle, original.angle);
+  assert.equal(twice.element.startArrowhead, original.startArrowhead);
+  assert.equal(twice.element.endArrowhead, original.endArrowhead);
+  assert.deepEqual(original, snapshot);
+});
+
+test('insert and removal preserve repeated and flat-segment scene vertices on reversal', () => {
+  const original = path({
+    x: 6, y: -11, width: 16, height: 0, angle: -Math.PI / 6,
+    points: [{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 8, y: 0 }, { x: 16, y: 0 }],
+  });
+  const snapshot = structuredClone(original);
+  const initialWorld = sceneVertices(original);
+  const insertedWorldPoint = { x: 13.75, y: -2.5 };
+  const insertedExpected = [initialWorld[0], initialWorld[1], insertedWorldPoint, initialWorld[2], initialWorld[3]];
+  const inserted = previewPathVertexEdit(original, {
+    kind: 'insert', index: 2, point: insertedWorldPoint,
+  });
+  assert.equal(inserted.supported, true);
+  closePoints(sceneVertices(inserted.element), insertedExpected);
+  const insertedOnce = previewPathReversal(inserted.element);
+  assert.equal(insertedOnce.supported, true);
+  closePoints(sceneVertices(insertedOnce.element), [...insertedExpected].reverse());
+  const insertedTwice = previewPathReversal(insertedOnce.element);
+  assert.equal(insertedTwice.supported, true);
+  closePoints(sceneVertices(insertedTwice.element), insertedExpected);
+
+  const removedExpected = [initialWorld[0], initialWorld[2], initialWorld[3]];
+  const removed = previewPathVertexEdit(original, { kind: 'remove', index: 1 });
+  assert.equal(removed.supported, true);
+  closePoints(sceneVertices(removed.element), removedExpected);
+  const removedOnce = previewPathReversal(removed.element);
+  assert.equal(removedOnce.supported, true);
+  closePoints(sceneVertices(removedOnce.element), [...removedExpected].reverse());
+  const removedTwice = previewPathReversal(removedOnce.element);
+  assert.equal(removedTwice.supported, true);
+  closePoints(sceneVertices(removedTwice.element), removedExpected);
+  assert.deepEqual(original, snapshot);
 });
 
 test('refuses bound, unsupported, malformed, inconsistent, and over-budget paths', () => {
