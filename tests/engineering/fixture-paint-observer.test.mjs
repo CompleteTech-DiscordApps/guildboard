@@ -52,6 +52,35 @@ test("identical delivery timestamps preserve insertion order and drain removes q
   observer.disconnect();
 });
 
+test("buffered subscriptions replay only retained entries whose delivery fired", async () => {
+  const clock = createTestClock({ initialTime: 0 });
+  const observer = createFixturePaintObserver(clock);
+  const early = [];
+  const late = [];
+  observer.mark("future", 1, 50);
+  observer.subscribe("mark", (entries) => early.push(...entries), { buffered: true });
+
+  await clock.advanceByAsync(10);
+  observer.subscribe("mark", (entries) => late.push(...entries), { buffered: true });
+  await clock.advanceByAsync(39);
+  assert.deepEqual(early, []);
+  assert.deepEqual(late, []);
+  await clock.advanceByAsync(1);
+  assert.deepEqual(early.map(({ name }) => name), ["future"]);
+  assert.deepEqual(late.map(({ name }) => name), ["future"]);
+  await clock.advanceByAsync(0);
+  assert.deepEqual(early.map(({ name }) => name), ["future"]);
+  assert.deepEqual(late.map(({ name }) => name), ["future"]);
+
+  observer.mark("drained", 2, 100);
+  assert.deepEqual(observer.drain().map(({ name }) => name), ["drained"]);
+  const afterDrain = [];
+  observer.subscribe("mark", (entries) => afterDrain.push(...entries), { buffered: true });
+  await clock.advanceByAsync(50);
+  assert.deepEqual(afterDrain.map(({ name }) => name), ["future"]);
+  observer.disconnect();
+});
+
 test("clearing retained history does not cancel pending callbacks and history stays bounded", async () => {
   const clock = createTestClock({ initialTime: 0 });
   const observer = createFixturePaintObserver(clock, { maxEntries: 2 });

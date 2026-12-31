@@ -39,6 +39,7 @@ export function createFixturePaintObserver(clock, options = undefined) {
   }
 
   let retained = [];
+  const deliveredEntries = new Set();
   let dropped = 0;
   let nextSequence = 0;
   let disconnected = false;
@@ -49,7 +50,7 @@ export function createFixturePaintObserver(clock, options = undefined) {
   function addRetained(entry) {
     retained.push(entry);
     if (retained.length > maxEntries) {
-      retained.shift();
+      deliveredEntries.delete(retained.shift());
       dropped += 1;
     }
   }
@@ -82,6 +83,7 @@ export function createFixturePaintObserver(clock, options = undefined) {
       deliveryTimers.delete(timer);
       pendingEntries.delete(timer);
       if (disconnected) return;
+      if (retained.includes(entry)) deliveredEntries.add(entry);
       for (const subscription of subscriptions) {
         if (!subscription.disconnected && subscription.type === type) {
           subscription.queue.push(entry);
@@ -127,7 +129,7 @@ export function createFixturePaintObserver(clock, options = undefined) {
       const subscription = { type, callback, queue: [], disconnected: false, timer: undefined };
       subscriptions.add(subscription);
       if (config.buffered) {
-        subscription.queue.push(...retained.filter((entry) => entry.entryType === type));
+        subscription.queue.push(...retained.filter((entry) => entry.entryType === type && deliveredEntries.has(entry)));
         if (subscription.queue.length > 0) schedule(subscription, 0);
       }
       return Object.freeze({
@@ -141,6 +143,7 @@ export function createFixturePaintObserver(clock, options = undefined) {
     },
     clearEntries() {
       retained = [];
+      deliveredEntries.clear();
     },
     drain() {
       const entries = [...pendingEntries.values()];
