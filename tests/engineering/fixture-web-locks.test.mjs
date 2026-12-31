@@ -97,7 +97,9 @@ test("queued cancellation removes only that request and the next waiter proceeds
   const entered = [];
   const held = manager.request("x", () => gate.promise);
   await tick();
-  const cancelled = manager.request("x", { signal: controller.signal }, () => entered.push("cancelled"));
+  const cancelled = manager.request("x", { signal: controller.signal }, () =>
+    entered.push("cancelled"),
+  );
   const next = manager.request("x", () => entered.push("next"));
   assert.equal(manager.pendingCount("x"), 2);
   controller.abort();
@@ -152,11 +154,44 @@ test("reentrant requests reuse the callback ownership and release after nested c
   await manager.teardown();
 });
 
+test("async work scheduled by a settled callback queues behind the current holder", async () => {
+  const manager = createWebLockManager();
+  const currentGate = deferred();
+  const timerRequested = deferred();
+  const order = [];
+  let timerRequest;
+  await manager.request("x", () => {
+    setTimeout(() => {
+      order.push("timer-request");
+      timerRequest = manager.request("x", () => order.push("timer-critical-section"));
+      timerRequested.resolve();
+    }, 0);
+  });
+  const current = manager.request("x", async () => {
+    order.push("current-enter");
+    await currentGate.promise;
+    order.push("current-leave");
+  });
+  await timerRequested.promise;
+  await tick();
+  assert.deepEqual(order, ["current-enter", "timer-request"]);
+  assert.equal(manager.pendingCount("x"), 1);
+
+  currentGate.resolve();
+  await Promise.all([current, timerRequest]);
+  assert.deepEqual(order, [
+    "current-enter",
+    "timer-request",
+    "current-leave",
+    "timer-critical-section",
+  ]);
+  await manager.teardown();
+});
+
 test("a shared owner cannot reenter as exclusive", async () => {
   const manager = createWebLockManager();
   await assert.rejects(
-    manager.request("x", { mode: "shared" }, () =>
-      manager.request("x", async () => "unreachable")),
+    manager.request("x", { mode: "shared" }, () => manager.request("x", async () => "unreachable")),
     { name: "TypeError" },
   );
   await manager.teardown();
@@ -193,7 +228,10 @@ test("teardown rejects queued work, starts no new callbacks, and rejects later r
   await manager.teardown();
   await assert.rejects(queuedA, { name: "AbortError" });
   await assert.rejects(queuedB, { name: "AbortError" });
-  await assert.rejects(manager.request("x", () => entered.push("late")), { name: "AbortError" });
+  await assert.rejects(
+    manager.request("x", () => entered.push("late")),
+    { name: "AbortError" },
+  );
   assert.deepEqual(entered, []);
   assert.equal(manager.pendingCount(), 0);
   gate.resolve();
@@ -224,7 +262,6 @@ test("queue capacity is bounded and refused enqueue has no callback side effect"
   assert.equal(queuedRan, true);
   await manager.teardown();
 });
-
 
 test("reentrant context does not cross manager instances", async () => {
   const left = createWebLockManager();

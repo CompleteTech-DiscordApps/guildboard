@@ -65,7 +65,7 @@ export function createWebLockManager({ maxPending = 64 } = {}) {
   function stateFor(name, create = false) {
     let state = locks.get(name);
     if (!state && create) {
-      state = { readers: 0, writer: false, queue: [] };
+      state = { readers: 0, writer: false, queue: [], ownerTokens: new Set() };
       locks.set(name, state);
     }
     return state;
@@ -82,6 +82,14 @@ export function createWebLockManager({ maxPending = 64 } = {}) {
     else state.writer = false;
     pump(name, state);
     maybeDelete(name, state);
+  }
+
+  function releaseRoot(name, state, root, mode) {
+    if (root.released) return;
+    root.settled = true;
+    if ([...state.ownerTokens].some((token) => token.root === root)) return;
+    root.released = true;
+    release(name, state, root.mode ?? mode);
   }
 
   function settleQueued(entry, error) {
@@ -107,16 +115,33 @@ export function createWebLockManager({ maxPending = 64 } = {}) {
       entry.onAbort = undefined;
     }
     const parent = ownership.getStore();
+    const root = entry.reentrant
+      ? parent.get(name).token.root
+      : { mode, settled: false, released: false };
+    const token = { live: true, root };
+    state.ownerTokens.add(token);
     const scope = new Map(parent ?? []);
-    scope.set(name, parent?.get(name) === "exclusive" || mode === "exclusive" ? "exclusive" : "shared");
+    scope.set(name, {
+      mode: parent?.get(name)?.mode === "exclusive" || mode === "exclusive" ? "exclusive" : "shared",
+      token,
+    });
+    const finish = () => {
+      token.live = false;
+      state.ownerTokens.delete(token);
+      if (root.settled && ![...state.ownerTokens].some((owner) => owner.root === root)) {
+        releaseRoot(name, state, root, mode);
+      }
+    };
     Promise.resolve().then(() => ownership.run(scope, () => entry.callback(lockValue))).then(
       (value) => {
+        finish();
         entry.resolve(value);
-        if (!entry.reentrant) release(name, state, mode);
+        if (!entry.reentrant) releaseRoot(name, state, root, mode);
       },
       (error) => {
+        finish();
         entry.reject(error);
-        if (!entry.reentrant) release(name, state, mode);
+        if (!entry.reentrant) releaseRoot(name, state, root, mode);
       },
     );
   }
@@ -158,13 +183,14 @@ export function createWebLockManager({ maxPending = 64 } = {}) {
     if (signal?.aborted) return Promise.reject(abortError());
 
     const parent = ownership.getStore();
-    const ownedMode = parent?.get(name);
-    if (ownedMode) {
-      if (ownedMode === "shared" && mode === "exclusive") {
+    const owner = parent?.get(name);
+    const ownedState = stateFor(name);
+    if (owner?.token.live && ownedState?.ownerTokens.has(owner.token)) {
+      if (owner.mode === "shared" && mode === "exclusive") {
         return Promise.reject(new TypeError("A shared lock cannot be reentered as exclusive"));
       }
       return new Promise((resolve, reject) => {
-        invoke(name, stateFor(name, true), {
+        invoke(name, ownedState, {
           callback: parsed.callback,
           resolve,
           reject,
