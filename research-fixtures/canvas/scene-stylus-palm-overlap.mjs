@@ -86,21 +86,22 @@ export function evaluateStylusTrace(input, limits = {}) {
   const activeById = new Map();
   const generations = new Map();
   const contacts = [];
-  const strokes = new Map();
+  const strokes = new Set();
   const activeStrokeIds = new Set();
-  for (const observation of pointerObservations) {
+  for (const [observationIndex, observation] of pointerObservations.entries()) {
     const active = activeById.get(observation.id);
     if (observation.phase === 'down') {
       if (active) throw new TypeError(`pointer ${observation.id} is already active`);
       const generation = (generations.get(observation.id) ?? 0) + 1;
       generations.set(observation.id, generation);
-      const contact = {id: observation.id, generation, kind: observation.kind, start: observation.at, end: null, status: 'open', strokeId: null};
+      const contact = {id: observation.id, generation, kind: observation.kind, start: observation.at, end: null,
+        startOrder: observationIndex, endOrder: null, status: 'open', strokeId: null};
       if (observation.kind === 'pen') {
         if (typeof observation.strokeId !== 'string' || observation.strokeId.length === 0 || activeStrokeIds.has(observation.strokeId)) {
           throw new TypeError('each pen down needs a nonempty inactive strokeId');
         }
         contact.strokeId = observation.strokeId;
-        if (!strokes.has(observation.strokeId)) strokes.set(observation.strokeId, {start: observation.at, end: null});
+        strokes.add(observation.strokeId);
         activeStrokeIds.add(observation.strokeId);
       }
       contacts.push(contact);
@@ -111,9 +112,9 @@ export function evaluateStylusTrace(input, limits = {}) {
     if (active.kind !== observation.kind) throw new TypeError(`pointer ${observation.id} changed kind during a contact`);
     if (observation.phase === 'up' || observation.phase === 'cancel') {
       active.end = observation.at;
+      active.endOrder = observationIndex;
       active.status = observation.phase === 'up' ? 'completed' : 'cancelled';
       if (active.strokeId) {
-        strokes.get(active.strokeId).end = observation.at;
         activeStrokeIds.delete(active.strokeId);
       }
       activeById.delete(observation.id);
@@ -122,10 +123,12 @@ export function evaluateStylusTrace(input, limits = {}) {
 
   for (const contact of contacts) {
     if (contact.kind !== 'touch') continue;
-    for (const [strokeId, stroke] of strokes) {
-      const start = Math.max(contact.start, stroke.start);
-      const end = Math.min(contact.end ?? Infinity, stroke.end ?? Infinity);
-      if (start <= end) add({type: 'secondary-contact-overlap', strokeId, pointerId: contact.id,
+    for (const pen of contacts) {
+      if (pen.kind !== 'pen' || pen.startOrder >= (contact.endOrder ?? Infinity) ||
+          contact.startOrder >= (pen.endOrder ?? Infinity)) continue;
+      const start = Math.max(contact.start, pen.start);
+      const end = Math.min(contact.end ?? Infinity, pen.end ?? Infinity);
+      add({type: 'secondary-contact-overlap', strokeId: pen.strokeId, pointerId: contact.id,
         contactGeneration: contact.generation, overlapStart: start, overlapEnd: Number.isFinite(end) ? end : null});
     }
   }
@@ -151,8 +154,7 @@ export function evaluateStylusTrace(input, limits = {}) {
 
   const incompleteSources = Object.entries(coverage).filter(([, complete]) => !complete).map(([source]) => source);
   const incomplete = incompleteSources.length > 0 || diagnosticOverflow ||
-    contacts.some(contact => contact.status === 'open') ||
-    [...strokes.values()].some(stroke => stroke.end === null);
+    contacts.some(contact => contact.status === 'open');
   if (diagnosticOverflow) add({type: 'diagnostic-overflow', maxDiagnostics});
   return {
     status: incomplete ? 'incomplete' : diagnostics.length === 0 ? 'clean' : 'findings',

@@ -24,6 +24,33 @@ test('reports overlapping fingers as separate contact epochs', () => {
   assert.deepEqual(result.diagnostics.filter(d => d.type === 'secondary-contact-overlap').map(d => d.pointerId), [2, 3]);
 });
 
+test('checks overlap against each resumed pen contact epoch', () => {
+  const gap = evaluateStylusTrace(empty({pointerObservations: [
+    down(1, 1, 'pen', 'stroke-a'), end(2, 1, 'pen', 'cancel'),
+    down(3, 2, 'touch'), end(4, 2, 'touch'),
+    down(5, 1, 'pen', 'stroke-a'), end(6, 1, 'pen'),
+  ]}));
+  assert.equal(gap.status, 'clean');
+  assert.equal(gap.strokeCount, 1);
+
+  const resumed = evaluateStylusTrace(empty({pointerObservations: [
+    down(1, 1, 'pen', 'stroke-a'), end(2, 1, 'pen', 'cancel'),
+    down(5, 1, 'pen', 'stroke-a'), down(6, 2, 'touch'), end(7, 2, 'touch'),
+  ]}));
+  assert.equal(resumed.status, 'incomplete');
+  assert.deepEqual(resumed.diagnostics.filter(d => d.type === 'secondary-contact-overlap').map(d =>
+    [d.strokeId, d.pointerId, d.overlapStart, d.overlapEnd]), [['stroke-a', 2, 6, 7]]);
+});
+
+test('keeps observation order for contacts that meet at the same timestamp', () => {
+  const result = evaluateStylusTrace(empty({pointerObservations: [
+    down(1, 1, 'pen', 'stroke-a'), end(2, 1, 'pen'),
+    down(2, 2, 'touch'), end(3, 2, 'touch'),
+  ]}));
+  assert.equal(result.status, 'clean');
+  assert.deepEqual(result.diagnostics, []);
+});
+
 test('treats pointer id reuse after cancellation as a new contact generation', () => {
   const result = evaluateStylusTrace(empty({pointerObservations: [
     down(1, 7, 'touch'), end(2, 7, 'touch', 'cancel'), down(3, 7, 'touch'), end(4, 7, 'touch'),
