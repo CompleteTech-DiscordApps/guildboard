@@ -69,6 +69,22 @@ class TelemetryHandoffTests(unittest.TestCase):
         self.assertNotIn("The alert was delivered", normalized)
         self.assertNotIn("An operator acknowledged the alert", normalized)
 
+    def test_adr_approval_status_is_described_accurately(self):
+        adr = (ROOT / "docs/adr/0302-observability-backup-and-recovery.md").read_text(encoding="utf-8")
+        normalized = " ".join(self.guide.split())
+        self.assertIn("Status: proposed", adr)
+        adr_normalized = " ".join(adr.split())
+        self.assertIn(
+            "No independent SRE, T9 Security, T5 Data, T10 Platform or maintainer (`@CompleteDotTech`) review or approval has occurred yet",
+            adr_normalized,
+        )
+        self.assertIn(
+            "The proposed design and its production obligations are recorded in [ADR 0302]",
+            normalized,
+        )
+        self.assertIn("ADR remains proposed and records no maintainer approval yet", normalized)
+        self.assertNotIn("maintainer-selected design", normalized)
+
 
 if __name__ == "__main__":
     unittest.main()

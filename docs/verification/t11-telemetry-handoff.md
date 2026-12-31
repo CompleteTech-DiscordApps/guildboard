@@ -126,9 +126,9 @@ Observer and timestamp:
 The source-level contracts are implemented in `apps/api/src/operational-logs.ts`,
 `operational-log-reporter.ts`, `operational-metrics.ts`,
 `operational-metric-recorder.ts`, and `telemetry.ts`. Their engineering tests
-are named above. The maintainer-selected design and its production obligations
-are recorded in [ADR 0302](../adr/0302-observability-backup-and-recovery.md);
-that ADR remains proposed. The API foundation does not select an approved
+are named above. The proposed design and its production obligations are
+recorded in [ADR 0302](../adr/0302-observability-backup-and-recovery.md); that
+ADR remains proposed and records no maintainer approval yet. The API foundation does not select an approved
 production monitoring provider or prove deployed collection.
 
 No live application event, collector receipt, alert, responder acknowledgement,
