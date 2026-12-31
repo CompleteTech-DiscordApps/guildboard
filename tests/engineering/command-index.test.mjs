@@ -3,7 +3,10 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { generateIndex, replaceGeneratedSection } from "../../scripts/engineering/command-index.mjs";
+import {
+  generateIndex,
+  replaceGeneratedSection,
+} from "../../scripts/engineering/command-index.mjs";
 
 function fixture(t) {
   const root = mkdtempSync(path.join(os.tmpdir(), "guildboard-command-index-"));
@@ -46,8 +49,14 @@ test("sorts packages and scripts deterministically and labels isolated packages"
   const output = generateIndex(root);
   assert.ok(output.indexOf("| Root | root | a |") < output.indexOf("| Root | root | z |"));
   assert.ok(output.indexOf("a-package") < output.indexOf("z-package"));
-  assert.match(output, /\| Isolated package \| database-isolated \| migrate \| npm --prefix database run migrate \|/);
-  assert.match(output, /\| Isolated package \| canvas-isolated \| probe \| npm --prefix research-fixtures\/canvas run probe \|/);
+  assert.match(
+    output,
+    /\| Isolated package \| database-isolated \| migrate \| npm --prefix database run migrate \|/,
+  );
+  assert.match(
+    output,
+    /\| Isolated package \| canvas-isolated \| probe \| npm --prefix research-fixtures\/canvas run probe \|/,
+  );
   assert.equal(generateIndex(root), output);
 });
 
@@ -67,7 +76,25 @@ test("does not invoke manifest command strings while generating an index", (t) =
 
 test("check replacement requires one marker pair and preserves surrounding text", () => {
   const generated = "<!-- command-index:start -->\nindex\n<!-- command-index:end -->";
-  assert.equal(replaceGeneratedSection(`before\n${generated}\nafter`, generated), `before\n${generated}\nafter`);
+  assert.equal(
+    replaceGeneratedSection(`before\n${generated}\nafter`, generated),
+    `before\n${generated}\nafter`,
+  );
   assert.throws(() => replaceGeneratedSection("missing", generated), /exactly one/);
-  assert.throws(() => replaceGeneratedSection(`${generated}\n${generated}`, generated), /exactly one/);
+  assert.throws(
+    () => replaceGeneratedSection(`${generated}\n${generated}`, generated),
+    /exactly one/,
+  );
+});
+
+test("documents that the network probe uses loopback fixtures and can run offline", () => {
+  const page = readFileSync("docs/verification/local-command-index.md", "utf8");
+  assert.match(
+    page,
+    /probe:network` runs the managed browser against two loopback fixture servers/,
+  );
+  assert.match(
+    page,
+    /makes no external\s+network requests, so it can run offline once Chromium\s+is installed/,
+  );
 });

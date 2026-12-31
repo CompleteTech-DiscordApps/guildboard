@@ -73,9 +73,10 @@ or through `CHROME_BIN`; database-specific integration scenarios need the
 disposable engine setup documented in `database/README.md`. The database
 `migrate` command and `test:engine` need an explicitly configured isolated SQL
 instance and appropriate fixture credentials; never point them at a shared or
-production database. The canvas `probe` uses the installed browser fixture,
-while `probe:network` performs external network probes and is outside an
-offline-only run. Read each package's setup instructions before selecting those
+production database. The canvas `probe` uses the installed browser fixture.
+`probe:network` runs the managed browser against two loopback fixture servers
+only and makes no external network requests, so it can run offline once Chromium
+is installed. Read each package's setup instructions before selecting those
 examples.
 
 The generated block is checked without executing any manifest script:

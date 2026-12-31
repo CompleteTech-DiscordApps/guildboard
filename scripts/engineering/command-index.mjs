@@ -92,7 +92,9 @@ export function generateIndex(root = ROOT) {
       throw new Error(`Missing package identity in ${entry.path}`);
     }
     if (identities.has(name)) {
-      throw new Error(`Duplicate package identity ${name}: ${identities.get(name)} and ${entry.path}`);
+      throw new Error(
+        `Duplicate package identity ${name}: ${identities.get(name)} and ${entry.path}`,
+      );
     }
     identities.set(name, entry.path);
   }
@@ -100,14 +102,21 @@ export function generateIndex(root = ROOT) {
   const rows = [];
   const rootScripts = scriptMap(rootEntry.manifest, rootEntry.path);
   for (const name of Object.keys(rootScripts).sort()) {
-    rows.push(["Root", rootEntry.manifest.name, name,
-      invocation("root", rootEntry.path, rootEntry.manifest.name, name)]);
+    rows.push([
+      "Root",
+      rootEntry.manifest.name,
+      name,
+      invocation("root", rootEntry.path, rootEntry.manifest.name, name),
+    ]);
   }
   const packages = manifests
     .filter(({ path }) => path !== "package.json")
     .map((entry) => ({ ...entry, kind: workspaceSet.has(entry.path) ? "workspace" : "isolated" }))
-    .filter(({ kind, path }) => kind === "workspace" ||
-      ["database/package.json", "research-fixtures/canvas/package.json"].includes(path))
+    .filter(
+      ({ kind, path }) =>
+        kind === "workspace" ||
+        ["database/package.json", "research-fixtures/canvas/package.json"].includes(path),
+    )
     .sort((a, b) => {
       const kindOrder = (a.kind === "workspace" ? 0 : 1) - (b.kind === "workspace" ? 0 : 1);
       return kindOrder || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
@@ -116,8 +125,12 @@ export function generateIndex(root = ROOT) {
     const scope = entry.kind === "workspace" ? "Workspace" : "Isolated package";
     const scripts = scriptMap(entry.manifest, entry.path);
     for (const name of Object.keys(scripts).sort()) {
-      rows.push([scope, entry.manifest.name, name,
-        invocation(entry.kind, entry.path, entry.manifest.name, name)]);
+      rows.push([
+        scope,
+        entry.manifest.name,
+        name,
+        invocation(entry.kind, entry.path, entry.manifest.name, name),
+      ]);
     }
   }
 
@@ -134,9 +147,15 @@ export function generateIndex(root = ROOT) {
 export function replaceGeneratedSection(markdown, generated) {
   const startAt = markdown.indexOf(START);
   const endAt = markdown.indexOf(END);
-  if (startAt < 0 || endAt < startAt || markdown.indexOf(START, startAt + START.length) >= 0 ||
-      markdown.indexOf(END, endAt + END.length) >= 0) {
-    throw new Error("Companion page must contain exactly one well-formed command-index marker pair");
+  if (
+    startAt < 0 ||
+    endAt < startAt ||
+    markdown.indexOf(START, startAt + START.length) >= 0 ||
+    markdown.indexOf(END, endAt + END.length) >= 0
+  ) {
+    throw new Error(
+      "Companion page must contain exactly one well-formed command-index marker pair",
+    );
   }
   return `${markdown.slice(0, startAt)}${generated}${markdown.slice(endAt + END.length)}`;
 }
@@ -147,7 +166,9 @@ function main(args) {
     return;
   }
   if (args.length !== 2 || args[0] !== "--check") {
-    throw new Error("Usage: node scripts/engineering/command-index.mjs [--check docs/verification/local-command-index.md]");
+    throw new Error(
+      "Usage: node scripts/engineering/command-index.mjs [--check docs/verification/local-command-index.md]",
+    );
   }
   const page = resolve(ROOT, args[1]);
   const markdown = readFileSync(page, "utf8");
