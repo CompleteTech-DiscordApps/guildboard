@@ -14,8 +14,6 @@ def classify(*, authorized, lookup, receipt_lineage, current_lineage_validated,
         return "unknown"
     if lookup == "unavailable":
         return "unknown"
-    if lookup == "incomplete_inventory" or not inventory_complete:
-        return "stop_escalate"
     if lookup == "matching":
         if receipt_lineage == "retired":
             return "historical_only"
@@ -24,8 +22,8 @@ def classify(*, authorized, lookup, receipt_lineage, current_lineage_validated,
         if receipt_lineage == "active":
             return "accepted_pending_rejoin"
         return "stop_escalate"
-    if lookup == "no_match":
-        return "unknown"  # No-match, especially across a DR gap, is not rollback.
+    if lookup == "no_match" and inventory_complete:
+        return "unknown"  # A lookup alone cannot prove rollback.
     return "stop_escalate"
 
 
@@ -39,12 +37,14 @@ class UnknownCommitTabletopTest(unittest.TestCase):
                          "current_state_validated")
 
     def test_unavailable_or_denied_lookup_stays_unknown(self):
-        self.assertEqual(classify(authorized=True, lookup="unavailable",
-                                  receipt_lineage=None, current_lineage_validated=False,
-                                  inventory_complete=True), "unknown")
-        self.assertEqual(classify(authorized=False, lookup="matching",
-                                  receipt_lineage="active", current_lineage_validated=True,
-                                  inventory_complete=True), "unknown")
+        for complete in (True, False):
+            with self.subTest(inventory_complete=complete):
+                self.assertEqual(classify(authorized=True, lookup="unavailable",
+                                          receipt_lineage=None, current_lineage_validated=False,
+                                          inventory_complete=complete), "unknown")
+                self.assertEqual(classify(authorized=False, lookup="matching",
+                                          receipt_lineage="active", current_lineage_validated=True,
+                                          inventory_complete=complete), "unknown")
 
     def test_retired_lineage_receipt_is_historical_only(self):
         self.assertEqual(classify(authorized=True, lookup="matching",
@@ -58,17 +58,21 @@ class UnknownCommitTabletopTest(unittest.TestCase):
         self.assertEqual(classify(authorized=True, lookup="incomplete_inventory",
                                   receipt_lineage=None, current_lineage_validated=False,
                                   inventory_complete=False), "stop_escalate")
-
-    def test_incomplete_inventory_escalates_even_with_matching_or_no_match_lookup(self):
-        self.assertEqual(classify(authorized=True, lookup="matching",
-                                  receipt_lineage="active", current_lineage_validated=True,
-                                  inventory_complete=False), "stop_escalate")
-        self.assertEqual(classify(authorized=True, lookup="matching",
-                                  receipt_lineage="active", current_lineage_validated=False,
-                                  inventory_complete=False), "stop_escalate")
         self.assertEqual(classify(authorized=True, lookup="no_match",
                                   receipt_lineage=None, current_lineage_validated=False,
                                   inventory_complete=False), "stop_escalate")
+
+    def test_matching_receipt_settles_original_acceptance_despite_incomplete_inventory(self):
+        for lineage, validated, expected in (
+            ("active", False, "accepted_pending_rejoin"),
+            ("active", True, "current_state_validated"),
+            ("retired", False, "historical_only"),
+            ("retired", True, "historical_only"),
+        ):
+            with self.subTest(lineage=lineage, validated=validated):
+                result = classify(authorized=True, lookup="matching", receipt_lineage=lineage,
+                                  current_lineage_validated=validated, inventory_complete=False)
+                self.assertEqual(result, expected)
 
     def test_source_anchors_retain_the_decisions_used_by_the_tabletop(self):
         t0 = (ROOT / "docs/specifications/GB-T0-S1-system-contract.md").read_text()
@@ -77,6 +81,7 @@ class UnknownCommitTabletopTest(unittest.TestCase):
         self.assertIn("A database timeout is an unknown outcome", t0)
         self.assertIn("A historical receipt records acceptance in its original", t0)
         self.assertIn("After an uncertain commit or lost ACK, retry with the original operation", t5)
+        self.assertIn("Matching retained receipts settle original acceptance after current read checks", t5)
         self.assertIn("Missing boundary approval or incomplete coverage leaves acceptance undetermined", t11)
 
 
