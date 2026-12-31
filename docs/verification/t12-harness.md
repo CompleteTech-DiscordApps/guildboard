@@ -12,7 +12,7 @@ python3 -m unittest discover -s tests/verification -v
 python3 scripts/github-bootstrap/validate.py
 ```
 
-The runner invokes the optimized command above from the repository root and returns its result. The Linux offline process fixtures workflow runs this runner and its fake-launcher test on changes to the harness, its test, the runner, the lane test or the workflow. This lane provides local process fixture evidence only; hosted CI results and integration acceptance remain separate.
+The runner invokes both optimized commands above from the repository root, using the same Python interpreter, and returns a failure if either suite fails. The Linux offline process fixtures workflow runs this runner and its fake-launcher test on changes to either fixture test file, the harness, the runner, the lane test or the workflow. This lane provides local process fixture evidence only; hosted CI results and integration acceptance remain separate.
 
 Test consumers import `HarnessConfig` and `fixture_run` from
 `scripts.verification.t12_fixture_harness` and use the context manager with a
