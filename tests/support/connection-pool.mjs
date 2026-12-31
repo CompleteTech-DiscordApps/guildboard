@@ -116,10 +116,16 @@ export function createConnectionPool({ capacity, clock, maxWaiters = DEFAULT_MAX
     return false;
   }
 
+  function rejectExhaustedWaiters() {
+    if (handles.some((handle) => handle.state !== "retired")) return;
+    for (const waiter of [...waiters]) rejectWaiter(waiter, "EXHAUSTED");
+  }
+
   function returnLease(handle, generation, discard) {
     if (handle.state !== "checkedOut" || handle.generation !== generation) return false;
     if (closed || discard) {
       handle.state = "retired";
+      if (!closed) rejectExhaustedWaiters();
       return true;
     }
     handle.state = "idle";
@@ -146,6 +152,9 @@ export function createConnectionPool({ capacity, clock, maxWaiters = DEFAULT_MAX
     }
     const idle = handles.find((handle) => handle.state === "idle");
     if (idle) return Promise.resolve(checkout(idle));
+    if (handles.every((handle) => handle.state === "retired")) {
+      return Promise.reject(new PoolError("EXHAUSTED"));
+    }
     if (timeoutMs === 0) return Promise.reject(new PoolError("TIMEOUT"));
     if (waiters.length >= maxWaiters) return Promise.reject(new PoolError("QUEUE_FULL"));
 

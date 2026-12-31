@@ -60,16 +60,22 @@ test("aborted waiters are removed and later releases remain usable", async () =>
   assert.equal(value.counts().idle, 1);
 });
 
-test("discard retires the handle and shutdown rejects waiters and retires on return", async () => {
-  const { value } = pool(1, 0);
+test("discarding the final handle rejects queued and future acquisitions as exhausted", async () => {
+  const { value } = pool();
   const first = await value.acquire();
+  const queued = value.acquire({ timeoutMs: 100 });
+  const queuedOutcome = assert.rejects(queued, (error) => error.code === "EXHAUSTED");
   assert.equal(first.discard(), true);
   assert.equal(first.release(), false);
   assert.deepEqual(value.counts(), {
     capacity: 1, waiting: 0, idle: 0, checkedOut: 0, retired: 1, closed: false,
   });
-  await assert.rejects(value.acquire(), (error) => error.code === "QUEUE_FULL");
+  await queuedOutcome;
+  await assert.rejects(value.acquire(), (error) => error.code === "EXHAUSTED");
+  assert.equal(value.counts().waiting, 0);
+});
 
+test("shutdown rejects waiters and retires checked out handles on return", async () => {
   const secondPool = pool();
   const occupied = await secondPool.value.acquire();
   const queued = secondPool.value.acquire();
