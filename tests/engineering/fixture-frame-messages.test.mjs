@@ -72,10 +72,7 @@ test("rejects unsupported clone values without consuming queue capacity", () => 
   assert.throws(() => frames.parent.postMessage(() => {}, frames.child.origin));
   assert.equal(frames.pendingCount, 0);
   frames.parent.postMessage({ ok: true }, frames.child.origin);
-  assert.throws(
-    () => frames.parent.postMessage("full", frames.child.origin),
-    /queue is full/,
-  );
+  assert.throws(() => frames.parent.postMessage("full", frames.child.origin), /queue is full/);
   assert.equal(frames.pendingCount, 1);
   assert.equal(frames.deliverNext(), true);
   assert.equal(frames.pendingCount, 0);
@@ -97,10 +94,7 @@ test("disposing during dispatch stops remaining listeners and clears queued even
   assert.deepEqual(events, ["first"]);
   assert.equal(frames.pendingCount, 0);
   assert.equal(frames.deliverNext(), false);
-  assert.throws(
-    () => frames.parent.postMessage("late", frames.child.origin),
-    /disposed/,
-  );
+  assert.throws(() => frames.parent.postMessage("late", frames.child.origin), /disposed/);
   frames.dispose();
 });
 
