@@ -11,6 +11,7 @@ export function createParticipantChangeFeedback({ maxNames = DEFAULT_MAX_NAMES }
     boardId: null,
     readAuthorized: false,
     identities: new Set(),
+    pendingArrivalIdentities: new Set(),
     maxNames: boundedMaxNames,
     pending: EMPTY_PENDING,
   };
@@ -23,14 +24,14 @@ export function createParticipantChangeFeedback({ maxNames = DEFAULT_MAX_NAMES }
  */
 export function applyAuthorizedParticipantSnapshot(state, snapshot) {
   if (!snapshot?.readAuthorized || typeof snapshot.boardId !== "string" || !snapshot.boardId) {
-    return { ...state, boardId: null, readAuthorized: false, identities: new Set(), pending: EMPTY_PENDING };
+    return { ...state, boardId: null, readAuthorized: false, identities: new Set(), pendingArrivalIdentities: new Set(), pending: EMPTY_PENDING };
   }
 
   const listState = applyParticipantSnapshot(createParticipantListState(), snapshot);
   const projection = projectParticipantList(listState);
   const identitySet = new Set(projection.rows.map((row) => row.identity));
   if (!state.readAuthorized || state.boardId !== snapshot.boardId) {
-    return { ...state, boardId: snapshot.boardId, readAuthorized: true, identities: identitySet, pending: EMPTY_PENDING };
+    return { ...state, boardId: snapshot.boardId, readAuthorized: true, identities: identitySet, pendingArrivalIdentities: new Set(), pending: EMPTY_PENDING };
   }
 
   const namesByIdentity = new Map();
@@ -43,13 +44,15 @@ export function applyAuthorizedParticipantSnapshot(state, snapshot) {
   }
 
   const arrivals = [...state.pending.arrivals];
+  const pendingArrivalIdentities = new Set(state.pendingArrivalIdentities);
   let arrivalCount = state.pending.arrivalCount;
   let departureCount = state.pending.departureCount;
   for (const identity of state.identities) {
     if (identitySet.has(identity)) continue;
-    const queuedIndex = arrivals.findIndex((arrival) => arrival.identity === identity);
-    if (queuedIndex >= 0) {
-      arrivals.splice(queuedIndex, 1);
+    if (pendingArrivalIdentities.has(identity)) {
+      pendingArrivalIdentities.delete(identity);
+      const queuedIndex = arrivals.findIndex((arrival) => arrival.identity === identity);
+      if (queuedIndex >= 0) arrivals.splice(queuedIndex, 1);
       arrivalCount = Math.max(0, arrivalCount - 1);
     } else {
       departureCount += 1;
@@ -59,6 +62,7 @@ export function applyAuthorizedParticipantSnapshot(state, snapshot) {
   for (const identity of identitySet) {
     if (state.identities.has(identity)) continue;
     arrivalCount += 1;
+    pendingArrivalIdentities.add(identity);
     const name = namesByIdentity.get(identity);
     if (name && nameCounts.get(name) === 1 && arrivals.length < state.maxNames) {
       arrivals.push({ identity, name: name.slice(0, 32) });
@@ -77,6 +81,7 @@ export function applyAuthorizedParticipantSnapshot(state, snapshot) {
     boardId: snapshot.boardId,
     readAuthorized: true,
     identities: identitySet,
+    pendingArrivalIdentities,
     pending: { arrivals, arrivalCount, departureCount },
   };
 }
@@ -99,7 +104,7 @@ export function takeParticipantChangeFeedback(state) {
   const message = parts.join(" ").slice(0, MAX_FEEDBACK_LENGTH);
   return {
     message,
-    state: { ...state, pending: EMPTY_PENDING },
+    state: { ...state, pendingArrivalIdentities: new Set(), pending: EMPTY_PENDING },
   };
 }
 

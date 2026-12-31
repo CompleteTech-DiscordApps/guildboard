@@ -61,6 +61,25 @@ test("a participant who joins and leaves before delivery is removed from the que
   assert.equal(take(state).message, "");
 });
 
+test("departures of unqueued arrivals cancel their joins instead of becoming departures", () => {
+  let state = apply(createParticipantChangeFeedback({ maxNames: 1 }), empty("board-a"));
+  state = apply(state, snapshot("board-a", [
+    person("ada", "Ada"), person("bo", "Bo"), person("cy", "Cy"), person("dee", "Dee"),
+  ]));
+  assert.deepEqual(state.pending.arrivals.map((arrival) => arrival.identity), ["ada"]);
+  assert.equal(state.pending.arrivalCount, 4);
+
+  state = apply(state, snapshot("board-a", [person("ada", "Ada")]));
+  assert.equal(take(state).message, "Ada joined.");
+
+  state = apply(createParticipantChangeFeedback({ maxNames: 1 }), empty("board-a"));
+  state = apply(state, snapshot("board-a", [
+    person("ada", "Ada"), person("bo", "Bo"), person("cy", "Cy"), person("dee", "Dee"),
+  ]));
+  state = apply(state, empty("board-a"));
+  assert.equal(take(state).message, "");
+});
+
 test("empty lists and departures produce concise feedback without retaining departed names", () => {
   let state = apply(createParticipantChangeFeedback(), snapshot("board-a", [person("a", "Ada"), person("b", "Bo")]));
   state = apply(state, empty("board-a"));
