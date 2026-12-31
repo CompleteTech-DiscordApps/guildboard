@@ -80,13 +80,17 @@ export function createVirtualKeyboardFixture({
     });
   }
 
-  function emit(kind, value) {
-    for (const listener of [...listeners[kind]]) listener(value);
+  function emit(kind, value, expectedGeneration) {
+    for (const listener of [...listeners[kind]]) {
+      if (expectedGeneration !== undefined && expectedGeneration !== navigationGeneration) break;
+      listener(value);
+    }
   }
 
   function makeEvent({ mode, rect, viewport: nextViewport, order = DEFAULT_ORDER }) {
     if (!MODES.has(mode)) throw new TypeError("Invalid keyboard mode");
-    const nextRectangle = rect === null ? null : rectangle(rect, "keyboard rectangle");
+    const nextRectangle = rect === undefined ? currentRectangle
+      : rect === null ? null : rectangle(rect, "keyboard rectangle");
     const nextOrder = callbackOrder(order);
     const nextView = viewport(nextViewport ?? currentViewport);
     const event = Object.freeze({
@@ -124,7 +128,10 @@ export function createVirtualKeyboardFixture({
       viewport: event.viewport,
       geometry,
     };
-    for (const kind of event.order) emit(kind, values[kind]);
+    for (const kind of event.order) {
+      if (event.generation !== navigationGeneration) break;
+      emit(kind, values[kind], event.generation);
+    }
     return true;
   }
 

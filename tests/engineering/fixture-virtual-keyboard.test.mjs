@@ -23,9 +23,10 @@ test("opening, resizing, rotating and dismissing report overlay and shrink obser
   fixture.dismiss({ viewport: landscape });
   assert.equal(fixture.snapshot().mode, "hidden");
   assert.equal(fixture.snapshot().rectangle, null);
-  assert.deepEqual(fixture.snapshot().history.map((entry) => entry.mode), [
-    "overlay", "overlay", "shrink", "hidden",
-  ]);
+  assert.deepEqual(
+    fixture.snapshot().history.map((entry) => entry.mode),
+    ["overlay", "overlay", "shrink", "hidden"],
+  );
   fixture.dispose();
 });
 
@@ -38,12 +39,20 @@ test("tests choose callback order for each observed keyboard transition", () => 
   fixture.focus("first");
   order.length = 0;
 
-  fixture.open({ rectangle: keyboard, mode: "overlay", viewport: phone,
-    order: ["geometry", "focus", "viewport"] });
+  fixture.open({
+    rectangle: keyboard,
+    mode: "overlay",
+    viewport: phone,
+    order: ["geometry", "focus", "viewport"],
+  });
   assert.deepEqual(order, ["geometry", "focus", "viewport"]);
   order.length = 0;
-  fixture.resize({ rectangle: keyboard, mode: "shrink", viewport: landscape,
-    order: ["viewport", "geometry", "focus"] });
+  fixture.resize({
+    rectangle: keyboard,
+    mode: "shrink",
+    viewport: landscape,
+    order: ["viewport", "geometry", "focus"],
+  });
   assert.deepEqual(order, ["viewport", "geometry", "focus"]);
   fixture.dispose();
 });
@@ -94,7 +103,9 @@ test("teardown unsubscribes listeners and parallel fixture instances remain isol
   const first = createVirtualKeyboardFixture();
   const second = createVirtualKeyboardFixture();
   let calls = 0;
-  first.onGeometry(() => { calls += 1; });
+  first.onGeometry(() => {
+    calls += 1;
+  });
   first.open({ rectangle: keyboard, mode: "overlay", viewport: phone });
   const foreignEvent = first.capture({ rectangle: keyboard, mode: "overlay", viewport: phone });
   first.dispose();
@@ -104,7 +115,11 @@ test("teardown unsubscribes listeners and parallel fixture instances remain isol
   assert.equal(second.snapshot().rectangle, null);
   assert.equal(second.dispatch(foreignEvent), false);
   assert.equal(second.snapshot().history.length, 0);
-  second.open({ rectangle: { x: 30, y: 40, width: 120, height: 90 }, mode: "overlay", viewport: phone });
+  second.open({
+    rectangle: { x: 30, y: 40, width: 120, height: 90 },
+    mode: "overlay",
+    viewport: phone,
+  });
   assert.equal(calls, 1);
   assert.equal(first.snapshot().history.length, 1);
   assert.equal(second.snapshot().history.length, 1);
@@ -115,9 +130,55 @@ test("invalid geometry and callback orders leave fixture state untouched", () =>
   const fixture = createVirtualKeyboardFixture();
   const before = fixture.snapshot();
   assert.throws(() => fixture.open({ rectangle: { x: 0, y: 0, width: -1, height: 2 } }), TypeError);
-  assert.throws(() => fixture.open({ rectangle: keyboard, order: ["focus", "focus", "geometry"] }), TypeError);
+  assert.throws(
+    () => fixture.open({ rectangle: keyboard, order: ["focus", "focus", "geometry"] }),
+    TypeError,
+  );
   assert.deepEqual(fixture.snapshot(), before);
   fixture.open({ rectangle: keyboard, viewport: phone });
   assert.equal(fixture.snapshot().history[0].sequence, 1);
+  fixture.dispose();
+});
+
+test("viewport-only resize and rotation preserve omitted geometry, while null clears it", () => {
+  const fixture = createVirtualKeyboardFixture({ initialViewport: phone });
+  fixture.open({ rectangle: keyboard, mode: "overlay" });
+
+  assert.equal(fixture.resize({ viewport: landscape }), true);
+  assert.deepEqual(fixture.snapshot().rectangle, keyboard);
+  assert.deepEqual(fixture.snapshot().viewport, landscape);
+
+  assert.equal(fixture.rotate({ viewport: phone }), true);
+  assert.deepEqual(fixture.snapshot().rectangle, keyboard);
+  assert.deepEqual(fixture.snapshot().viewport, phone);
+
+  assert.equal(fixture.resize({ rectangle: null, viewport: landscape }), true);
+  assert.equal(fixture.snapshot().rectangle, null);
+  fixture.dispose();
+});
+
+test("viewport-only observations work while hidden with no keyboard rectangle", () => {
+  const fixture = createVirtualKeyboardFixture({ initialViewport: phone });
+  assert.equal(fixture.rotate({ viewport: landscape }), true);
+  assert.deepEqual(fixture.snapshot().viewport, landscape);
+  assert.equal(fixture.snapshot().rectangle, null);
+  assert.equal(fixture.snapshot().mode, "hidden");
+  fixture.dispose();
+});
+
+test("navigation from a callback stops the remaining callbacks of that observation", () => {
+  const fixture = createVirtualKeyboardFixture();
+  const delivered = [];
+  fixture.onFocus((event) => {
+    delivered.push(`focus:${event.generation}`);
+    if (event.generation === 0) fixture.navigate();
+  });
+  fixture.onViewport(() => delivered.push("viewport"));
+  fixture.onGeometry(() => delivered.push("geometry"));
+
+  assert.equal(fixture.open({ rectangle: keyboard, viewport: phone }), true);
+  assert.deepEqual(delivered, ["focus:0", "focus:1"]);
+  assert.equal(fixture.snapshot().navigationGeneration, 1);
+  assert.equal(fixture.snapshot().history.length, 1);
   fixture.dispose();
 });
