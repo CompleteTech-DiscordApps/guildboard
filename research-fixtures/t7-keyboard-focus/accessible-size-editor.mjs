@@ -76,7 +76,10 @@ export function createAccessibleSizeEditor({ rectangle, limits = {} } = {}) {
     if (!available || !editable) return { status: "unavailable" };
     draft = { width: original.width, height: original.height };
     fieldText = { width: displayNumber(original.width), height: displayNumber(original.height) };
-    errors = { width: null, height: null };
+    errors = {
+      width: validate(fieldText.width, "width", limits).error,
+      height: validate(fieldText.height, "height", limits).error,
+    };
     result = null;
     return { status: "draft", ...snapshot() };
   }

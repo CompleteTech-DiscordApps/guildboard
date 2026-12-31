@@ -71,6 +71,26 @@ test("invalid numbers and caller limits report errors against their own fields",
   assert.equal(state.canApply, false);
 });
 
+test("begin validates original dimensions against caller and default limits", () => {
+  const callerLimited = createAccessibleSizeEditor({
+    rectangle: makeRectangle(120, 80),
+    limits: { maxWidth: 100 },
+  });
+  const callerState = callerLimited.begin();
+  assert.equal(callerState.status, "draft");
+  assert.equal(callerState.canApply, false);
+  assert.match(callerState.errors.width, /100|between/i);
+  assert.equal(callerState.errors.height, null);
+  assert.equal(callerLimited.apply().status, "invalid");
+
+  const defaultLimited = createAccessibleSizeEditor({ rectangle: makeRectangle(0.5, 80) });
+  const defaultState = defaultLimited.begin();
+  assert.equal(defaultState.canApply, false);
+  assert.match(defaultState.errors.width, /1|between/i);
+  assert.equal(defaultState.errors.height, null);
+  assert.equal(defaultLimited.apply().status, "invalid");
+});
+
 test("keyboard corrections clear paired errors independently before apply", () => {
   const { editor } = begin();
   editor.setField("width", "bad");
