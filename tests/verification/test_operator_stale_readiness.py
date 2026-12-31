@@ -33,14 +33,22 @@ def classify(evidence):
 
 
 def hold_restoration(evidence):
+    required_true = (
+        "route_fresh",
+        "route_targets_current",
+        "local_admission_known",
+        "invocation_known",
+        "receipts_reconciled",
+        "admission_agrees",
+        "work_reconciled",
+        "probe_current_complete",
+        "telemetry_current_complete",
+        "peer_observed_independently",
+        "independent_observation",
+    )
     return (
-        classify(evidence) == "unresolved"
-        or evidence.get("admission_agrees") is not True
-        or evidence.get("work_reconciled") is not True
-        or evidence.get("probe_current_complete") is not True
-        or evidence.get("telemetry_current_complete") is not True
-        or evidence.get("peer_observed_independently") is not True
-        or evidence.get("independent_observation") is not True
+        any(evidence.get(key) is not True for key in required_true)
+        or evidence.get("pending_or_failed_work") is not False
     )
 
 
@@ -103,11 +111,11 @@ class OperatorStaleReadinessTests(unittest.TestCase):
     def test_each_missing_recovery_prerequisite_keeps_restoration_held(self):
         settled = {
             "route_fresh": True,
-            "route_targets_current": False,
+            "route_targets_current": True,
             "local_admission_known": True,
             "invocation_known": True,
-            "pending_or_failed_work": True,
-            "receipts_reconciled": False,
+            "pending_or_failed_work": False,
+            "receipts_reconciled": True,
             "admission_agrees": True,
             "work_reconciled": True,
             "probe_current_complete": True,
@@ -117,6 +125,11 @@ class OperatorStaleReadinessTests(unittest.TestCase):
         }
         self.assertFalse(hold_restoration(settled))
         for missing in (
+            "route_fresh",
+            "route_targets_current",
+            "local_admission_known",
+            "invocation_known",
+            "receipts_reconciled",
             "admission_agrees",
             "work_reconciled",
             "probe_current_complete",
@@ -127,6 +140,13 @@ class OperatorStaleReadinessTests(unittest.TestCase):
             with self.subTest(missing=missing):
                 case = settled | {missing: False}
                 self.assertTrue(hold_restoration(case))
+
+        for unresolved in ("route_targets_current", "receipts_reconciled"):
+            with self.subTest(unresolved=unresolved):
+                self.assertTrue(hold_restoration(settled | {unresolved: None}))
+
+        with self.subTest(unresolved="pending_or_failed_work"):
+            self.assertTrue(hold_restoration(settled | {"pending_or_failed_work": True}))
 
 
 if __name__ == "__main__":
