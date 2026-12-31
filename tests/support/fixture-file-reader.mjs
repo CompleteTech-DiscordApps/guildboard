@@ -67,7 +67,7 @@ export function createFixtureFileReader({ maxBytes = DEFAULT_MAX_BYTES, chunkSiz
       if (bytes.byteLength > maxBytes) throw new RangeError("Fixture input exceeds its byte limit");
 
       operation++;
-      source = bytes.slice();
+      source = new Uint8Array(bytes);
       loaded = 0;
       result = null;
       error = null;

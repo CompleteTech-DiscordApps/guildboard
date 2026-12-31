@@ -38,12 +38,27 @@ test("reads an owned copy in caller-stepped chunks and reports progress", () => 
   assert.equal(reader.step(), false);
 });
 
+test("copies Buffer input into independent storage", () => {
+  const reader = createFixtureFileReader({ maxBytes: 8, chunkSize: 8 });
+  const source = Buffer.from([1, 2, 3]);
+
+  reader.read(source);
+  source.fill(9);
+  reader.step();
+
+  assert.deepEqual(bytes(reader.result), [1, 2, 3]);
+});
+
 test("zero-byte input completes with one zero progress event", () => {
   const reader = createFixtureFileReader({ maxBytes: 4, chunkSize: 2 });
   const events = [];
-  reader.addEventListener("progress", (event) => events.push([event.type, event.loaded, event.total]));
+  reader.addEventListener("progress", (event) =>
+    events.push([event.type, event.loaded, event.total]),
+  );
   reader.addEventListener("load", (event) => events.push([event.type, event.loaded, event.total]));
-  reader.addEventListener("loadend", (event) => events.push([event.type, event.loaded, event.total]));
+  reader.addEventListener("loadend", (event) =>
+    events.push([event.type, event.loaded, event.total]),
+  );
 
   reader.read(new Uint8Array());
   assert.equal(reader.step(), true);
@@ -136,11 +151,21 @@ test("overlapping reads are rejected without changing the active read", () => {
   const reader = createFixtureFileReader({ maxBytes: 8, chunkSize: 2 });
   reader.read(new Uint8Array([1, 2, 3]));
   reader.step();
-  const before = { readyState: reader.readyState, busy: reader.busy, result: reader.result, error: reader.error };
+  const before = {
+    readyState: reader.readyState,
+    busy: reader.busy,
+    result: reader.result,
+    error: reader.error,
+  };
 
   assert.throws(() => reader.read(new Uint8Array([9])), { name: "InvalidStateError" });
   assert.deepEqual(
-    { readyState: reader.readyState, busy: reader.busy, result: reader.result, error: reader.error },
+    {
+      readyState: reader.readyState,
+      busy: reader.busy,
+      result: reader.result,
+      error: reader.error,
+    },
     before,
   );
   reader.step();
