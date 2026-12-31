@@ -76,8 +76,13 @@ test("abort cancels only its timer and removes its listener", async () => {
   const listeners = trackListeners(controller.signal);
   let settlements = 0;
   const sleeping = scope.sleep(20, { signal: controller.signal }).then(
-    () => { settlements += 1; },
-    (error) => { settlements += 1; assertAbort(error); },
+    () => {
+      settlements += 1;
+    },
+    (error) => {
+      settlements += 1;
+      assertAbort(error);
+    },
   );
 
   assert.equal(listeners.size, 1);
@@ -100,8 +105,13 @@ test("disposal is repeatable and cancels only this scope on a shared clock", asy
   const secondListeners = trackListeners(secondController.signal);
   let firstSettlements = 0;
   const first = firstScope.sleep(5, { signal: firstController.signal }).then(
-    () => { firstSettlements += 1; },
-    (error) => { firstSettlements += 1; assertAbort(error); },
+    () => {
+      firstSettlements += 1;
+    },
+    (error) => {
+      firstSettlements += 1;
+      assertAbort(error);
+    },
   );
   const second = secondScope.sleep(8, { signal: secondController.signal });
 
