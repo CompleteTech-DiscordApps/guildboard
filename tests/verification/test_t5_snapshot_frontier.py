@@ -45,6 +45,17 @@ class SnapshotFrontierTests(unittest.TestCase):
                          [None, "tail_gap", "tail_gap"])
         self.assertEqual([r.on_frontier for r in results], [True, False, False])
 
+    def test_feasible_candidates_for_different_boards_both_remain_on_frontier(self):
+        candidates = [self.candidate(6, snapshot_bytes=10, board="boardA"),
+                      self.candidate(6, snapshot_bytes=100, board="boardB")]
+        events = self.events(board="boardA") + self.events(board="boardB")
+
+        results = self.run_frontier(candidates, events)
+
+        self.assertEqual([r.feasible for r in results], [True, True])
+        self.assertEqual([r.total_bytes for r in results], [10, 100])
+        self.assertEqual([r.on_frontier for r in results], [True, True])
+
     def test_gap_and_over_budget_candidates_have_reasons(self):
         candidates = [self.candidate(2), self.candidate(5, snapshot_bytes=101),
                       self.candidate(5, snapshot_bytes=20)]

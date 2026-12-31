@@ -77,12 +77,24 @@ def evaluate_frontier(
     for i in feasible_indexes:
         current = results[i]
         assert current.total_bytes is not None
+        current_scope = (
+            current.candidate.snapshot.guild,
+            current.candidate.snapshot.board,
+            current.candidate.snapshot.lineage,
+            current.candidate.target_revision,
+        )
         dominated = any(
             other.total_bytes is not None
             and other.total_bytes <= current.total_bytes
             and other.tail_events <= current.tail_events
             and (other.total_bytes < current.total_bytes
                  or other.tail_events < current.tail_events)
+            and (
+                other.candidate.snapshot.guild,
+                other.candidate.snapshot.board,
+                other.candidate.snapshot.lineage,
+                other.candidate.target_revision,
+            ) == current_scope
             for j, other in enumerate(results) if j != i and other.feasible
         )
         if not dominated:
