@@ -49,6 +49,19 @@ class UndoRecoveryWalkthrough(unittest.TestCase):
         self.assertIn('not “saved”', self.text.lower())
         self.assertIn('no false save confirmation', self.text.lower())
 
+    def test_lost_undo_does_not_freeze_later_accepted_state(self):
+        lost_response = self.text.split('**Lost response.**', 1)[1].split('\n\n## ', 1)[0].lower()
+        self.assertIn("that undo operation's outcome as unresolved", lost_response)
+        self.assertIn('does not freeze other', lost_response)
+        self.assertIn('authorized accepted events in', lost_response)
+        self.assertIn('current lineage', lost_response)
+        self.assertIn('settles only the original undo operation', lost_response)
+
+        cases = self.text.split('## Synthetic case expectations', 1)[1].split('\n## ', 1)[0].lower()
+        self.assertIn('restore or later accepted edit arrives while the undo response is lost', cases)
+        self.assertIn('apply ordered authorized updates', cases)
+        self.assertIn('no frozen or stale accepted view', cases)
+
     def test_viewer_and_access_loss_branches_keep_authority_server_side(self):
         self.assertIn('viewer branch', self.text.lower())
         self.assertIn('access-loss branch', self.text.lower())

@@ -37,7 +37,12 @@ evidence.
    different undo or replay a reconstructed edit. The client should reconcile
    the original operation identity with a matching receipt or definitive
    pre-commit failure, while read access remains authorized. Until then, show
-   the outcome as unresolved and leave the displayed accepted state unchanged.
+   that undo operation's outcome as unresolved; this does not freeze other
+   accepted board updates. Continue applying authorized accepted events in
+   order. If the board is restored or the client otherwise must rejoin, rejoin
+   to the current lineage before rendering its newly verified accepted state.
+   A receipt found later settles only the original undo operation; it does not
+   establish the current board state or replace current-lineage recovery.
 
 ## Choose the action
 
@@ -91,6 +96,7 @@ These are walkthrough checks, not an execution of a board service.
 | A later participant changed the same shape | Explain conflict and preserve the newer accepted edit | No overwrite |
 | The target was deleted | Keep the tombstone; any future supported undo needs a new identity | No resurrection |
 | An undo response was lost | Keep the original operation unresolved until same-operation reconciliation | No false save confirmation |
+| A restore or later accepted edit arrives while the undo response is lost | Keep that undo unresolved, but apply ordered authorized updates or rejoin and render the verified current lineage | No frozen or stale accepted view |
 | A viewer asks to undo | Deny the write and offer authorized history help | No unauthorized mutation |
 | Write access is lost during uncertainty | Stop writes; do not claim success based on unavailable history | No false save confirmation |
 
