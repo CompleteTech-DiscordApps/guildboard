@@ -98,6 +98,10 @@ class MonthlyJourneyReportsTest(unittest.TestCase):
         self.assertTrue(report["target_met"])
         self.assertEqual(report["eligible"], 200)
 
+    def test_window_straddling_rolling_start_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "align with the rolling start"):
+            evaluate([window(START - DAY_MS, END, 200)])
+
     def test_minimum_volume_and_closed_interval_are_required(self):
         low, = evaluate([window(START, END, 199, 1)], minimum=201)
         self.assertFalse(low["enough_volume"])
@@ -113,6 +117,25 @@ class MonthlyJourneyReportsTest(unittest.TestCase):
         ])
         self.assertEqual([(r["profile"], r["journey"]) for r in reports],
                          [("cold", "board_open"), ("warm", "edit")])
+
+    def test_missing_mapping_minimum_keeps_observed_series_unmet(self):
+        row = window(START, END, 200, profile="warm", journey="edit")
+        report, = evaluate_monthly_journeys(
+            [row], evaluated_at_ms=END,
+            minimum_volume={("cold", "board_open"): 1000},
+        )
+        self.assertIsNone(report["minimum_volume"])
+        self.assertFalse(report["enough_volume"])
+        self.assertFalse(report["target_met"])
+
+    def test_empty_mapping_does_not_invent_a_zero_minimum(self):
+        row = window(START, END, 200)
+        report, = evaluate_monthly_journeys(
+            [row], evaluated_at_ms=END, minimum_volume={},
+        )
+        self.assertIsNone(report["minimum_volume"])
+        self.assertFalse(report["enough_volume"])
+        self.assertFalse(report["target_met"])
 
     def test_invalid_counts_and_bad_minimum_are_rejected(self):
         with self.assertRaises(ValueError):

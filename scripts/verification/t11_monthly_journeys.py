@@ -93,6 +93,8 @@ def evaluate_monthly_journeys(
             continue
         if window.end_ms <= start_ms or window.start_ms >= evaluated_at_ms:
             continue
+        if window.start_ms < start_ms < window.end_ms:
+            raise ValueError("classified journey windows must align with the rolling start")
         grouped[(window.profile, window.journey)].append(window)
 
     reports: list[dict[str, object]] = []
@@ -120,10 +122,13 @@ def evaluate_monthly_journeys(
         remaining = allowed_bad - (bad + unknown)
         floor_rate_met = eligible > 0 and good * TARGET_DENOMINATOR >= eligible * TARGET_NUMERATOR
         volume_required = (
-            minimum_volume.get(key, 0) if isinstance(minimum_volume, Mapping)
+            minimum_volume.get(key)
+            if isinstance(minimum_volume, Mapping)
             else minimum_volume
         )
-        enough_volume = eligible >= volume_required and eligible > 0
+        enough_volume = (
+            volume_required is not None and eligible >= volume_required and eligible > 0
+        )
         met = complete and enough_volume and unknown_eligibility == 0 and floor_rate_met
         reports.append({
             "profile": key[0],
