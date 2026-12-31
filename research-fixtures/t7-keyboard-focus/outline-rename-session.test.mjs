@@ -57,6 +57,20 @@ test("confirmation is pending separately and accepted result updates only the ta
   assert.equal(confirmed.announcement, "Renamed to one changed");
 });
 
+test("edits are rejected while confirmation is pending and the submitted text is accepted intact", () => {
+  const initial = start("board-a", rows(["r1", "before"], ["r2", "neighbor"]));
+  const edited = send(initial, { type: "edit", replacement: " first" }).state;
+  const pending = send(edited, { type: "request-confirmation", confirmationId: "locked", valid: true });
+  const attemptedEdit = send(pending.state, { type: "edit", replacement: " second" });
+
+  assert.equal(attemptedEdit.state.draft.text, "before first");
+  assert.deepEqual(attemptedEdit.state.pendingConfirmation, { id: "locked", rowId: "r1", text: "before first" });
+  assert.equal(attemptedEdit.announcement, "Rename confirmation pending");
+  const confirmed = send(attemptedEdit.state, { type: "confirmation-result", confirmationId: "locked", accepted: true });
+  assert.equal(confirmed.state.rows[0].text, "before first");
+  assert.equal(confirmed.state.draft, null);
+});
+
 test("accepted remote rename updates the row while preserving an in-progress draft", () => {
   const edited = send(start("board-a", rows(["r1", "before"])), { type: "edit", replacement: " local" }).state;
   const remote = send(edited, { type: "remote-rename", rowId: "r1", text: "remote" });
@@ -94,6 +108,20 @@ test("removing the edited row clears the session and focuses the outline without
   assert.equal(removed.focusId, "outline");
   assert.deepEqual(late.state.rows, rows(["r2", "second"]));
   assert.equal(late.state.announcement, "Ignored stale rename confirmation");
+});
+
+test("removing a row that still owns navigation focus moves focus to a surviving row or outline", () => {
+  const canceled = send(start("board-a", rows(["r1", "first"], ["r2", "second"])), { type: "cancel" }).state;
+  const afterCancel = send(canceled, { type: "remove-row", rowId: "r1" });
+  assert.deepEqual(afterCancel.state.rows, rows(["r2", "second"]));
+  assert.equal(afterCancel.focusId, "row:r2");
+
+  const initial = start("board-a", rows(["r1", "first"]));
+  const pending = send(initial, { type: "request-confirmation", confirmationId: "done", valid: true }).state;
+  const confirmed = send(pending, { type: "confirmation-result", confirmationId: "done", accepted: true }).state;
+  const noRows = send(confirmed, { type: "remove-row", rowId: "r1" });
+  assert.deepEqual(noRows.state.rows, []);
+  assert.equal(noRows.focusId, "outline");
 });
 
 test("read-only transition cancels editing and prevents later draft changes or confirmation", () => {

@@ -52,6 +52,9 @@ export function transitionOutlineRename(state, event) {
 
   switch (event.type) {
     case "edit": {
+      if (state.pendingConfirmation) {
+        return finish(state, { announcement: "Rename confirmation pending" });
+      }
       if (state.readOnly || !state.activeRowId || typeof event.replacement !== "string") {
         return finish(state, { announcement: state.readOnly ? "Board is read-only" : "Rename unavailable" });
       }
@@ -117,7 +120,11 @@ export function transitionOutlineRename(state, event) {
       if (typeof event.rowId !== "string") return finish(state, { announcement: "Ignored invalid row removal" });
       const rows = state.rows.filter((item) => item.id !== event.rowId);
       if (rows.length === state.rows.length) return finish(state, { announcement: "Row unavailable" });
-      if (event.rowId !== state.activeRowId) return finish(state, { rows, announcement: "Row removed" });
+      if (event.rowId !== state.activeRowId) {
+        const removedFocusedRow = state.focusId === `row:${event.rowId}`;
+        const focusId = removedFocusedRow ? (rows[0] ? `row:${rows[0].id}` : "outline") : state.focusId;
+        return finish(state, { rows, focusId, announcement: "Row removed" });
+      }
       return finish(state, {
         rows, originalText: null, draft: null, activeRowId: null, pendingConfirmation: null,
         focusId: "outline", announcement: "Editing ended; row removed",
