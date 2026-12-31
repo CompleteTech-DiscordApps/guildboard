@@ -59,7 +59,9 @@ export class WindowIndex {
   /** Apply all inserts, replacements, and removals after validating the batch. */
   applyBatch(updates) {
     if (!Array.isArray(updates)) throw new TypeError('updates must be an array');
-    const validated = updates.map(update => {
+    // Array.prototype.map skips holes, so use Array.from to validate every
+    // position before the mutation loop begins.
+    const validated = Array.from(updates, update => {
       if (update === null || typeof update !== 'object' || Array.isArray(update) ||
           !Object.hasOwn(update, 'id') || !Object.hasOwn(update, 'bounds') ||
           Object.keys(update).length !== 2 || typeof update.id !== 'string' || update.id.length === 0 ||

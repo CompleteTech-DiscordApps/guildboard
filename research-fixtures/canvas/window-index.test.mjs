@@ -55,6 +55,11 @@ test('rejects every malformed batch before changing any indexed entries', () => 
     assert.throws(() => index.applyBatch(batch), TypeError);
     assert.deepEqual(index.query({x: -100, y: -100, width: 300, height: 300}), before);
   }
+
+  const sparseBatch = [{id: 'kept', bounds: null}, ,];
+  assert.throws(() => index.applyBatch(sparseBatch), TypeError);
+  assert.deepEqual(index.query({x: -100, y: -100, width: 300, height: 300}), before);
+  assert.equal(index.size, 1);
 });
 
 test('indexes huge bounds through a bounded overflow set', () => {
