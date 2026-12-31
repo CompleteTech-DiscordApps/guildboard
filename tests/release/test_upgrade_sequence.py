@@ -53,11 +53,23 @@ class UpgradeSequenceTests(unittest.TestCase):
         self.assertEqual(result["upgrade"]["steps"][2]["pairs"][0]["status"], "compatible")
 
     def test_recovery_incompatibility_is_reported_separately(self):
-        data = fixture()
-        data["recovery"] = [{"component": "api", "version": "2.0.0"}]
-        result = analyze(data)
-        self.assertEqual(result["recovery"]["firstIncompatible"]["step"], 1)
+        result = analyze(fixture())
+        self.assertEqual(result["recovery"]["steps"][1]["pairs"][0]["consumerVersion"], "2.0.0")
+        self.assertEqual(result["recovery"]["steps"][1]["pairs"][0]["providerVersion"], "1.0.0")
+        self.assertEqual(result["recovery"]["steps"][1]["pairs"][0]["status"], "incompatible")
+        self.assertEqual(result["recovery"]["firstIncompatible"], {
+            "step": 1, "component": "worker", "version": "1.0.0",
+        })
         self.assertEqual(result["upgrade"]["firstIncompatible"]["step"], 1)
+
+    def test_rollback_replays_from_upgraded_state(self):
+        data = fixture()
+        data["rollback"] = [{"component": "worker", "version": "1.0.0"}]
+        result = analyze(data)
+        self.assertEqual(result["rollback"]["steps"][1]["pairs"][0]["status"], "incompatible")
+        self.assertEqual(result["rollback"]["firstIncompatible"], {
+            "step": 1, "component": "worker", "version": "1.0.0",
+        })
 
     def test_unlisted_pair_is_unknown_and_does_not_count_as_compatible(self):
         data = fixture()

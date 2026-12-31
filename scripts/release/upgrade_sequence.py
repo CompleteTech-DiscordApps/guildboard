@@ -119,12 +119,12 @@ def analyze(data):
     """Return intermediate pair checks for forward and recovery sequences."""
     initial, surfaces, compatibility = validate(data)
     upgrade = _replay(initial, surfaces, compatibility, data["upgrade"])
-    recovery = _replay(initial, surfaces, compatibility, data["recovery"])
+    recovered = _replay(upgrade["final"], surfaces, compatibility, data["recovery"])
     return {
         "upgrade": upgrade,
-        "recovery": recovery,
+        "recovery": recovered,
         "rollbackSupported": bool(data["rollback"]),
-        "rollback": _replay(initial, surfaces, compatibility, data["rollback"]),
+        "rollback": _replay(upgrade["final"], surfaces, compatibility, data["rollback"]),
     }
 
 
