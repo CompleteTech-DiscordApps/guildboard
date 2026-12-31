@@ -177,7 +177,9 @@ export function createTestTabMessages(clock, options = undefined) {
     const recipient = delivery.recipient;
     const listener = recipient.onmessage;
     if (listener) Reflect.apply(listener, recipient, [event]);
-    for (const callback of [...recipientListeners(recipient)]) {
+    const listeners = recipientListeners(recipient);
+    for (const callback of [...listeners]) {
+      if (!listeners.has(callback)) continue;
       Reflect.apply(callback, recipient, [event]);
     }
   }

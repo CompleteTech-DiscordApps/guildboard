@@ -61,6 +61,58 @@ test("snapshots at send time and isolates each recipient copy from listener muta
   assert.equal(source.nested.value, 2);
 });
 
+test("skips listeners removed or cleared by close during delivery, like native BroadcastChannel", async () => {
+  const { clock, channel } = fixture();
+  const sender = channel();
+  const recipient = channel();
+  const calls = [];
+  const removed = () => calls.push("removed");
+  recipient.addEventListener("message", () => {
+    calls.push("first");
+    recipient.removeEventListener("message", removed);
+  });
+  recipient.addEventListener("message", removed);
+  sender.postMessage("remove");
+  clock.runAll();
+  assert.deepEqual(calls, ["first"]);
+
+  const closingSender = channel();
+  const closingRecipient = channel();
+  const closeCalls = [];
+  closingRecipient.addEventListener("message", () => {
+    closeCalls.push("first");
+    closingRecipient.close();
+  });
+  closingRecipient.addEventListener("message", () => closeCalls.push("after close"));
+  closingSender.postMessage("close");
+  clock.runAll();
+  assert.deepEqual(closeCalls, ["first"]);
+
+  const nativeName = `guildboard-listener-removal-${process.pid}-${Date.now()}`;
+  const nativeSender = new BroadcastChannel(nativeName);
+  const nativeReceiver = new BroadcastChannel(nativeName);
+  const nativeCalls = [];
+  let resolveNative;
+  const nativeDelivered = new Promise((resolve) => {
+    resolveNative = resolve;
+  });
+  const nativeRemoved = () => nativeCalls.push("removed");
+  nativeReceiver.addEventListener("message", () => {
+    nativeCalls.push("first");
+    nativeReceiver.removeEventListener("message", nativeRemoved);
+    resolveNative();
+  });
+  nativeReceiver.addEventListener("message", nativeRemoved);
+  nativeSender.postMessage("remove");
+  try {
+    await nativeDelivered;
+    assert.deepEqual(nativeCalls, ["first"]);
+  } finally {
+    nativeSender.close();
+    nativeReceiver.close();
+  }
+});
+
 test("closing a recipient before delivery cancels its queued message", () => {
   const { clock, messages, channel } = fixture();
   const sender = channel();
