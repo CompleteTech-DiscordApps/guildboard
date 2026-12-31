@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { CaretMapError, caretToSegment, pointerToCaret } from "./caret-map.mjs";
 
 const view = { zoom: 1, translateX: 0, translateY: 0, rotation: 0, originX: 0, originY: 0 };
-const line = (start, end, top, runs = []) => ({ start, end, top, bottom: top + 10, runs });
+const line = (start, end, top, runs = [], emptyX) => ({
+  start, end, top, bottom: top + 10, runs,
+  ...(emptyX === undefined ? {} : { emptyX }),
+});
 const run = (start, end, xStart, xEnd) => ({ start, end, xStart, xEnd });
 
 test("maps grapheme runs, including emoji and combining sequences, to legal offsets", () => {
@@ -41,7 +44,7 @@ test("preserves both caret segments at a soft wrap", () => {
 });
 
 test("supports empty text, empty lines, and the line after a trailing newline", () => {
-  const empty = { text: "", lines: [line(0, 0, 0)] };
+  const empty = { text: "", lines: [line(0, 0, 0, [], 0)] };
   assert.deepEqual(pointerToCaret(empty, { x: 80, y: 5 }, view), { offset: 0, lineIndex: 0 });
   assert.deepEqual(caretToSegment(empty, { offset: 0, lineIndex: 0 }, view).start, { x: 0, y: 0 });
 
@@ -49,12 +52,35 @@ test("supports empty text, empty lines, and the line after a trailing newline", 
     text: "a\n\n",
     lines: [
       line(0, 1, 0, [run(0, 1, 0, 8)]),
-      line(2, 2, 12),
-      line(3, 3, 24),
+      line(2, 2, 12, [], 0),
+      line(3, 3, 24, [], 0),
     ],
   };
   assert.deepEqual(pointerToCaret(metrics, { x: 4, y: 17 }, view), { offset: 2, lineIndex: 1 });
   assert.deepEqual(caretToSegment(metrics, { offset: 3, lineIndex: 2 }, view).start, { x: 0, y: 24 });
+});
+
+test("uses and validates the supplied origin for empty-line carets", () => {
+  const transformed = { zoom: 2, translateX: 7, translateY: -3, rotation: Math.PI / 2, originX: 10, originY: 5 };
+  const metrics = {
+    text: "a\n\n",
+    lines: [line(0, 1, 0, [run(0, 1, 100, 108)]), line(2, 2, 12, [], 100), line(3, 3, 24, [], 100)],
+  };
+
+  assert.deepEqual(pointerToCaret(metrics, { x: 10, y: 184 }, transformed), { offset: 2, lineIndex: 1 });
+  const segment = caretToSegment(metrics, { offset: 2, lineIndex: 1 }, transformed);
+  assert.ok(Math.abs(segment.start.x - 20) < 1e-12);
+  assert.ok(Math.abs(segment.end.x) < 1e-12);
+  assert.equal(segment.start.y, 184);
+  assert.equal(segment.end.y, 184);
+  assert.equal(segment.lineIndex, 1);
+  assert.equal(segment.offset, 2);
+
+  for (const emptyX of [undefined, NaN, Infinity]) {
+    const invalid = { text: "", lines: [line(0, 0, 0, [], emptyX)] };
+    assert.throws(() => pointerToCaret(invalid, { x: 0, y: 5 }, view), error =>
+      error instanceof CaretMapError && error.code === "INCONSISTENT_LINE_METRICS");
+  }
 });
 
 test("inverts and reapplies zoom, translation, and element rotation", () => {

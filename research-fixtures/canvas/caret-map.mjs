@@ -6,7 +6,8 @@
  * exactly one caller-identified grapheme with `start`/`end` offsets and
  * `xStart`/`xEnd` positions. Runs partition a line's text. Lines partition
  * the string, sharing an offset only at a soft wrap; a hard newline consumes
- * one UTF-16 code unit between lines. Empty logical lines have no runs.
+ * one UTF-16 code unit between lines. Empty logical lines have no runs and
+ * provide a finite `emptyX` horizontal caret position.
  * This module does not measure fonts or discover grapheme boundaries. Metrics
  * are assumed to describe horizontal, monotonically ordered text; bidi and
  * other visual reordering are rejected instead of guessed.
@@ -46,7 +47,8 @@ function validateMetrics(metrics) {
       line.start !== expectedStart || line.end < line.start || line.end > text.length ||
       text.slice(line.start, line.end).includes("\n") ||
       !finite(line.top) || !finite(line.bottom) || line.bottom <= line.top ||
-      line.top < previousBottom || !Array.isArray(line.runs)
+      line.top < previousBottom || !Array.isArray(line.runs) ||
+      (line.runs.length === 0 && !finite(line.emptyX))
     ) {
       fail("INCONSISTENT_LINE_METRICS", `line ${index} has invalid offsets or vertical metrics`);
     }
@@ -122,7 +124,7 @@ function toScreenPoint(point, view) {
 }
 
 function lineBoundaries(line) {
-  if (line.runs.length === 0) return [{ offset: line.start, x: 0 }];
+  if (line.runs.length === 0) return [{ offset: line.start, x: line.emptyX }];
   const result = [{ offset: line.runs[0].start, x: line.runs[0].xStart }];
   for (const run of line.runs) result.push({ offset: run.end, x: run.xEnd });
   return result;
