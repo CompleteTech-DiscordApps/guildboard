@@ -80,9 +80,10 @@ evidence.
 ## Keyboard alternative
 
 The local ordinary-keyboard probe found that its visible Undo button could be
-reached by Tab navigation. Where the product presents an equivalent focused
-Undo control, activate it with the button's standard keyboard action. This is
-not a published shortcut, and it does not establish support across browsers,
+reached by Tab navigation. In that probe, Enter removed the edit and moved
+focus to the page body; Space kept the scene and Undo focus without undoing.
+The keyboard path remains unverified until the product's activation and focus
+behavior is tested. These results do not establish support across browsers,
 Discord clients, assistive technologies, or screen readers. See the
 [dated canvas probe](../research/canvas-feasibility.md#ordinary-keyboard-navigation-to-undo-2026-11-17).
 

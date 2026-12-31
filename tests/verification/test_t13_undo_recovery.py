@@ -71,7 +71,15 @@ class UndoRecoveryWalkthrough(unittest.TestCase):
     def test_keyboard_path_is_labeled_as_a_local_alternative(self):
         self.assertIn('Keyboard alternative', self.text)
         self.assertIn('Tab', self.text)
-        self.assertRegex(self.text.lower(), r'(?s)keyboard alternative.{0,260}(?:not|does not).{0,120}(?:platform|assistive|screen reader)')
+        keyboard = self.text.split('## Keyboard alternative', 1)[1].split('\n## ', 1)[0].lower()
+        self.assertIn('enter removed the edit and moved', keyboard)
+        self.assertIn('focus to the page body', keyboard)
+        self.assertIn('space kept the scene and undo focus without undoing', keyboard)
+        self.assertRegex(keyboard, r'activation and focus\s+behavior is tested')
+        self.assertNotIn('standard keyboard action', keyboard)
+        self.assertIn('the keyboard path remains unverified until the product', keyboard)
+        self.assertIn('do not establish support across browsers', keyboard)
+        self.assertIn('assistive technologies, or screen readers', keyboard)
 
     def test_unproven_runtime_claims_are_explicit(self):
         self.assertIn('Unresolved behavior', self.text)
