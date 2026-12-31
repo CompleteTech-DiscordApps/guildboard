@@ -52,6 +52,33 @@ class ExportInventoryTests(unittest.TestCase):
         self.assertTrue(result["agrees"])
         self.assertEqual(result["counts"]["unreferenced_extras"], 0)
 
+    def test_extra_board_counts_every_use_of_a_shared_asset(self):
+        shared = ref()
+        matched = board(references=[shared])
+        extra = board("board-b", 4, "canonical-b", [shared] * 3)
+        result = compare_export(export([matched, extra]), inventory([matched], [shared]))
+
+        self.assertFalse(result["agrees"])
+        self.assertEqual(result["counts"]["extra_boards"], 1)
+        self.assertEqual(result["counts"]["unreferenced_extras"], 3)
+
+    def test_extra_boards_keep_asset_checks_and_cannot_offset_omissions(self):
+        shared = ref()
+        omitted = board(references=[shared, shared])
+        moved = board("board-b", 4, "canonical-b", [shared, shared])
+        invalid = board("board-c", 1, "canonical-c", [
+            ref(version=2), ref(scope="other"), ref(asset="missing")])
+        result = compare_export(export([moved, invalid]), inventory([omitted], [shared]))
+
+        counts = result["counts"]
+        self.assertEqual(counts["extra_boards"], 2)
+        self.assertEqual(counts["omitted_boards"], 1)
+        self.assertEqual(counts["omitted_references"], 2)
+        self.assertEqual(counts["stale_versions"], 1)
+        self.assertEqual(counts["wrong_scope_substitutions"], 1)
+        self.assertEqual(counts["incomplete_assets"], 1)
+        self.assertEqual(counts["unreferenced_extras"], 5)
+
     def test_incomplete_asset_inventory_never_claims_agreement(self):
         rows = [board(references=[ref()])]
         result = compare_export(export(rows), inventory(rows, [ref()], complete=False))

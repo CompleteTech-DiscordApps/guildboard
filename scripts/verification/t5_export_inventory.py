@@ -128,10 +128,11 @@ def compare_export(observed, authorized):
         counts["omitted_references"] += sum(missing.values())
         counts["unreferenced_extras"] += sum(extra.values())
 
-    counts["extra_boards"] = len(observed_boards.keys() - authorized_boards.keys())
-
     all_actual_refs = Counter()
-    for _, _, refs in observed_boards.values():
+    for board_id, (_, _, refs) in observed_boards.items():
+        if board_id not in authorized_boards:
+            counts["extra_boards"] += 1
+            counts["unreferenced_extras"] += sum(refs.values())
         all_actual_refs.update(refs)
 
     asset_ids = {asset for _, asset in assets}
