@@ -40,8 +40,9 @@ function rotate(point, note) {
 
 /**
  * Calculate scene-space highlight polygons from caller-supplied visual runs.
- * Run x/y and caret x positions are relative to measureNoteInsets' unrotated
- * alignment anchor; logical offsets use the caller's text indexing convention.
+ * Run x/y are relative to measureNoteInsets' unrotated alignment anchor;
+ * caret x is relative to the run origin (the anchor plus run.x). Logical
+ * offsets use the caller's text indexing convention.
  */
 export function calculateNoteHighlights({ note, insets, measuredText, alignment, runs, selection } = {}) {
   const layout = measureNoteInsets(note, insets, measuredText, alignment);

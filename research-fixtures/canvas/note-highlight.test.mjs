@@ -79,6 +79,22 @@ test('uses visual caret positions for right-to-left runs', () => {
   assertCornersInsideTransformedNote(result, source);
 });
 
+test('measures caret x from the run origin after applying the anchor-relative run offset', () => {
+  const source = note();
+  const offsetRun = run(0, 3, { x: 10 });
+  const result = calculateNoteHighlights({
+    note: source,
+    insets: insets(),
+    measuredText,
+    runs: [offsetRun],
+    selection: { start: 0, end: 3 },
+  });
+  assert.equal(result.supported, true);
+  assert.equal(result.polygons.length, 1);
+  closePoint(result.polygons[0][0], independentlyRotate({ x: 30, y: 30 }, source));
+  closePoint(result.polygons[0][1], independentlyRotate({ x: 60, y: 30 }, source));
+});
+
 test('leaves blank logical lines empty while highlighting runs on either side', () => {
   const source = note();
   const result = calculateNoteHighlights({
