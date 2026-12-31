@@ -28,6 +28,11 @@ function projectScenePoint(observation, scenePoint, name) {
 function measureAxis(anchors, displacement, tolerance, axis, name) {
   const samples = anchors.map((observation, anchorIndex) => {
     const scenePoint = scenePointAtClientAnchor(observation);
+    const projectedScenePoint = projectScenePoint(
+      observation,
+      scenePoint,
+      `${name}.anchors[${anchorIndex}].undisplaced`,
+    );
     const displacedScenePoint = {...scenePoint};
     displacedScenePoint[axis] = finite(
       scenePoint[axis] + displacement,
@@ -39,7 +44,7 @@ function measureAxis(anchors, displacement, tolerance, axis, name) {
       `${name}.anchors[${anchorIndex}]`,
     );
     const observedSeparation = finite(
-      projected[axis] - observation.clientAnchor[axis],
+      projected[axis] - projectedScenePoint[axis],
       `${name}.anchors[${anchorIndex}].observedSeparation`,
     );
     const expectedSeparation = finite(

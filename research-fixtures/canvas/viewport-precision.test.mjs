@@ -99,6 +99,27 @@ test('detects adjacent scene points collapsed by projection when a round trip lo
   assert.equal(precision.vertical.samples[0].observedSeparation, 0);
 });
 
+test('measures displacement against the projected undisplaced point after inverse precision loss', () => {
+  const result = measureViewportPrecision({
+    anchors: [{
+      clientAnchor: {x: 1, y: 1},
+      editorOffset: {x: 0, y: 0},
+      viewport: {scrollX: 1e16, scrollY: 1e16, zoom: 1},
+    }],
+    horizontalDisplacement: 1,
+    verticalDisplacement: 1,
+    tolerance,
+  });
+
+  for (const axis of [result.horizontal, result.vertical]) {
+    assert.equal(axis.samples[0].observedSeparation, 0);
+    assert.equal(axis.samples[0].collapsed, true);
+    assert.equal(axis.samples[0].signedDrift, -1);
+    assert.deepEqual(axis.collapsedSampleIndices, [0]);
+    assert.equal(axis.withinTolerance, false);
+  }
+});
+
 test('rejects unbounded anchors, invalid tolerances, zero displacements, and nonfinite arithmetic', () => {
   const anchor = {
     clientAnchor: {x: 0, y: 0},
