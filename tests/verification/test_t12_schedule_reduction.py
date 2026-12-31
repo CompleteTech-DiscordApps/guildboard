@@ -20,6 +20,38 @@ SPEC.loader.exec_module(MODEL)
 
 
 class ScheduleReductionTests(unittest.TestCase):
+    def test_single_action_reduces_to_empty_when_failure_persists(self):
+        actions = (NamedAction("a"),)
+        calls = []
+
+        def replay(schedule, seed):
+            calls.append((schedule, seed))
+            return "failure"
+
+        result = reduce_schedule(actions, (), replay, seed=7, max_attempts=2)
+        self.assertEqual(calls, [(actions, 7), ((), 7)])
+        self.assertEqual(result.actions, ())
+        self.assertEqual(result.retained_steps, ())
+        self.assertEqual(result.attempts, 2)
+        self.assertFalse(result.budget_exhausted)
+
+    def test_single_action_is_kept_when_required_for_failure(self):
+        actions = (NamedAction("a"),)
+        result = reduce_schedule(actions, (), lambda schedule, _: "failure" if schedule else None,
+                                 seed=7, max_attempts=10)
+        self.assertEqual(result.actions, actions)
+        self.assertEqual(result.retained_steps, (1,))
+        self.assertEqual(result.attempts, 2)
+        self.assertFalse(result.budget_exhausted)
+
+    def test_single_action_removal_requires_remaining_budget(self):
+        actions = (NamedAction("a"),)
+        result = reduce_schedule(actions, (), lambda _schedule, _seed: "failure",
+                                 seed=7, max_attempts=1)
+        self.assertEqual(result.actions, actions)
+        self.assertEqual(result.attempts, 1)
+        self.assertTrue(result.budget_exhausted)
+
     def test_reduces_gap_and_duplicate_fixture_with_fresh_research_model(self):
         names = ("prepare-a", "commit-a", "duplicate-a", "prepare-b", "commit-b",
                  "unrelated", "deliver-revision-2")

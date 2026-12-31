@@ -148,13 +148,11 @@ def reduce_schedule(
     current = original
     replay_errors = 0
     budget_exhausted = False
-    granularity = min(2, len(current))
+    granularity = 2
 
     while current:
         current_names = tuple(action.name for action in current)
         count = len(current_names)
-        if granularity < 2:
-            break
         chunk_size = (count + granularity - 1) // granularity
         reduced = False
         for start in range(0, count, chunk_size):
