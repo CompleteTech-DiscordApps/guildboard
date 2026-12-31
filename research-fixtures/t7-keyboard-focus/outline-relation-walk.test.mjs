@@ -109,6 +109,32 @@ test("even refused navigation rechecks whether the restored control still exists
   }
 });
 
+for (const action of ["visit", "back"]) {
+  test(`a refused ${action} withdraws a missing row even if it later reappears`, () => {
+    const board = snapshot();
+    const removed = snapshot({ rows: board.rows.slice(1), relations: [] });
+    const walk = createOutlineRelationWalk();
+    const choice = walk.start(board, "a").outgoing[1];
+    walk.visit(board, choice);
+    walk.back(board);
+
+    assert.deepEqual(walk[action](removed, choice), { status: "unavailable", focus: { kind: "heading" } });
+    assert.deepEqual(walk.list(board), unavailable);
+    assert.deepEqual(walk.visit(board, choice), unavailable);
+  });
+}
+
+test("a refused visit from a hidden row preserves Back to a surviving row", () => {
+  const board = snapshot();
+  const walk = createOutlineRelationWalk();
+  const next = walk.visit(board, walk.start(board, "a").outgoing[1]);
+  const changed = snapshot({ rows: [board.rows[0], { ...board.rows[1], visible: false }] });
+  assert.deepEqual(walk.visit(changed, next.outgoing[0]), { status: "unavailable", focus: { kind: "heading" } });
+  assert.deepEqual(walk.list(board), unavailable);
+  assert.deepEqual(walk.back(changed).focus, { kind: "row", rowId: "a" });
+  assert.deepEqual(walk.back(board), unavailable);
+});
+
 test("a restored incoming control is withdrawn on row or scope loss", () => {
   const board = snapshot();
   const walk = createOutlineRelationWalk();

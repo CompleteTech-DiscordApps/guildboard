@@ -3,6 +3,7 @@
 const MAX_ITEMS = 10000;
 const validId = (id) => typeof id === "string" && id.length <= 256 && id.trim() !== "";
 const unavailable = () => ({ status: "unavailable" });
+const heading = () => ({ status: "unavailable", focus: { kind: "heading" } });
 
 function readableItems(items, { guildId, boardId, lineageId }) {
   if (!Array.isArray(items) || items.length > MAX_ITEMS) return null;
@@ -75,33 +76,31 @@ export function createOutlineRelationWalk({ historyLimit = 32 } = {}) {
   }
 
   function revalidate(view, target) {
-    if (!target?.relationId) return target;
+    if (!view.rows.has(target.rowId)) return null;
+    if (!target.relationId) return target;
     const { rowId, direction, relationId, endpointId } = target;
-    if (!view.rows.has(rowId) || describe(view, rowId, direction, relationId).endpoint?.id !== endpointId) {
+    if (describe(view, rowId, direction, relationId).endpoint?.id !== endpointId) {
       return { rowId };
     }
     return target;
   }
 
   function refresh(snapshot) {
-    if (!scope || scope.guildId !== snapshot?.guildId || scope.boardId !== snapshot.boardId ||
-        scope.lineageId !== snapshot.lineageId) {
+    const sameScope = scope && scope.guildId === snapshot?.guildId &&
+      scope.boardId === snapshot.boardId && scope.lineageId === snapshot.lineageId;
+    const view = sameScope ? observations(snapshot) : null;
+    if (!view) {
       clear();
-      return null;
+      return { fallback: unavailable() };
     }
-    const view = observations(snapshot);
-    if (!view) clear();
-    else current = revalidate(view, current);
-    return view;
+    if (!current) return { view, fallback: unavailable() };
+    current = revalidate(view, current);
+    return current ? { view } : { view, fallback: heading() };
   }
 
   function present(view) {
     const { rowId, direction, relationId } = current;
     const row = view.rows.get(rowId);
-    if (!row) {
-      current = null;
-      return { status: "unavailable", focus: { kind: "heading" } };
-    }
     const incoming = [];
     const outgoing = [];
     for (const edge of view.relations.values()) {
@@ -127,14 +126,15 @@ export function createOutlineRelationWalk({ historyLimit = 32 } = {}) {
     },
 
     list(snapshot) {
-      const view = refresh(snapshot);
-      return view && current ? present(view) : unavailable();
+      const { view, fallback } = refresh(snapshot);
+      return fallback ?? present(view);
     },
 
     visit(snapshot, choice) {
-      const view = refresh(snapshot);
-      const rowId = current?.rowId;
-      if (!view || !view.rows.has(rowId) || choice?.status !== "ready") return unavailable();
+      const { view, fallback } = refresh(snapshot);
+      if (fallback) return fallback;
+      if (choice?.status !== "ready") return unavailable();
+      const { rowId } = current;
       const { direction, relationId } = choice;
       const item = describe(view, rowId, direction, relationId);
       if (item.status !== "ready" || item.endpoint.id !== choice.endpoint?.id) return unavailable();
@@ -147,10 +147,10 @@ export function createOutlineRelationWalk({ historyLimit = 32 } = {}) {
     },
 
     back(snapshot) {
-      const view = refresh(snapshot);
-      if (!view || !history.length) return unavailable();
+      const { view, fallback } = refresh(snapshot);
+      if (!view || !history.length) return fallback ?? unavailable();
       current = revalidate(view, history.pop());
-      return present(view);
+      return current ? present(view) : heading();
     },
   };
 }
