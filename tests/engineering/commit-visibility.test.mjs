@@ -50,27 +50,29 @@ test("publication exposes a detached whole group at the two explicit barriers", 
   supplied.first.nested.count = 999;
   supplied.second.nested.push("mutated");
   assert.deepEqual(reader.readAll(), new Map());
-  assert.deepEqual(otherReader.readAll(), new Map([
-    ["first", { nested: { count: 42 } }],
-  ]));
+  assert.deepEqual(otherReader.readAll(), new Map([["first", { nested: { count: 42 } }]]));
 
   beforePublish.release();
   await beforeReply.entered;
-  assert.deepEqual(reader.readAll(), new Map([
-    ["first", { nested: { count: 1 } }],
-    ["second", { nested: ["initial"] }],
-  ]));
-  assert.deepEqual(otherReader.readAll(), new Map([
-    ["first", { nested: { count: 42 } }],
-  ]));
+  assert.deepEqual(
+    reader.readAll(),
+    new Map([
+      ["first", { nested: { count: 1 } }],
+      ["second", { nested: ["initial"] }],
+    ]),
+  );
+  assert.deepEqual(otherReader.readAll(), new Map([["first", { nested: { count: 42 } }]]));
 
   const observed = reader.readAll();
   observed.get("first").nested.count = 7;
   observed.get("second").nested.push("reader mutation");
-  assert.deepEqual(reader.readAll(), new Map([
-    ["first", { nested: { count: 1 } }],
-    ["second", { nested: ["initial"] }],
-  ]));
+  assert.deepEqual(
+    reader.readAll(),
+    new Map([
+      ["first", { nested: { count: 1 } }],
+      ["second", { nested: ["initial"] }],
+    ]),
+  );
 
   beforeReply.release();
   await reply;
@@ -101,10 +103,13 @@ test("a lost reply leaves the complete committed group observable", async () => 
   writer.stage({ first: { value: 1 }, second: { value: 2 } });
 
   await assert.rejects(writer.commit(), /reply lost/u);
-  assert.deepEqual(reader.readAll(), new Map([
-    ["first", { value: 1 }],
-    ["second", { value: 2 }],
-  ]));
+  assert.deepEqual(
+    reader.readAll(),
+    new Map([
+      ["first", { value: 1 }],
+      ["second", { value: 2 }],
+    ]),
+  );
   assert.equal(writer.pendingCount, 0);
 });
 
