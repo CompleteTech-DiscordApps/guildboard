@@ -53,9 +53,11 @@ function createSharedStore() {
   };
 }
 
+// GB-T0.S1 §5 (accepted in #481) and ADR 0110 D2 step 7a define receipt identity.
+// The #735 sequencer takes an opaque scope. This fixture supplies the three
+// selectors a trusted caller would verify before sequencing.
 function command(owner, lineage, operation, value) {
   return {
-    // This internal scope is the tuple of the independently verified selectors.
     scope: JSON.stringify([owner.guildId, owner.boardId, owner.actorId]),
     owner,
     lineage,
@@ -71,7 +73,36 @@ async function run(store, intent) {
   return sequence(store, intent);
 }
 
-test("receipts stay isolated by verified guild, board and actor scope", async () => {
+test("each scope selector and the operation ID independently separate receipts", async () => {
+  const { boards, actors } = createDiscordFixtures();
+  const editor = {
+    guildId: boards.subject.guildId,
+    boardId: boards.subject.id,
+    actorId: actors.editor.id,
+  };
+  const first = command(editor, boards.subject.lineageId, "shared", "first");
+
+  // Reuse the lineage across boards. Only writes on the original board
+  // start from the revision committed by the first command.
+  for (const [owner, operation, base] of [
+    [{ ...editor, guildId: boards.foreign.guildId }, first.operation, 7n],
+    [{ ...editor, boardId: boards.second.id }, first.operation, 7n],
+    [{ ...editor, actorId: actors.moderator.id }, first.operation, 8n],
+    [editor, "another-operation", 8n],
+  ]) {
+    const store = createSharedStore();
+    const second = { ...command(owner, first.lineage, operation, "second"), base };
+    const revision = base + 1n;
+    assert.deepEqual(await run(store, first), { status: "accepted", revision: 8n });
+    assert.deepEqual(await run(store, second), { status: "accepted", revision });
+    assert.equal(store.state.receipts.size, 2);
+    assert.deepEqual(await run(store, first), { status: "accepted", revision: 8n });
+    assert.deepEqual(await run(store, second), { status: "accepted", revision });
+    assert.equal(store.state.commits, 2);
+  }
+});
+
+test("receipts stay isolated by caller-supplied guild, board and actor scopes", async () => {
   const topology = createDiscordFixtures();
   const store = createSharedStore();
   const owners = [
