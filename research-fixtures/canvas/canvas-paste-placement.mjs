@@ -1,8 +1,12 @@
 /**
- * Build a detached paste-placement preview from an already-remapped selection.
- * `anchor` and `target` are board coordinates; their difference moves each
- * element's board-space origin while leaving local geometry and references intact.
- * A null result means at least one translated origin is outside `bounds`.
+ * Synthetic preview for the controlled canvas experiment (#98, ADR 0001).
+ * The caller supplies an already-remapped selection and the test bounds.
+ * This fixture moves each origin by target minus anchor and returns a detached
+ * copy with local geometry and references intact. If any origin falls outside
+ * the bounds, it returns null for the whole selection.
+ *
+ * Translation and origin-only rejection are fixture assumptions. Product paste
+ * behavior for #119 still depends on the reviewed canvas contract (#99, ADR 0201).
  */
 export function previewPastePlacement(selection, anchor, target, bounds) {
   if (!Array.isArray(selection)) throw new TypeError('selection must be an array');
