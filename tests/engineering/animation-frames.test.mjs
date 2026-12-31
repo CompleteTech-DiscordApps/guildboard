@@ -17,7 +17,10 @@ test("one explicit frame shares one monotonic timestamp across callbacks", (t) =
   frames.requestAnimationFrame((time) => seen.push(["second", time]));
 
   assert.equal(frames.step(25), 2);
-  assert.deepEqual(seen, [["first", 25], ["second", 25]]);
+  assert.deepEqual(seen, [
+    ["first", 25],
+    ["second", 25],
+  ]);
   assert.equal(clock.monotonicMs(), 25);
   assert.equal(frames.pendingCount(), 0);
   frames.assertIdle();
@@ -34,7 +37,10 @@ test("callbacks registered during dispatch wait for the next frame", (t) => {
   assert.equal(frames.step(16), 1);
   assert.deepEqual(seen, [["outer", 16]]);
   assert.equal(frames.step(16), 1);
-  assert.deepEqual(seen, [["outer", 16], ["nested", 32]]);
+  assert.deepEqual(seen, [
+    ["outer", 16],
+    ["nested", 32],
+  ]);
 });
 
 test("a callback can cancel a later callback in the same frame", (t) => {
@@ -60,8 +66,9 @@ test("clients are independent and cancelling a foreign handle has no effect", (t
   t.after(() => second.assertIdle());
   const seen = [];
   const foreign = first.requestAnimationFrame(() => seen.push("first"));
+  const local = second.requestAnimationFrame(() => seen.push("second"));
+  assert.notEqual(foreign, local);
   second.cancelAnimationFrame(foreign);
-  second.requestAnimationFrame(() => seen.push("second"));
 
   assert.equal(first.step(5), 1);
   assert.deepEqual(seen, ["first"]);

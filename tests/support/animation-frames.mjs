@@ -3,6 +3,7 @@ const DEFAULT_MAX_CALLBACKS = 1_000;
 const DEFAULT_MAX_STEPS = 10_000;
 const MAX_BOUND = 1_000_000;
 const OPTION_KEYS = new Set(["clock", "maxCallbacks", "maxSteps"]);
+let nextAnimationFrameHandle = 0;
 
 function readOptions(options) {
   if (options === undefined) return {};
@@ -49,7 +50,6 @@ export function createAnimationFrames(options = undefined) {
   const maxSteps = readBound(fields.maxSteps, DEFAULT_MAX_STEPS, "frame step");
   const pending = new Map();
   const callbackFailures = [];
-  let nextHandle = 0;
   let steps = 0;
 
   function requestAnimationFrame(callback) {
@@ -59,10 +59,10 @@ export function createAnimationFrames(options = undefined) {
     if (pending.size >= maxCallbacks) {
       throw new RangeError("Animation frame callback capacity exceeded");
     }
-    if (nextHandle >= Number.MAX_SAFE_INTEGER) {
+    if (nextAnimationFrameHandle >= Number.MAX_SAFE_INTEGER) {
       throw new RangeError("Animation frame handle space exhausted");
     }
-    const handle = ++nextHandle;
+    const handle = ++nextAnimationFrameHandle;
     pending.set(handle, callback);
     return handle;
   }
