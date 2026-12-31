@@ -5,6 +5,7 @@ on:
       - 'scripts/verification/t12_fixture_harness.py'
       - 'scripts/verification/run_offline_fixtures.py'
       - 'tests/verification/test_t12_fixture_harness.py'
+      - 'tests/verification/test_t12_worker_overlap.py'
       - 'tests/verification/test_offline_fixtures_lane.py'
       - '.github/workflows/offline-verification.yml'
   push:
@@ -13,6 +14,7 @@ on:
       - 'scripts/verification/t12_fixture_harness.py'
       - 'scripts/verification/run_offline_fixtures.py'
       - 'tests/verification/test_t12_fixture_harness.py'
+      - 'tests/verification/test_t12_worker_overlap.py'
       - 'tests/verification/test_offline_fixtures_lane.py'
       - '.github/workflows/offline-verification.yml'
   workflow_dispatch:
