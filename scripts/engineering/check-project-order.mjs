@@ -16,7 +16,10 @@ function readJson(file) {
 function workspaces(root) {
   const manifest = readJson(path.join(root, "package.json"));
   const patterns = manifest.workspaces;
-  if (!Array.isArray(patterns) || patterns.some((entry) => !["apps/*", "packages/*"].includes(entry)))
+  if (
+    !Array.isArray(patterns) ||
+    patterns.some((entry) => !["apps/*", "packages/*"].includes(entry))
+  )
     throw new Error("root workspaces must be the apps/* and packages/* project lists");
 
   const paths = patterns.flatMap((pattern) => {
@@ -32,28 +35,46 @@ function workspaces(root) {
   const packages = new Map();
   for (const project of paths) {
     const pkg = readJson(path.join(root, project, "package.json"));
-    if (typeof pkg.name !== "string" || !pkg.name) throw new Error(`${project} has no package name`);
+    if (typeof pkg.name !== "string" || !pkg.name)
+      throw new Error(`${project} has no package name`);
     byName.set(pkg.name, [...(byName.get(pkg.name) ?? []), project]);
     packages.set(project, pkg);
   }
   const ambiguous = [...byName].filter(([, entries]) => entries.length !== 1);
   if (ambiguous.length) {
-    throw new Error(`ambiguous workspace package names: ${ambiguous.map(([name]) => name).sort().join(", ")}`);
+    throw new Error(
+      `ambiguous workspace package names: ${ambiguous.map(([name]) => name).sort().join(", ")}`,
+    );
   }
-  return { paths, packages, byName: new Map([...byName].map(([name, [project]]) => [name, project])) };
+  return {
+    paths,
+    packages,
+    byName: new Map([...byName].map(([name, [project]]) => [name, project])),
+  };
 }
 
 function parseProjectList(root, file, ts) {
   const sourceText = fs.readFileSync(path.join(root, file), "utf8");
-  const source = ts.createSourceFile(file, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const source = ts.createSourceFile(
+    file,
+    sourceText,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.JS,
+  );
   const declarations = [];
   function visit(node) {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "projects")
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === "projects"
+    )
       declarations.push(node);
     ts.forEachChild(node, visit);
   }
   visit(source);
-  if (declarations.length !== 1) throw new Error(`${file}: expected exactly one projects declaration`);
+  if (declarations.length !== 1)
+    throw new Error(`${file}: expected exactly one projects declaration`);
   const initializer = declarations[0].initializer;
   if (!initializer || !ts.isArrayLiteralExpression(initializer))
     throw new Error(`${file}: projects must be a literal array`);
@@ -116,20 +137,27 @@ function findCycles(dependencies) {
 
 export function checkProjectOrder(root) {
   const ts = require("typescript");
-  if (ts.version !== "6.0.3") throw new Error(`expected pinned TypeScript 6.0.3, found ${ts.version}`);
+  if (ts.version !== "6.0.3")
+    throw new Error(`expected pinned TypeScript 6.0.3, found ${ts.version}`);
   const { paths, packages, byName } = workspaces(root);
   const dependencies = new Map(paths.map((project) => [project, new Set()]));
   for (const [project, pkg] of packages) {
-    for (const section of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
+    for (const section of [
+      "dependencies",
+      "devDependencies",
+      "optionalDependencies",
+      "peerDependencies",
+    ]) {
       for (const name of Object.keys(pkg[section] ?? {})) {
         const dependency = byName.get(name);
         if (dependency) dependencies.get(project).add(dependency);
       }
     }
   }
-  const orders = ["scripts/engineering/build.mjs", "scripts/engineering/typecheck.mjs"].map((file) =>
-    parseProjectList(root, file, ts),
-  );
+  const orders = [
+    "scripts/engineering/build.mjs",
+    "scripts/engineering/typecheck.mjs",
+  ].map((file) => parseProjectList(root, file, ts));
   const errors = [
     ...checkOrder("build.mjs", orders[0], new Set(paths), dependencies),
     ...checkOrder("typecheck.mjs", orders[1], new Set(paths), dependencies),

@@ -33,7 +33,10 @@ function fixture() {
 function writeList(root, name, entries) {
   const file = path.join(root, "scripts/engineering", name);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `const projects = [${entries.map((entry) => JSON.stringify(entry)).join(", ")}];\n`);
+  fs.writeFileSync(
+    file,
+    `const projects = [${entries.map((entry) => JSON.stringify(entry)).join(", ")}];\n`,
+  );
 }
 
 function withFixture(run) {
@@ -45,13 +48,21 @@ function withFixture(run) {
   }
 }
 
-test("workspace manifests and both literal orders pass; unrelated projects may differ in order", () => {
-  withFixture((root) => {
-    writeList(root, "build.mjs", ["packages/contracts", "apps/bot", "packages/ui", "apps/api"]);
-    writeList(root, "typecheck.mjs", ["packages/ui", "packages/contracts", "apps/api", "apps/bot"]);
-    assert.deepEqual(checkProjectOrder(root), []);
-  });
-});
+test(
+  "workspace manifests and both literal orders pass; unrelated projects may differ in order",
+  () => {
+    withFixture((root) => {
+      writeList(root, "build.mjs", ["packages/contracts", "apps/bot", "packages/ui", "apps/api"]);
+      writeList(root, "typecheck.mjs", [
+        "packages/ui",
+        "packages/contracts",
+        "apps/api",
+        "apps/bot",
+      ]);
+      assert.deepEqual(checkProjectOrder(root), []);
+    });
+  },
+);
 
 test("missing and unknown project entries are diagnosed", () => {
   withFixture((root) => {
@@ -66,15 +77,24 @@ test("ambiguous workspace package names are rejected", () => {
   withFixture((root) => {
     const directory = path.join(root, "packages/duplicate");
     fs.mkdirSync(directory);
-    fs.writeFileSync(path.join(directory, "package.json"), JSON.stringify({ name: "@guildboard/ui" }));
-    assert.match(checkProjectOrder(root).join("\n"), /ambiguous workspace package names: @guildboard\/ui/);
+    fs.writeFileSync(
+      path.join(directory, "package.json"),
+      JSON.stringify({ name: "@guildboard/ui" }),
+    );
+    assert.throws(
+      () => checkProjectOrder(root),
+      /ambiguous workspace package names: @guildboard\/ui/,
+    );
   });
 });
 
 test("computed project arrays are rejected without executing the recipe", () => {
   withFixture((root) => {
     const file = path.join(root, "scripts/engineering/build.mjs");
-    fs.writeFileSync(file, 'const projects = getProjects(); throw new Error("must not execute");\n');
+    fs.writeFileSync(
+      file,
+      'const projects = getProjects(); throw new Error("must not execute");\n',
+    );
     assert.throws(() => checkProjectOrder(root), /build\.mjs: projects must be a literal array/);
   });
 });
@@ -94,8 +114,14 @@ test("dependency cycles are diagnosed independently of list order", () => {
     const file = path.join(root, "packages/contracts/package.json");
     fs.writeFileSync(
       file,
-      JSON.stringify({ name: "@guildboard/contracts", dependencies: { "@guildboard/api": "0.0.0" } }),
+      JSON.stringify({
+        name: "@guildboard/contracts",
+        dependencies: { "@guildboard/api": "0.0.0" },
+      }),
     );
-    assert.match(checkProjectOrder(root).join("\n"), /workspace dependency cycle: .*apps\/api.*packages\/contracts/);
+    assert.match(
+      checkProjectOrder(root).join("\n"),
+      /workspace dependency cycle: .*apps\/api.*packages\/contracts/,
+    );
   });
 });
