@@ -61,9 +61,15 @@ function result(state, pan, description, motion) {
 }
 
 /**
- * Find the least content translation that places one visible object's bounds
- * inside the viewport and clear of control rectangles. Rectangles and zoom use
- * CSS pixels; the returned pan is the corresponding scene-space translation.
+ * Offline geometry fixture for GB-T7.03.01.T1 (#246). The proposals for
+ * GB-T7.S1 (#229, PR #632) and ADR 0400 (PR #655) cover keyboard access
+ * and reduced motion. Keeping focus on the invoker, the motion labels,
+ * the messages and using "too-large" for a blocked layout are fixture
+ * assumptions pending review before Activity integration.
+ *
+ * Find the shortest translation into the viewport clear of controls. Rectangles
+ * use CSS pixels. Divide by the zoom factor to return a scene-space pan.
+ * The fixture never moves focus or applies the pan.
  */
 export function findObjectView({ bounds, viewport, controls = [], zoom = 1, reducedMotion = false }) {
   const motion = reducedMotion ? "instant" : "animated";
