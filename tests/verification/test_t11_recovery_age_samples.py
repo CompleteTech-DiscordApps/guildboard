@@ -54,6 +54,20 @@ class RecoveryAgeSamplesTests(unittest.TestCase):
         self.assertEqual([row["status"] for row in results], ["missing_support", "consistent"])
         self.assertEqual(results[1]["expected_age_ms"], 180_000)
 
+    def test_late_listed_verification_does_not_restore_invalidated_point(self):
+        revoke = invalidated("2026-12-31T09:59:00Z", point="point-late")
+        late_verification = verified("2026-12-31T09:50:00Z", "2026-12-31T09:48:00Z",
+                                     point="point-late")
+        expected = [("missing_support", None)]
+        for events in ([revoke, late_verification], [late_verification, revoke]):
+            with self.subTest(events=[event["kind"] for event in events]):
+                results = reconcile_recovery_age_samples(
+                    [sample("2026-12-31T10:00:00Z", 120_000)], events
+                )
+                self.assertEqual(
+                    [(row["status"], row["expected_age_ms"]) for row in results], expected
+                )
+
     def test_newer_job_with_older_cut_does_not_replace_newer_cut(self):
         events = [
             verified("2026-12-31T09:51:00Z", "2026-12-31T09:50:00Z", job="job-old-cut", point="point-old"),

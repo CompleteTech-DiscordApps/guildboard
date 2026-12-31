@@ -60,6 +60,7 @@ def reconcile_recovery_age_samples(samples, events):
             malformed_events = True
             continue
         parsed_events.append((when, ordinal, event, cut))
+    parsed_events.sort(key=lambda item: (item[0], item[1]))
 
     results = []
     for sample in samples:
