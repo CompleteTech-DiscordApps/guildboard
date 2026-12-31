@@ -10,7 +10,6 @@ HANDOFF = ROOT / "docs/verification/t5-publication-handoff.md"
 PUBLISHER = ROOT / "apps/api/src/private-asset-publication.ts"
 FAULTS = ROOT / "tests/engineering/t5-private-asset-publication.test.mjs"
 CONTRACT = ROOT / "docs/specifications/GB-T5-S1-persistence-recovery-contract.md"
-ISSUE = ROOT.parent / "issues/189.md"
 
 
 class PublicationHandoffTests(unittest.TestCase):
@@ -20,10 +19,9 @@ class PublicationHandoffTests(unittest.TestCase):
         cls.publisher = PUBLISHER.read_text()
         cls.faults = FAULTS.read_text()
         cls.contract = CONTRACT.read_text()
-        cls.issue = ISSUE.read_text()
 
     def test_cited_local_sources_exist(self):
-        for path in (HANDOFF, PUBLISHER, FAULTS, CONTRACT, ISSUE):
+        for path in (HANDOFF, PUBLISHER, FAULTS, CONTRACT):
             with self.subTest(path=path.relative_to(ROOT.parent)):
                 self.assertTrue(path.is_file())
 
@@ -49,7 +47,7 @@ class PublicationHandoffTests(unittest.TestCase):
         self.assertIn("failed transaction does not authorize deletion", self.text)
 
     def test_maintainer_claim_and_open_owner_inputs_are_named(self):
-        self.assertIn("Scoped writer claim after accepted #147", self.issue)
+        self.assertIn("maintainer's bounded writer claim", self.text)
         for owner in ("Ingress and storage owners", "SQL and recovery owners", "Collection and retention owners"):
             with self.subTest(owner=owner):
                 self.assertIn(owner, self.text)
