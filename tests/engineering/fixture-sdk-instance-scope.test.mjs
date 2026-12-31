@@ -54,14 +54,26 @@ test("consumer switches instances and detached transcript preserves instance del
   scope.select(second);
   const fromSecond = scope.drainSelected();
   const detached = scope.transcript();
-  assert.deepEqual(fromFirst.map(({ label, localEventNumber, payload }) => [label, localEventNumber, payload.body]), [
-    ["shared", 1, "A"],
-  ]);
-  assert.deepEqual(fromSecond.map(({ label, localEventNumber, payload }) => [label, localEventNumber, payload.body]), [
-    ["shared", 1, "B"],
-  ]);
+  assert.deepEqual(
+    fromFirst.map(({ label, localEventNumber, payload }) => [
+      label,
+      localEventNumber,
+      payload.body,
+    ]),
+    [["shared", 1, "A"]],
+  );
+  assert.deepEqual(
+    fromSecond.map(({ label, localEventNumber, payload }) => [
+      label,
+      localEventNumber,
+      payload.body,
+    ]),
+    [["shared", 1, "B"]],
+  );
   assert.deepEqual(detached, [...fromFirst, ...fromSecond]);
   assert.notEqual(detached[0].instanceId, detached[1].instanceId);
+  fromFirst[0].payload.body = "mutated by consumer";
+  assert.equal(scope.transcript()[0].payload.body, "A");
   detached[0].payload.body = "mutated outside";
   assert.equal(scope.transcript()[0].payload.body, "A");
   assert.equal(scope.snapshot(first).queuedEntries, 0);
@@ -85,7 +97,10 @@ test("closing a frame before queued delivery discards only that frame and permit
   assert.deepEqual(scope.drainSelected(), []);
   scope.select(open);
   assert.equal(scope.drainSelected()[0].payload.body, "delivered");
-  assert.deepEqual(scope.transcript().map((entry) => entry.payload.body), ["delivered"]);
+  assert.deepEqual(
+    scope.transcript().map((entry) => entry.payload.body),
+    ["delivered"],
+  );
   scope.disposeAll();
 });
 
@@ -105,15 +120,26 @@ test("replacement under the same visible label has a fresh identity and cannot i
   assert.equal(scope.snapshot(oldFrame).lifecycle, "closed");
   assert.equal(scope.snapshot(replacement).lifecycle, "ready");
   assert.notEqual(scope.snapshot(oldFrame).id, scope.snapshot(replacement).id);
-  assert.deepEqual(delivered.map((entry) => entry.payload.body), ["new"]);
+  assert.deepEqual(
+    delivered.map((entry) => entry.payload.body),
+    ["new"],
+  );
   scope.disposeAll();
 });
 
 test("foreign guild keeps colliding board selectors isolated by guild scope", () => {
   const fixture = createDiscordFixtures();
   const scope = createFixtureSdkInstanceScope({ fixture });
-  const subject = scope.start({ id: "subject", label: "collision", ...boardScope(fixture, "subject") });
-  const foreign = scope.start({ id: "foreign", label: "collision", ...boardScope(fixture, "foreign") });
+  const subject = scope.start({
+    id: "subject",
+    label: "collision",
+    ...boardScope(fixture, "subject"),
+  });
+  const foreign = scope.start({
+    id: "foreign",
+    label: "collision",
+    ...boardScope(fixture, "foreign"),
+  });
   scope.ready(subject);
   scope.ready(foreign);
   scope.enqueue(subject, "message", { body: "subject" });
@@ -122,7 +148,11 @@ test("foreign guild keeps colliding board selectors isolated by guild scope", ()
   assert.equal(scope.drainSelected()[0].guildId, fixture.guilds.foreign);
   scope.select(subject);
   assert.equal(scope.drainSelected()[0].guildId, fixture.guilds.subject);
-  assert.throws(() => scope.start({ id: "bad", label: "bad", guildId: fixture.guilds.foreign, boardId: "missing" }), /Unknown fixture board scope/);
+  assert.throws(
+    () =>
+      scope.start({ id: "bad", label: "bad", guildId: fixture.guilds.foreign, boardId: "missing" }),
+    /Unknown fixture board scope/,
+  );
   scope.disposeAll();
 });
 

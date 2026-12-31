@@ -20,7 +20,11 @@ export function createFixtureSdkInstanceScope({
   clockPeriodMs = 10,
 } = {}) {
   if (!fixture || typeof fixture !== "object") throw new TypeError("Invalid fixture topology");
-  if (!Number.isSafeInteger(maxQueuedEntries) || maxQueuedEntries < 1 || maxQueuedEntries > MAX_QUEUED_ENTRIES)
+  if (
+    !Number.isSafeInteger(maxQueuedEntries) ||
+    maxQueuedEntries < 1 ||
+    maxQueuedEntries > MAX_QUEUED_ENTRIES
+  )
     throw new RangeError("Invalid fixture queue limit");
   if (!Number.isSafeInteger(clockPeriodMs) || clockPeriodMs < 1 || clockPeriodMs > 2_147_483_647)
     throw new RangeError("Invalid fixture clock period");
@@ -45,16 +49,19 @@ export function createFixtureSdkInstanceScope({
 
   function enqueue(instance, type, payload) {
     if (instance.lifecycle === "closed") return false;
-    if (instance.inbox.length >= maxQueuedEntries) throw new RangeError("Fixture inbox capacity exceeded");
-    instance.inbox.push(Object.freeze({
-      instanceId: instance.id,
-      label: instance.label,
-      guildId: instance.guildId,
-      boardId: instance.boardId,
-      localEventNumber: ++instance.localEventNumber,
-      type,
-      payload: structuredClone(payload),
-    }));
+    if (instance.inbox.length >= maxQueuedEntries)
+      throw new RangeError("Fixture inbox capacity exceeded");
+    instance.inbox.push(
+      Object.freeze({
+        instanceId: instance.id,
+        label: instance.label,
+        guildId: instance.guildId,
+        boardId: instance.boardId,
+        localEventNumber: ++instance.localEventNumber,
+        type,
+        payload: structuredClone(payload),
+      }),
+    );
     return true;
   }
 
@@ -79,10 +86,20 @@ export function createFixtureSdkInstanceScope({
       requireScopeActive();
       if (!validText(id, MAX_INSTANCE_ID_LENGTH) || instances.has(id))
         throw new TypeError("Invalid or duplicate fixture instance id");
-      if (!validText(label, MAX_LABEL_LENGTH)) throw new TypeError("Invalid fixture instance label");
-      if (!validText(guildId, MAX_INSTANCE_ID_LENGTH) || !validText(boardId, MAX_INSTANCE_ID_LENGTH) ||
-          !findBoard(fixture, guildId, boardId)) throw new TypeError("Unknown fixture board scope");
-      if (clock !== undefined && (!clock || typeof clock.setInterval !== "function" || typeof clock.clearInterval !== "function"))
+      if (!validText(label, MAX_LABEL_LENGTH))
+        throw new TypeError("Invalid fixture instance label");
+      if (
+        !validText(guildId, MAX_INSTANCE_ID_LENGTH) ||
+        !validText(boardId, MAX_INSTANCE_ID_LENGTH) ||
+        !findBoard(fixture, guildId, boardId)
+      )
+        throw new TypeError("Unknown fixture board scope");
+      if (
+        clock !== undefined &&
+        (!clock ||
+          typeof clock.setInterval !== "function" ||
+          typeof clock.clearInterval !== "function")
+      )
         throw new TypeError("Invalid fixture clock");
 
       const sdk = createFakeEmbeddedSdk();
@@ -101,9 +118,11 @@ export function createFixtureSdkInstanceScope({
         sdk,
         unsubscribers: [],
       };
-      instance.unsubscribers.push(sdk.on("ready", () => {
-        if (instance.lifecycle === "starting") instance.lifecycle = "ready";
-      }));
+      instance.unsubscribers.push(
+        sdk.on("ready", () => {
+          if (instance.lifecycle === "starting") instance.lifecycle = "ready";
+        }),
+      );
       for (const event of ["viewport", "layout", "reconnect", "disconnect"]) {
         instance.unsubscribers.push(sdk.on(event, (payload) => enqueue(instance, event, payload)));
       }
@@ -142,11 +161,20 @@ export function createFixtureSdkInstanceScope({
     drainSelected() {
       requireScopeActive();
       if (!selected || selected.lifecycle !== "ready") return Object.freeze([]);
-      const delivered = selected.inbox.splice(0).map((entry) => Object.freeze({
-        ...entry,
-        payload: structuredClone(entry.payload),
-      }));
-      transcript.push(...delivered);
+      const delivered = selected.inbox.splice(0).map((entry) =>
+        Object.freeze({
+          ...entry,
+          payload: structuredClone(entry.payload),
+        }),
+      );
+      transcript.push(
+        ...delivered.map((entry) =>
+          Object.freeze({
+            ...entry,
+            payload: structuredClone(entry.payload),
+          }),
+        ),
+      );
       return Object.freeze(delivered);
     },
     snapshot(handle) {
@@ -165,10 +193,14 @@ export function createFixtureSdkInstanceScope({
     },
     transcript() {
       requireScopeActive();
-      return Object.freeze(transcript.map((entry) => Object.freeze({
-        ...entry,
-        payload: structuredClone(entry.payload),
-      })));
+      return Object.freeze(
+        transcript.map((entry) =>
+          Object.freeze({
+            ...entry,
+            payload: structuredClone(entry.payload),
+          }),
+        ),
+      );
     },
     dispose(handle) {
       const instance = byHandle.get(handle);
