@@ -26,6 +26,25 @@ test("presents scene radians as degrees and applies one detached preview intent"
   assert.equal(result.value, "-45.5");
 });
 
+test("presents tiny valid scene angles as parseable plain decimals", () => {
+  const session = open({ angle: 2.220446049250313e-16 });
+  assert.equal(session.value, "0.0000000000000127222187259");
+  assert.equal(session.validity, "valid");
+  assert.equal(session.ariaInvalid, false);
+
+  const result = applyRotationInput(session, {
+    selectedId: "shape-a", writeAllowed: true, object: object({ angle: 2.220446049250313e-16 }),
+  });
+  assert.equal(result.outcome, "applied");
+  assert.equal(result.previewIntent.angle, Number(session.value) * Math.PI / 180);
+});
+
+test("formats exponent-range keyboard steps as parseable plain decimals", () => {
+  const stepped = stepRotationInput(open(), 1e-7);
+  assert.equal(stepped.value, "0.0000001");
+  assert.equal(stepped.validity, "valid");
+});
+
 test("accepts negative angles, a full turn, and fractional keyboard steps", () => {
   const negative = applyRotationInput(editRotationInput(open(), "-90"), {
     selectedId: "shape-a", writeAllowed: true, object: object(),

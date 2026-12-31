@@ -16,6 +16,19 @@ function parseDegrees(value) {
     : { validity: "invalid", degrees: null };
 }
 
+function formatDegrees(degrees) {
+  const rounded = String(Number(degrees.toPrecision(12)));
+  const match = /^(-?)(\d+)(?:\.(\d+))?e([+-]?\d+)$/i.exec(rounded);
+  if (!match) return rounded;
+
+  const [, sign, whole, fraction = "", exponentText] = match;
+  const digits = whole + fraction;
+  const decimalIndex = whole.length + Number(exponentText);
+  if (decimalIndex <= 0) return `${sign}0.${"0".repeat(-decimalIndex)}${digits}`;
+  if (decimalIndex >= digits.length) return `${sign}${digits}${"0".repeat(decimalIndex - digits.length)}`;
+  return `${sign}${digits.slice(0, decimalIndex)}.${digits.slice(decimalIndex)}`;
+}
+
 function present(session, value) {
   const parsed = parseDegrees(value);
   return {
@@ -49,7 +62,7 @@ export function createRotationInput({ object, selectedId, writeAllowed, focusTar
       baseAngle: object.angle,
       focusTarget,
       outcome: "editing",
-    }, String(Number(degrees.toPrecision(12)))),
+    }, formatDegrees(degrees)),
   };
 }
 
@@ -67,7 +80,7 @@ export function stepRotationInput(session, incrementDegrees) {
   if (parsed.validity !== "valid") return result(session, "invalid");
   const next = parsed.degrees + incrementDegrees;
   if (!Number.isFinite(next)) return result(session, "invalid-step");
-  return { ...present(session, String(Number(next.toPrecision(12)))), outcome: "editing" };
+  return { ...present(session, formatDegrees(next)), outcome: "editing" };
 }
 
 /**
