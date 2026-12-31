@@ -1,0 +1,39 @@
+name: Clock race regressions
+on:
+  pull_request:
+    paths:
+      - .github/workflows/clock-races.yml
+      - scripts/verification/run-clock-races.mjs
+      - tests/engineering/clock-races-lane.test.mjs
+      - tests/engineering/clock-terminal-intervals.test.mjs
+      - tests/engineering/fake-authority-clock.test.mjs
+      - tests/engineering/t1-activity-reconnect.test.mjs
+      - tests/support/clock.mjs
+      - tests/support/discord.mjs
+      - apps/activity/src/reconnect.ts
+  push:
+    paths:
+      - .github/workflows/clock-races.yml
+      - scripts/verification/run-clock-races.mjs
+      - tests/engineering/clock-races-lane.test.mjs
+      - tests/engineering/clock-terminal-intervals.test.mjs
+      - tests/engineering/fake-authority-clock.test.mjs
+      - tests/engineering/t1-activity-reconnect.test.mjs
+      - tests/support/clock.mjs
+      - tests/support/discord.mjs
+      - apps/activity/src/reconnect.ts
+permissions:
+  contents: read
+jobs:
+  clock-races:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node --test tests/engineering/clock-races-lane.test.mjs
+      - run: node scripts/verification/run-clock-races.mjs
