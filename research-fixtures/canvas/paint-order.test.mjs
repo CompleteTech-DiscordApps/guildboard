@@ -61,6 +61,21 @@ test('edge contact is disjoint and does not impose a paint-order constraint', ()
   assert.equal(result.complete, true);
 });
 
+test('zero-width and zero-height bounds impose no paint-order constraints', () => {
+  const result = observePaintOrder({
+    expected: [
+      item('zero-width', 5, 1, 0, 4),
+      item('zero-height', 1, 5, 4, 0),
+      item('big', 0, 0, 10, 10),
+    ],
+    passes: [['big', 'zero-width', 'zero-height']],
+    maxComparisons: 10,
+  });
+
+  assert.deepEqual(result.orderInversions, []);
+  assert.equal(result.complete, true);
+});
+
 test('missing, repeated, and unexpected draws are distinct diagnostics', () => {
   const result = observePaintOrder({
     expected: [item('one', 0, 0), item('two', 1, 0), item('three', 2, 0)],

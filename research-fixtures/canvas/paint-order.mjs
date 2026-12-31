@@ -8,6 +8,7 @@ const validBounds = (bounds) => isRecord(bounds) &&
 
 function overlaps(a, b) {
   // Half-open screen bounds: edge contact has no shared area.
+  if (a.width === 0 || a.height === 0 || b.width === 0 || b.height === 0) return false;
   return a.x < b.x + b.width && b.x < a.x + a.width &&
     a.y < b.y + b.height && b.y < a.y + a.height;
 }
