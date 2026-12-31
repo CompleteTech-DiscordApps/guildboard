@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createDraftComparison } from "./accessible-draft-comparison.mjs";
+import { createDraftComparison, researchScope } from "./accessible-draft-comparison.mjs";
 
 const note = (text, x) => ({ text, x });
+
+test("the fixture is scoped as prerequisite research, not progress on blocked #239", () => {
+  assert.equal(researchScope.purpose, "offline prerequisite research");
+  assert.deepEqual(researchScope.issues, ["GB-T7.S1 (#229)", "GB-T7.S0 (#228)"]);
+  assert.match(researchScope.excludes, /readiness progress for GB-T7\.02\.01\.T1 \(#239\)/);
+});
 
 test("an unchanged note has no differences or navigation targets", () => {
   const comparison = createDraftComparison({
