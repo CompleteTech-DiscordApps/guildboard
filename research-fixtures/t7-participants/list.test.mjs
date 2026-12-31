@@ -80,6 +80,103 @@ test("duplicate display labels get distinct accessible names without exposing pr
   assert.equal(view.rows.some((row) => /private-user/.test(row.accessibleName)), false);
 });
 
+test("duplicate labels stay with continuing identities across reorder, joins, and departures", () => {
+  let state = applyParticipantSnapshot(
+    createParticipantListState(),
+    snapshot("board-a", [person("a", "Kai"), person("b", "Kai"), person("c", "Kai (2)")]),
+  );
+  assert.deepEqual(projectParticipantList(state).accessibleNames, ["Kai (3)", "Kai (4)", "Kai (2)"]);
+
+  state = applyParticipantSnapshot(
+    state,
+    snapshot("board-a", [person("b", "Kai"), person("d", "Kai"), person("a", "Kai"), person("c", "Kai (2)")]),
+  );
+  assert.deepEqual(projectParticipantList(state).accessibleNames, ["Kai (4)", "Kai (5)", "Kai (3)", "Kai (2)"]);
+
+  state = applyParticipantSnapshot(
+    state,
+    snapshot("board-a", [person("d", "Kai"), person("a", "Kai"), person("c", "Kai (2)")]),
+  );
+  assert.deepEqual(projectParticipantList(state).accessibleNames, ["Kai (5)", "Kai (3)", "Kai (2)"]);
+});
+
+for (const [kind, separator] of Object.entries({ LF: "\n", CR: "\r", CRLF: "\r\n", LS: "\u2028", PS: "\u2029" })) {
+  test(`duplicate names containing ${kind} keep labels and focus by identity after reorder`, () => {
+    const name = `Kai${separator}Lee`;
+    const a = person("a", name);
+    const b = person("b", name);
+    const initial = applyParticipantSnapshot(createParticipantListState(), snapshot("board-a", [a, b]));
+    const focused = focusParticipant(initial, "a");
+    const rowA = { identity: "a", label: `${name} (2)`, accessibleName: `${name} (2)`, focused: true };
+    const rowB = { identity: "b", label: `${name} (3)`, accessibleName: `${name} (3)`, focused: false };
+    assert.deepEqual(projectParticipantList(focused).rows, [rowA, rowB]);
+
+    const reordered = applyParticipantSnapshot(focused, snapshot("board-a", [b, a]));
+    assert.deepEqual(projectParticipantList(reordered).rows, [rowB, rowA]);
+  });
+}
+
+test("blank duplicate names and literal numeric suffixes reserve unambiguous labels", () => {
+  const state = applyParticipantSnapshot(
+    createParticipantListState(),
+    snapshot("board-a", [
+      person("blank-a", " "),
+      person("literal", "Participant (2)"),
+      person("blank-b", ""),
+      person("literal-two", "Participant (3)"),
+    ]),
+  );
+
+  assert.deepEqual(projectParticipantList(state).accessibleNames, [
+    "Participant (4)", "Participant (2)", "Participant (5)", "Participant (3)",
+  ]);
+});
+
+test("only an explicit true read flag accepts a replacement snapshot", () => {
+  const initial = applyParticipantSnapshot(
+    createParticipantListState(),
+    snapshot("board-a", [person("a", "Kai"), person("b", "Kai")]),
+  );
+  for (const readAuthorized of [undefined, false, 1, "true", {}]) {
+    const rejected = applyParticipantSnapshot(initial, {
+      boardId: "board-a",
+      readAuthorized,
+      participants: [person("new", "Rin")],
+    });
+    assert.equal(rejected.readAuthorized, false);
+    assert.deepEqual(projectParticipantList(rejected).rows, []);
+    assert.equal(rejected.focusedIdentity, null);
+    assert.equal(rejected.labelByIdentity.size, 0);
+  }
+});
+
+test("replacement snapshots keep current row order while collapse and reopen retain labels", () => {
+  let state = applyParticipantSnapshot(
+    createParticipantListState(),
+    snapshot("board-a", [person("a", "Kai"), person("b", "Kai"), person("c", "Mina")]),
+  );
+  state = setParticipantListExpanded(state, false);
+  state = applyParticipantSnapshot(
+    state,
+    snapshot("board-a", [person("b", "Kai"), person("c", "Mina"), person("a", "Kai")]),
+  );
+  assert.deepEqual(projectParticipantList(state).rows.map((row) => row.identity), ["b", "c", "a"]);
+  assert.deepEqual(projectParticipantList(state).accessibleNames, ["Kai (3)", "Mina", "Kai (2)"]);
+  state = setParticipantListExpanded(state, true);
+  assert.deepEqual(projectParticipantList(state).accessibleNames, ["Kai (3)", "Mina", "Kai (2)"]);
+});
+
+test("retained labels are bounded to current participants through repeated churn", () => {
+  let state = createParticipantListState();
+  for (let i = 0; i < 100; i += 1) {
+    state = applyParticipantSnapshot(
+      state,
+      snapshot("board-a", [person(`current-${i}`, "Guest"), person(`current-${i}-b`, "Guest")]),
+    );
+    assert.deepEqual([...state.labelByIdentity.keys()].sort(), [`current-${i}`, `current-${i}-b`].sort());
+  }
+});
+
 test("pointer movement is ignored by presentation and cannot produce an announcement", () => {
   const base = applyParticipantSnapshot(
     createParticipantListState(),
@@ -106,6 +203,7 @@ test("read withdrawal clears rows and accessible names, including while expanded
   assert.deepEqual(projectParticipantList(state).rows.map((row) => row.accessibleName), ["Cy"]);
   assert.equal(projectParticipantList(state).focusedIdentity, null);
   assert.equal(projectParticipantList(state).expanded, true);
+  assert.deepEqual([...state.labelByIdentity.keys()], ["synthetic-c"]);
 
   state = applyParticipantSnapshot(state, { boardId: "board-b", readAuthorized: false });
   assert.deepEqual(projectParticipantList(state), {
@@ -117,6 +215,7 @@ test("read withdrawal clears rows and accessible names, including while expanded
     accessibleNames: [],
     focusedIdentity: null,
   });
+  assert.equal(state.labelByIdentity.size, 0);
 });
 
 test("a withdrawn or departed participant cannot be focused", () => {
