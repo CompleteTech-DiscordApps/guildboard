@@ -104,4 +104,3 @@ test("the durable byte budget disconnects only the over-budget reader and leaves
   assert.deepEqual(trial.snapshot("slow").gaps, [1]);
   assert.deepEqual(trial.recover("slow").map((item) => item.revision), [1]);
 });
-
