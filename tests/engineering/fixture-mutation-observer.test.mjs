@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createFixtureMutationObserver, createFixtureMutationTarget } from "../support/fixture-mutation-observer.mjs";
+import {
+  createFixtureMutationObserver,
+  createFixtureMutationTarget,
+} from "../support/fixture-mutation-observer.mjs";
 
 test("filters changes by root, subtree, type and requested attributes", () => {
   const root = createFixtureMutationTarget();
@@ -8,14 +11,27 @@ test("filters changes by root, subtree, type and requested attributes", () => {
   const other = createFixtureMutationTarget();
   const records = [];
   const observer = createFixtureMutationObserver((batch) => records.push(...batch));
-  observer.observe(root, { subtree: true, attributes: true, attributeFilter: ["aria-label"], childList: true });
-  observer.record({ type: "attributes", target: child, attributeName: "aria-label", oldValue: "before" });
+  observer.observe(root, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["aria-label"],
+    childList: true,
+  });
+  observer.record({
+    type: "attributes",
+    target: child,
+    attributeName: "aria-label",
+    oldValue: "before",
+  });
   observer.record({ type: "attributes", target: child, attributeName: "title" });
   observer.record({ type: "childList", target: root, addedNodes: [child], removedNodes: [] });
   observer.record({ type: "characterData", target: child, oldValue: "text" });
   observer.record({ type: "attributes", target: other, attributeName: "aria-label" });
   assert.equal(observer.flush(), 2);
-  assert.deepEqual(records.map((r) => [r.type, r.attributeName]), [["attributes", "aria-label"], ["childList", null]]);
+  assert.deepEqual(
+    records.map((r) => [r.type, r.attributeName]),
+    [["attributes", "aria-label"], ["childList", null]],
+  );
   assert.equal(records[0].oldValue, null);
   observer.disconnect();
 });
@@ -27,7 +43,12 @@ test("overlapping registrations coalesce and requested old values are retained",
   const observer = createFixtureMutationObserver((batch) => batches.push(batch));
   observer.observe(root, { subtree: true, attributes: true });
   observer.observe(child, { attributes: true, attributeOldValue: true });
-  observer.record({ type: "attributes", target: child, attributeName: "aria-expanded", oldValue: "false" });
+  observer.record({
+    type: "attributes",
+    target: child,
+    attributeName: "aria-expanded",
+    oldValue: "false",
+  });
   assert.equal(observer.flush(), 1);
   assert.equal(batches.length, 1);
   assert.equal(batches[0][0].oldValue, "false");
@@ -39,7 +60,13 @@ test("takeRecords drains work and callback changes wait for the next flush", () 
   const batches = [];
   const observer = createFixtureMutationObserver((batch) => {
     batches.push(batch);
-    if (batch[0]?.attributeName === "first") observer.record({ type: "attributes", target: root, attributeName: "second" });
+    if (batch[0]?.attributeName === "first") {
+      observer.record({
+        type: "attributes",
+        target: root,
+        attributeName: "second",
+      });
+    }
   });
   observer.observe(root, { attributes: true });
   observer.record({ type: "attributes", target: root, attributeName: "first" });
@@ -70,12 +97,22 @@ test("detach and reconnect update subtree matching; disconnect is idempotent", (
 
 test("duplicate subscriptions do not duplicate records and queue work is bounded", () => {
   const root = createFixtureMutationTarget();
-  const observer = createFixtureMutationObserver(() => {}, { maxRecords: 2 });
+  const observer = createFixtureMutationObserver(() => {}, {
+    maxRecords: 2,
+  });
   observer.observe(root, { attributes: true });
   observer.observe(root, { attributes: true });
   observer.record({ type: "attributes", target: root, attributeName: "one" });
   observer.record({ type: "attributes", target: root, attributeName: "two" });
-  assert.throws(() => observer.record({ type: "attributes", target: root, attributeName: "three" }), /limit|bound|queue/i);
+  assert.throws(
+    () =>
+      observer.record({
+        type: "attributes",
+        target: root,
+        attributeName: "three",
+      }),
+    /limit|bound|queue/i,
+  );
   assert.deepEqual(observer.takeRecords().map((r) => r.attributeName), ["one", "two"]);
   observer.disconnect();
 });
@@ -83,7 +120,10 @@ test("duplicate subscriptions do not duplicate records and queue work is bounded
 test("a throwing consumer receives a batch only once", () => {
   const root = createFixtureMutationTarget();
   let calls = 0;
-  const observer = createFixtureMutationObserver(() => { calls += 1; throw new Error("consumer failed"); });
+  const observer = createFixtureMutationObserver(() => {
+    calls += 1;
+    throw new Error("consumer failed");
+  });
   observer.observe(root, { attributes: true });
   observer.record({ type: "attributes", target: root, attributeName: "aria-live" });
   assert.throws(() => observer.flush(), /consumer failed/);
