@@ -83,7 +83,12 @@ export function deriveRequestQueue({ access, snapshot, selectedStatus, selection
     const scoped = selection.boardId === snapshot.boardId && selection.lineageId === snapshot.lineageId;
     const row = scoped ? filtered.find((item) => item.requestId === selection.requestId) : undefined;
     if (row) {
-      nextSelection = { state: "selected", requestId: row.requestId };
+      nextSelection = {
+        state: "selected",
+        requestId: row.requestId,
+        boardId: snapshot.boardId,
+        lineageId: snapshot.lineageId,
+      };
     } else {
       nextSelection = { state: "not-visible" };
       status = "selection-not-visible";

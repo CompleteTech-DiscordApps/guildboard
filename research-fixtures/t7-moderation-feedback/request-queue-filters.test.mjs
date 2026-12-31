@@ -161,3 +161,31 @@ test("an explicit new selection is actionable only while its pending row is visi
   });
   assert.equal(view.actionableTarget.requestId, "req-a");
 });
+
+test("a returned selection keeps board and lineage scope across an unchanged snapshot", () => {
+  const currentSnapshot = snapshot([
+    request("req-a", "Alex", "pending", "2026-12-30T12:01:00Z"),
+  ]);
+  const first = deriveRequestQueue({
+    access: "moderator",
+    snapshot: currentSnapshot,
+    selectedStatus: "pending",
+    selection: selection("req-a"),
+  });
+
+  const next = deriveRequestQueue({
+    access: "moderator",
+    snapshot: currentSnapshot,
+    selectedStatus: "pending",
+    selection: first.selection,
+  });
+
+  assert.deepEqual(next.selection, {
+    state: "selected",
+    requestId: "req-a",
+    boardId: "board-a",
+    lineageId: "lineage-a",
+  });
+  assert.equal(next.status, "ready");
+  assert.deepEqual(next.actionableTarget, { requestId: "req-a" });
+});
