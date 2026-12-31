@@ -1,9 +1,47 @@
 import { placeImageInScene } from "./scene-image-aspect.mjs";
 
 const invalid = (error) => ({ ok: false, error });
+const maxDirectChecksPerAxis = 16_384;
 
 function finitePoint(point) {
   return Number.isFinite(point?.x) && Number.isFinite(point?.y);
+}
+
+function centersFit(origin, count, scale, flipped) {
+  // Beyond this count even the source indices lose their half steps.
+  if (count > 2 ** 52) return false;
+  const extent = count * scale;
+  const end = origin + extent;
+  if (origin + scale / 2 <= origin || origin + (count - 0.5) * scale >= end) return false;
+
+  // Widest binary64 spacing inside the range of offsets and scene coordinates.
+  // At a power of two the gap on the inside is half the gap on the outside.
+  const magnitude = Math.max(extent, Math.abs(origin), Math.abs(end));
+  const exponent = Math.floor(Math.log2(magnitude));
+  const bits = magnitude <= 2 ** exponent ? 53 : 52;
+  const spacing = Math.max(Number.MIN_VALUE, 2 ** (exponent - bits));
+
+  // Aligned edges and half steps stay exact. Otherwise reserve one scene
+  // gap for rounding the center and edge, and three offset gaps for scaling
+  // and the inverse subtraction, division and reflection.
+  if (origin % spacing === 0 && scale % (2 * spacing) === 0) return true;
+  const offsetSpacing = Math.max(Number.MIN_VALUE, extent * Number.EPSILON);
+  if (scale / 2 > spacing + 3 * offsetSpacing) return true;
+
+  // Check borderline placements directly, bounding work on untrusted sizes.
+  if (count > maxDirectChecksPerAxis) return false;
+  let edge = origin;
+  for (let i = 0; i < count; i++) {
+    const center = origin + (i + 0.5) * scale;
+    const next = origin + (i + 1) * scale;
+    if (!(edge < center && center < next)) return false;
+    const pixel = (center - origin) / scale;
+    const source = flipped ? count - pixel : pixel;
+    const index = flipped ? count - 1 - i : i;
+    if (!(index < source && source < index + 1)) return false;
+    edge = next;
+  }
+  return true;
 }
 
 /**
@@ -14,6 +52,8 @@ function finitePoint(point) {
  * Coordinates increase right and down from the top-left outer edge.
  * pixelsToScene and sceneToPixels use continuous coordinates including both
  * outer edges. pixelCenterToScene takes zero-based integer pixel indices.
+ * Placement fails with ARITHMETIC_OVERFLOW if the bounded precision check
+ * cannot establish that each center stays inside its own cell.
  */
 export function placeOrientedImageInScene(image, available, maxScale) {
   if (!image || typeof image !== "object" || Array.isArray(image)) {
@@ -41,12 +81,10 @@ export function placeOrientedImageInScene(image, available, maxScale) {
   const right = left + placement.width;
   const bottom = top + placement.height;
 
-  // A finite rectangle can still lose a half-pixel at a large scene origin.
   const { scale } = placement;
   if (
-    left + 0.5 * scale <= left || top + 0.5 * scale <= top ||
-    left + (display.width - 0.5) * scale >= right ||
-    top + (display.height - 0.5) * scale >= bottom
+    !centersFit(left, display.width, scale, flipX) ||
+    !centersFit(top, display.height, scale, flipY)
   ) return invalid("ARITHMETIC_OVERFLOW");
 
   function reflect(x, y) {

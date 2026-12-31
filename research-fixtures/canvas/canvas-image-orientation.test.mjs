@@ -151,3 +151,64 @@ test("rejects placement if a pixel center would round onto an outer edge", () =>
   rejects(placeOrientedImageInScene(pixel, bounds, 1), "ARITHMETIC_OVERFLOW");
   rejects(placeOrientedImageInScene(pixel, box, Number.MIN_VALUE), "ARITHMETIC_OVERFLOW");
 });
+
+const strip = { ...raw, width: 4, height: 1 };
+const oddOrigin = 2 ** 52 + 1;
+
+test("rejects centers that round to the same interior column boundary", () => {
+  const bounds = { x: oddOrigin, y: 0, width: 4, height: 1 };
+  rejects(placeOrientedImageInScene(strip, bounds, 1), "ARITHMETIC_OVERFLOW");
+});
+
+test("rejects the same collision on the displayed rows after transposition", () => {
+  const bounds = { x: 0, y: oddOrigin, width: 1, height: 4 };
+  rejects(placeOrientedImageInScene({ ...strip, orientation: 5 }, bounds, 1), "ARITHMETIC_OVERFLOW");
+});
+
+test("checks both ends of the axis and the spacing between centers and cell edges", () => {
+  for (const [x, scale] of [
+    [-oddOrigin - 4, 1],
+    [oddOrigin / 2, 0.5],
+    [oddOrigin, 1.5], // Distinct centers, but some coincide with mapped edges.
+    [2 ** 52 - 0.5, 2], // Spacing doubles inside the strip.
+  ]) {
+    const bounds = { x, y: 0, width: 4 * scale, height: scale };
+    const image = { ...strip, pixelState: "normalized", orientation: 6 };
+    rejects(placeOrientedImageInScene(image, bounds, scale), "ARITHMETIC_OVERFLOW");
+  }
+});
+
+test("rejects lost half pixels in very large source coordinates and scaled offsets", () => {
+  for (const [width, scale] of [[2 ** 52 + 1, 1], [2 ** 52 - 1, 1.5]]) {
+    const bounds = { x: 0, y: 0, width: width * scale, height: scale };
+    rejects(placeOrientedImageInScene({ ...strip, width }, bounds, scale), "ARITHMETIC_OVERFLOW");
+  }
+});
+
+test("keeps exactly representable half steps at a large odd origin", () => {
+  const map = placed({ ...strip, orientation: 2 }, { x: oddOrigin, y: 0, width: 8, height: 2 }, 2);
+  for (let x = 0; x < strip.width; x++) {
+    const center = map.pixelCenterToScene({ x, y: 0 });
+    pointAt(center, oddOrigin + 7 - 2 * x, 1);
+    pointAt(map.sceneToPixels(center.point), x + 0.5, 0.5);
+  }
+});
+
+test("preserves pixel identity on large grids and at borderline fractional scales", () => {
+  for (const [x, width, scale] of [
+    [0, 2 ** 52, 1], // The last exactly representable half step below 2 ** 52.
+    [oddOrigin, 2 ** 20, 3],
+    [oddOrigin, 4, 1.9375],
+  ]) {
+    const bounds = { x, y: 0, width: width * scale, height: scale };
+    const map = placed({ ...strip, width, orientation: 2 }, bounds, scale);
+    for (const i of [0, 1, width - 2, width - 1]) {
+      const center = map.pixelCenterToScene({ x: i, y: 0 });
+      const column = width - 1 - i;
+      assert.ok(x + column * scale < center.point.x);
+      assert.ok(center.point.x < x + (column + 1) * scale);
+      const source = map.sceneToPixels(center.point);
+      assert.ok(i < source.point.x && source.point.x < i + 1);
+    }
+  }
+});
