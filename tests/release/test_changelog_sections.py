@@ -75,6 +75,27 @@ class ChangelogSectionTests(unittest.TestCase):
         self.assertEqual([pair["from"]["text"] for pair in result["moved"]],
                          ["- No application release or deployment is available."])
 
+    def test_nested_bullet_stays_with_parent_and_partial_move_needs_reconciliation(self):
+        previous = "## Unreleased\n- alpha\n  - important detail\n- beta\n"
+        split = "## 1.0.0\n- alpha\n\n## Unreleased\n  - important detail\n- beta\n"
+
+        result = compare(previous, split, "## 1.0.0")
+        self.assertEqual(result["moved"], [])
+        self.assertEqual([entry["text"] for entry in result["unmatched"]["previous_unreleased"]],
+                         ["- alpha\n  - important detail"])
+        self.assertEqual([entry["text"] for entry in result["unmatched"]["proposed_target"]], ["- alpha"])
+        self.assertEqual([entry["text"] for entry in result["unmatched"]["proposed_unreleased"]],
+                         ["  - important detail"])
+        self.assertEqual([pair["from"]["text"] for pair in result["retained"]], ["- beta"])
+        self.assertTrue(result["human_reconciliation_required"])
+
+        whole_entry = "## 1.0.0\n- alpha\n  - important detail\n\n## Unreleased\n- beta\n"
+        complete = compare(previous, whole_entry, "## 1.0.0")
+        self.assertEqual([pair["from"]["text"] for pair in complete["moved"]],
+                         ["- alpha\n  - important detail"])
+        self.assertEqual([pair["from"]["text"] for pair in complete["retained"]], ["- beta"])
+        self.assertFalse(complete["human_reconciliation_required"])
+
     def test_repeated_bullets_are_matched_by_occurrence_and_duplicates_reported(self):
         previous = "## Unreleased\n- same\n- same\n"
         proposed = "## 3.0.0\n- same\n\n## Unreleased\n- same\n- same\n"

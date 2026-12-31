@@ -29,7 +29,7 @@ class Changelog:
 
 _ATX_HEADING = re.compile(r"^[ \t]{0,3}#{1,6}(?:[ \t]+|$)")
 _HEADING = re.compile(r"^[ \t]{0,3}##[ \t]+(.+?)[ \t]*#*[ \t]*$")
-_BULLET = re.compile(r"^[ \t]*(?:[-+*]|[0-9]+[.)])[ \t]+")
+_BULLET = re.compile(r"^(?P<indent>[ \t]*)(?:[-+*]|[0-9]+[.)])[ \t]+")
 _FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})(.*)$")
 
 
@@ -38,14 +38,14 @@ def parse_changelog(text: str) -> Changelog:
     lines = text.replace("\r\n", "\n").replace("\r", "\n").splitlines()
     sections: dict[str, list[Entry]] = {}
     section: str | None = None
-    active: tuple[str, int, list[str]] | None = None
+    active: tuple[str, int, int, list[str]] | None = None
     fence_char: str | None = None
     fence_size = 0
 
     def finish_entry() -> None:
         nonlocal active
         if active is not None:
-            name, start, parts = active
+            name, start, _, parts = active
             sections.setdefault(name, []).append(Entry(name, start, "\n".join(parts).rstrip()))
             active = None
 
@@ -56,13 +56,13 @@ def parse_changelog(text: str) -> Changelog:
                 fence_char = None
                 fence_size = 0
             if active is not None:
-                active[2].append(line)
+                active[3].append(line)
             continue
         if fence:
             fence_char = fence.group(1)[0]
             fence_size = len(fence.group(1))
             if active is not None:
-                active[2].append(line)
+                active[3].append(line)
             continue
 
         if _ATX_HEADING.match(line):
@@ -74,12 +74,13 @@ def parse_changelog(text: str) -> Changelog:
             continue
         if section is None:
             continue
-        if _BULLET.match(line):
+        bullet = _BULLET.match(line)
+        if bullet and (active is None or len(bullet.group("indent")) <= active[2]):
             finish_entry()
-            active = (section, number, [line])
+            active = (section, number, len(bullet.group("indent")), [line])
         elif active is not None:
             # Blank lines and indented/plain continuation lines belong to the bullet.
-            active[2].append(line)
+            active[3].append(line)
     finish_entry()
     return Changelog({key: tuple(value) for key, value in sections.items()})
 
