@@ -121,7 +121,7 @@ function assignLabels(participants, previousLabels, previousParticipants) {
     const prior = previousLabels.get(person.identity);
     if (oldNameByIdentity.get(person.identity) !== name || typeof prior !== "string") continue;
     const duplicate = totals.get(name) > 1;
-    const isSuffix = prior.startsWith(`${name} (`) && /^.+ \(\d+\)$/.test(prior);
+    const isSuffix = prior.startsWith(name) && /^ \(\d+\)$/.test(prior.slice(name.length));
     if ((duplicate && !isSuffix) || (!duplicate && prior !== name && !isSuffix)) continue;
     if ((literalNames.has(prior) && prior !== name) || used.has(prior)) continue;
     labels.set(person.identity, prior);

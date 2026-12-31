@@ -100,6 +100,22 @@ test("duplicate labels stay with continuing identities across reorder, joins, an
   assert.deepEqual(projectParticipantList(state).accessibleNames, ["Kai (5)", "Kai (3)", "Kai (2)"]);
 });
 
+for (const [kind, separator] of Object.entries({ LF: "\n", CR: "\r", CRLF: "\r\n", LS: "\u2028", PS: "\u2029" })) {
+  test(`duplicate names containing ${kind} keep labels and focus by identity after reorder`, () => {
+    const name = `Kai${separator}Lee`;
+    const a = person("a", name);
+    const b = person("b", name);
+    const initial = applyParticipantSnapshot(createParticipantListState(), snapshot("board-a", [a, b]));
+    const focused = focusParticipant(initial, "a");
+    const rowA = { identity: "a", label: `${name} (2)`, accessibleName: `${name} (2)`, focused: true };
+    const rowB = { identity: "b", label: `${name} (3)`, accessibleName: `${name} (3)`, focused: false };
+    assert.deepEqual(projectParticipantList(focused).rows, [rowA, rowB]);
+
+    const reordered = applyParticipantSnapshot(focused, snapshot("board-a", [b, a]));
+    assert.deepEqual(projectParticipantList(reordered).rows, [rowB, rowA]);
+  });
+}
+
 test("blank duplicate names and literal numeric suffixes reserve unambiguous labels", () => {
   const state = applyParticipantSnapshot(
     createParticipantListState(),
