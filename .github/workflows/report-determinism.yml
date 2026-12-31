@@ -1,0 +1,54 @@
+name: T12 report determinism
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/report-determinism.yml'
+      - 'scripts/verification/check_report_determinism.py'
+      - 'scripts/verification/t12_regression_matrix.py'
+      - 'scripts/verification/t12_manual_observations.py'
+      - 'tests/verification/test_report_determinism.py'
+      - 'docs/verification/t12-regression-matrix.json'
+      - 'planning/MVP-ACCEPTANCE.md'
+      - 'planning/traceability.json'
+      - 'planning/guildboard-backlog.json'
+      - 'docs/specifications/fixtures/GB-T12-S1-scenarios.json'
+      - 'docs/research/t12-validation-matrix.json'
+      - 'docs/requirements/GB-T0-01-01-requirements.md'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/report-determinism.yml'
+      - 'scripts/verification/check_report_determinism.py'
+      - 'scripts/verification/t12_regression_matrix.py'
+      - 'scripts/verification/t12_manual_observations.py'
+      - 'tests/verification/test_report_determinism.py'
+      - 'docs/verification/t12-regression-matrix.json'
+      - 'planning/MVP-ACCEPTANCE.md'
+      - 'planning/traceability.json'
+      - 'planning/guildboard-backlog.json'
+      - 'docs/specifications/fixtures/GB-T12-S1-scenarios.json'
+      - 'docs/research/t12-validation-matrix.json'
+      - 'docs/requirements/GB-T0-01-01-requirements.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  report-determinism:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test report determinism checker
+        run: python -B -m unittest discover -s tests/verification -p test_report_determinism.py -v
+      - name: Compare reports across hash seeds
+        run: python -B scripts/verification/check_report_determinism.py
