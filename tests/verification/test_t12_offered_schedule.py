@@ -3,6 +3,7 @@
 import json
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
 from scripts.verification.t12_offered_schedule import (
@@ -96,6 +97,32 @@ class OfferedScheduleTests(unittest.TestCase):
 
     def test_matrix_records_remain_unchanged(self):
         list(offered_schedule("small"))
+        self.assertEqual(MATRIX.read_bytes(), self.matrix_bytes)
+
+    def test_default_targets_match_research_baseline_on_each_board(self):
+        # GB-T12.R1 contention_candidate gives one object 20% of writes and
+        # spreads the rest over 1,000 other objects on each board.
+        profile = next(p for p in self.profiles if p["id"] == "baseline")
+        per_board = (
+            profile["editors_per_board"]
+            * profile["operations_per_editor_second"]
+            * profile["duration_seconds"]
+        )
+        hot = per_board * 20 // 100
+        expected = Counter({("hotspot", 0): hot})
+        expected.update(("cold", index % 1000) for index in range(per_board - hot))
+
+        counts = {
+            (guild, board): Counter()
+            for guild in range(profile["guilds"])
+            for board in range(profile["boards_per_guild"])
+        }
+        for item in assign_object_targets(offered_schedule("baseline")):
+            key = (item.offer.guild_index, item.offer.board_index)
+            counts[key][item.target_kind, item.target_index] += 1
+        for key, observed in counts.items():
+            with self.subTest(board=key):
+                self.assertEqual(observed, expected)
         self.assertEqual(MATRIX.read_bytes(), self.matrix_bytes)
 
 

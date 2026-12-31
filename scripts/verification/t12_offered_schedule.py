@@ -47,9 +47,13 @@ def assign_object_targets(
 ) -> Iterator[TargetedOffer]:
     """Assign deterministic per-guild/board hotspot and cold object targets.
 
-    Each board has its own five-offer cycle, with one hotspot target and four
-    cold targets. Cold indices rotate through the configured population. The
-    input offer itself is retained, and assignments are yielded in input order.
+    The defaults model the GB-T12.R1 validation matrix's ``contention_candidate``
+    (#498). The five-offer cycle makes the fixture reproducible and supplies
+    no conflict or reconnect outcomes for #406.
+
+    Each board targets one shared hotspot once per cycle. The other four
+    offers rotate through the cold population. Assignments retain the
+    original offers in input order.
     """
     if type(cold_population) is not int or cold_population <= 0:
         raise ValueError("cold population must be a positive integer")
