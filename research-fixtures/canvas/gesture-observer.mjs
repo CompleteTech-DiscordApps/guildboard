@@ -6,13 +6,29 @@ function project(elements, maxElements) {
   if (!Array.isArray(elements) || elements.length > maxElements) {
     throw new RangeError(`elements must be an array of at most ${maxElements}`);
   }
-  return elements.map(element => {
-    const {id, type, x, y, width, height, isDeleted = false} = element;
+  const projected = [];
+  const ids = new Set();
+  for (let index = 0; index < elements.length; index += 1) {
+    if (!Object.hasOwn(elements, index)) throw new TypeError('elements must be a dense array');
+    const element = elements[index];
+    if (element === null || typeof element !== 'object' || Array.isArray(element)) {
+      throw new TypeError('each element must be an object');
+    }
+    const {id, type, x, y, width, height} = element;
     if (typeof id !== 'string' || type !== 'rectangle') {
       throw new TypeError('only identified synthetic rectangles are supported');
     }
-    return {id, type, x, y, width, height, isDeleted: Boolean(isDeleted)};
-  });
+    if (ids.has(id)) throw new TypeError('element IDs must be unique');
+    ids.add(id);
+    if (![x, y, width, height].every(Number.isFinite)) {
+      throw new TypeError('rectangle geometry must contain finite numbers');
+    }
+    if (Object.hasOwn(element, 'isDeleted') && typeof element.isDeleted !== 'boolean') {
+      throw new TypeError('isDeleted must be a boolean when present');
+    }
+    projected.push({id, type, x, y, width, height, isDeleted: element.isDeleted ?? false});
+  }
+  return projected;
 }
 
 function changedIds(before, after) {
@@ -30,8 +46,10 @@ function deletedIds(scene, ids) {
 export function createGestureObserver(initialElements, {
   maxEntries = DEFAULT_MAX_ENTRIES,
   maxElements = DEFAULT_MAX_ELEMENTS,
+  maxGestureIds = maxElements,
 } = {}) {
-  if (!Number.isInteger(maxEntries) || maxEntries < 1 || !Number.isInteger(maxElements) || maxElements < 1) {
+  if (!Number.isInteger(maxEntries) || maxEntries < 1 || !Number.isInteger(maxElements) || maxElements < 1 ||
+      !Number.isInteger(maxGestureIds) || maxGestureIds < 1) {
     throw new RangeError('trace and element bounds must be positive integers');
   }
   let accepted = project(initialElements, maxElements);
@@ -53,7 +71,7 @@ export function createGestureObserver(initialElements, {
     beginGesture(id) {
       if (active) throw new Error('a gesture is already active');
       if (typeof id !== 'string' || id.length === 0) throw new TypeError('gesture id is required');
-      active = {id, observedIds: new Set(), remoteIds: new Set()};
+      active = {id, observedIds: new Set(), remoteIds: new Set(), trackedIds: new Set(), attributionIncomplete: false};
       append({type: 'gesture-start', gestureId: id});
     },
     accept(elements, {kind = 'accepted'} = {}) {
@@ -61,7 +79,9 @@ export function createGestureObserver(initialElements, {
       const next = project(elements, maxElements);
       const ids = changedIds(accepted, next);
       append({type: 'accepted-update', kind, changedIds: ids, deletedIds: deletedIds(next, ids)});
-      if (active && kind === 'remote') ids.forEach(id => active.remoteIds.add(id));
+      if (active && kind === 'remote') {
+        for (const id of ids) trackIdentity(active, id, 'remoteIds', maxGestureIds);
+      }
       accepted = next;
     },
     observe(elements) {
@@ -72,7 +92,9 @@ export function createGestureObserver(initialElements, {
       const attributedGestureId = active && !viewMode ? active.id : null;
       append({type: 'callback', changedIds: ids, deletedIds: deletedIds(next, ids),
         candidateIds, gestureId: attributedGestureId, viewMode, lateAfterViewMode: viewMode});
-      if (active && !viewMode) candidateIds.forEach(id => active.observedIds.add(id));
+      if (active && !viewMode) {
+        for (const id of candidateIds) trackIdentity(active, id, 'observedIds', maxGestureIds);
+      }
       observed = next;
       return ids;
     },
@@ -85,7 +107,8 @@ export function createGestureObserver(initialElements, {
       if (!active) throw new Error('no active gesture');
       if (!['completed', 'cancelled'].includes(status)) throw new TypeError('unsupported gesture status');
       const ambiguousIds = [...active.observedIds].filter(id => active.remoteIds.has(id)).sort();
-      const result = {type: 'gesture-end', gestureId: active.id, status, ambiguousIds};
+      const result = {type: 'gesture-end', gestureId: active.id, status, ambiguousIds,
+        attributionIncomplete: active.attributionIncomplete};
       append(result);
       active = null;
       return structuredClone(result);
@@ -94,4 +117,17 @@ export function createGestureObserver(initialElements, {
       return {entries: structuredClone(entries), overflow};
     },
   };
+}
+
+function trackIdentity(gesture, id, setName, limit) {
+  const target = gesture[setName];
+  if (target.has(id)) return;
+  if (!gesture.trackedIds.has(id)) {
+    if (gesture.trackedIds.size >= limit) {
+      gesture.attributionIncomplete = true;
+      return;
+    }
+    gesture.trackedIds.add(id);
+  }
+  target.add(id);
 }
