@@ -158,3 +158,17 @@ test("cancellation and disposal prevent stale callbacks from affecting a new boa
   assert.equal(next.getState().board.status.text, "Ready");
   assert.deepEqual(next.getState().board.destination, { x: 0, y: 0, zoom: 1 });
 });
+
+test("cancelling before reduced motion is enabled does not report a completed transition", () => {
+  const { fixture } = makeFixture();
+  startBoard(fixture);
+  fixture.startTransition({ x: 9, y: 9, zoom: 2 });
+  fixture.cancel();
+  fixture.setReducedMotion(true);
+
+  assert.deepEqual(fixture.staticFeedback(), {
+    destination: null,
+    status: "Saving changes",
+    transition: "",
+  });
+});

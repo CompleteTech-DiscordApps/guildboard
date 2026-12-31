@@ -33,7 +33,8 @@ export function createMotionInterruptFixture({
 
   function staticFeedback() {
     const finishedTransition = state.transition.kind === "transition"
-      && (state.reducedMotion || (!state.transition.running && !state.transition.cancelled));
+      && !state.transition.cancelled
+      && (state.reducedMotion || !state.transition.running);
     return {
       destination: finishedTransition ? state.board.destination : null,
       status: state.board.status.essential ? state.board.status.text : "",
