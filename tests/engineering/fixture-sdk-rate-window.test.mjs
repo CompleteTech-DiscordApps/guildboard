@@ -101,6 +101,40 @@ test("a scripted shared pause blocks independently of bucket capacity", async ()
   clock.clearAll();
 });
 
+test("shortening a shared pause reschedules requests already waiting", async () => {
+  const clock = createTestClock({ initialTime: 1_000 });
+  const window = makeWindow(clock, { sharedPauseUntilMs: 1_100 });
+  const pending = window.request("primary");
+
+  await clock.advanceByAsync(5);
+  assert.equal(window.setSharedPauseUntil(1_008), 1_008);
+  await clock.advanceByAsync(3);
+  assert.deepEqual(await pending, {
+    bucket: "primary",
+    admittedAtMs: 1_008,
+    waitedMs: 8,
+  });
+  assert.equal(window.observe("primary").blockedRequests, 2);
+  clock.clearAll();
+});
+
+test("clearing a shared pause wakes requests already waiting immediately", async () => {
+  const clock = createTestClock({ initialTime: 1_000 });
+  const window = makeWindow(clock, { sharedPauseUntilMs: 1_100 });
+  const pending = window.request("primary");
+
+  await clock.advanceByAsync(5);
+  assert.equal(window.setSharedPauseUntil(0), 0);
+  assert.deepEqual(await pending, {
+    bucket: "primary",
+    admittedAtMs: 1_005,
+    waitedMs: 5,
+  });
+  assert.equal(clock.pendingCount(), 0);
+  assert.equal(window.observe("primary").blockedRequests, 1);
+  clock.clearAll();
+});
+
 test("cancellation before retry clears the timer and leaves capacity untouched", async () => {
   const clock = createTestClock({ initialTime: 5_000 });
   const window = makeWindow(clock);

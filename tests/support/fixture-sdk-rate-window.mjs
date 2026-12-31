@@ -60,6 +60,7 @@ export function createSdkRateWindow(options = undefined) {
   if (buckets.size === 0) throw new TypeError("SDK rate window needs at least one bucket");
 
   let pauseUntilMs = sharedPauseUntilMs;
+  const pendingWaiters = new Set();
 
   function bucketFor(name) {
     if (typeof name !== "string" || !buckets.has(name)) {
@@ -84,7 +85,9 @@ export function createSdkRateWindow(options = undefined) {
         return;
       }
       let handle;
+      const waiter = { wake: undefined };
       const cleanup = () => {
+        pendingWaiters.delete(waiter);
         signal?.removeEventListener("abort", onAbort);
       };
       const onAbort = () => {
@@ -92,11 +95,17 @@ export function createSdkRateWindow(options = undefined) {
         cleanup();
         reject(abortError(signal));
       };
+      waiter.wake = () => {
+        clock.clearTimeout(handle);
+        cleanup();
+        resolve();
+      };
       try {
         handle = clock.setTimeout(() => {
           cleanup();
           resolve();
         }, targetMs - clock.nowMs());
+        pendingWaiters.add(waiter);
         signal?.addEventListener("abort", onAbort, { once: true });
       } catch (error) {
         cleanup();
@@ -150,6 +159,7 @@ export function createSdkRateWindow(options = undefined) {
     setSharedPauseUntil(untilMs) {
       assertTimestamp(untilMs, "Invalid shared pause cutoff");
       pauseUntilMs = untilMs;
+      for (const waiter of [...pendingWaiters]) waiter.wake();
       return pauseUntilMs;
     },
   });
