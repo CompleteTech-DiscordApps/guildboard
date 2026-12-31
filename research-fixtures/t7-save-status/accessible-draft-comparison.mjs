@@ -1,9 +1,9 @@
 // Offline prerequisite research input for GB-T7.S1 (#229) and its native
-// prerequisite GB-T7.S0 (#228). This synthetic model does not implement or
+// prerequisite GB-T7.R1 (#228). This synthetic model does not implement or
 // claim readiness progress for GB-T7.02.01.T1 (#239).
 export const researchScope = Object.freeze({
   purpose: "offline prerequisite research",
-  issues: Object.freeze(["GB-T7.S1 (#229)", "GB-T7.S0 (#228)"]),
+  issues: Object.freeze(["GB-T7.S1 (#229)", "GB-T7.R1 (#228)"]),
   excludes: "implementation or readiness progress for GB-T7.02.01.T1 (#239)",
 });
 

@@ -6,7 +6,7 @@ const note = (text, x) => ({ text, x });
 
 test("the fixture is scoped as prerequisite research, not progress on blocked #239", () => {
   assert.equal(researchScope.purpose, "offline prerequisite research");
-  assert.deepEqual(researchScope.issues, ["GB-T7.S1 (#229)", "GB-T7.S0 (#228)"]);
+  assert.deepEqual(researchScope.issues, ["GB-T7.S1 (#229)", "GB-T7.R1 (#228)"]);
   assert.match(researchScope.excludes, /readiness progress for GB-T7\.02\.01\.T1 \(#239\)/);
 });
 
