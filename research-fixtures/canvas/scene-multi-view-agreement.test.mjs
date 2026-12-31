@@ -85,6 +85,23 @@ test('does not report agreement when no landmark positions were compared', () =>
   assert.deepEqual(emptyResult.views.map(item => item.checked.length), [0, 0]);
 });
 
+test('does not report agreement when any shared landmarks are clipped', () => {
+  const input = sample();
+  for (const item of input.views) {
+    for (const observation of item.observations) {
+      if (observation.id !== 'origin') {
+        observation.clipped = true;
+        observation.clientPosition = {x: observation.id === 'east' ? 500 : 900, y: -700};
+      }
+    }
+  }
+
+  const result = compareSceneMultiViewAgreement(input);
+  assert.equal(result.agreed, false);
+  assert.deepEqual(result.views.map(item => item.checked.length), [1, 1]);
+  assert.deepEqual(result.views.map(item => item.clipped), [['east', 'south'], ['east', 'south']]);
+});
+
 test('reports board switches and mismatched revisions as incompatible', () => {
   const changedBoard = sample();
   changedBoard.views[1].boardId = 'board-b';
