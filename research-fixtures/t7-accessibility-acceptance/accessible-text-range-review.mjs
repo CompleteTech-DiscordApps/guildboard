@@ -12,7 +12,7 @@ function field(snapshot, key) {
 
 function readable(draft, current) {
   if (field(current, "readAccess") !== true) return false;
-  for (const key of ["guildId", "boardId", "lineageId", "draftIdentity"]) {
+  for (const key of ["guildId", "boardId", "lineageId", "actorUserId", "draftIdentity"]) {
     const id = field(current, key);
     if (typeof id !== "string" || id.length > 128 || !id.isWellFormed() || !id.trim()
       || id !== field(draft, key)) return false;
@@ -30,8 +30,9 @@ function classify(text) {
 /**
  * GB-T7.03.02.T1 offline review of a synthetic sticky note. The caller supplies
  * a draft with text, anchor and focus, and a current snapshot with readAccess.
- * Both carry guildId, boardId, lineageId, policyGeneration (unsigned 64-bit
- * decimal string) and draftIdentity (change it on target or draft version changes).
+ * Both must carry the same guildId, boardId, lineageId, actorUserId (verified
+ * user), policyGeneration (unsigned 64-bit decimal string) and draftIdentity.
+ * Change draftIdentity when the target or draft version changes.
  * This models presentation only. Discard previous results when context changes.
  *
  * Drafts can contain up to 100,000 UTF-16 units. Offsets are zero-based

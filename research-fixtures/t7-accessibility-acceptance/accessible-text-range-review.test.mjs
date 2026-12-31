@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { reviewTextRange } from "./accessible-text-range-review.mjs";
 
 const identity = Object.freeze({
-  guildId: "guild-a", boardId: "board-a", lineageId: "lineage-a",
+  guildId: "guild-a", boardId: "board-a", lineageId: "lineage-a", actorUserId: "user-a",
   policyGeneration: "7", draftIdentity: "note-a-v2",
 });
 const current = Object.freeze({ ...identity, readAccess: true });
@@ -163,6 +163,30 @@ test("refuses missing, stale or mismatched access before inspecting any protecte
       assert.deepEqual(reviewTextRange({ ...draft("note", 0, 4), ...broken }, { ...current, ...broken }, 4),
         unavailable);
     }
+  }
+});
+
+for (const limit of [0, 5]) {
+  test(`a user switch hides the selection on the same note and policy generation (budget ${limit})`, () => {
+    const source = draft("draft", 0, 5);
+    const next = { ...current, actorUserId: "user-b" };
+    assert.equal(reviewTextRange(source, current, limit).selectedCodeUnits, 5);
+    assert.deepEqual(reviewTextRange(source, next, limit), unavailable);
+    const ownDraft = { ...draft("other", 0, 5), actorUserId: next.actorUserId };
+    assert.equal(reviewTextRange(ownDraft, next, limit).excerpt, limit ? "other" : null);
+  });
+}
+
+test("requires an actor on both the draft and the current snapshot", () => {
+  const source = draft("draft", 0, 5);
+  const missingOwner = { ...source };
+  const missingReader = { ...current };
+  delete missingOwner.actorUserId;
+  delete missingReader.actorUserId;
+  for (const limit of [0, 5]) {
+    assert.deepEqual(reviewTextRange(missingOwner, current, limit), unavailable);
+    assert.deepEqual(reviewTextRange(source, missingReader, limit), unavailable);
+    assert.deepEqual(reviewTextRange(missingOwner, missingReader, limit), unavailable);
   }
 });
 
