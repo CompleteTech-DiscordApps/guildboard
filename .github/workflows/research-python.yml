@@ -1,0 +1,66 @@
+name: Research Python fixtures
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/research-python.yml'
+      - 'scripts/verification/run_research_python.py'
+      - 'tests/verification/test_research_python_lane.py'
+      - 'scripts/verification/t1_mapping_preflight.py'
+      - 'tests/research/test_t10_deployment_contract.py'
+      - 'research-fixtures/identity-contract/**'
+      - 'research-fixtures/t10-*/**'
+      - 'research-fixtures/t6-*/**'
+      - 'research-fixtures/t8-*/**'
+      - 'research-fixtures/collaboration/**'
+      - 'tests/research/t6_board_modes_fixture.py'
+      - 'experiments/t6-presentation/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/research-python.yml'
+      - 'scripts/verification/run_research_python.py'
+      - 'tests/verification/test_research_python_lane.py'
+      - 'scripts/verification/t1_mapping_preflight.py'
+      - 'tests/research/test_t10_deployment_contract.py'
+      - 'research-fixtures/identity-contract/**'
+      - 'research-fixtures/t10-*/**'
+      - 'research-fixtures/t6-*/**'
+      - 'research-fixtures/t8-*/**'
+      - 'research-fixtures/collaboration/**'
+      - 'tests/research/t6_board_modes_fixture.py'
+      - 'experiments/t6-presentation/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  research-python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test research Python lane launcher
+        run: python -m unittest discover -s tests/verification -p test_research_python_lane.py -v
+      - name: Run research Python suites
+        run: >-
+          python scripts/verification/run_research_python.py
+          --check-inventory
+          --suite research-fixtures/identity-contract
+          --suite research-fixtures/t10-migration-rollback
+          --suite research-fixtures/t10-persistence-contract
+          --suite research-fixtures/t10-transport-contract
+          --suite research-fixtures/t6-mode-journal
+          --suite research-fixtures/t6-transition-serialization
+          --suite research-fixtures/t6-viewer-navigation
+          --suite research-fixtures/t6-viewport-sync
+          --suite research-fixtures/t8-asset-receipts
+          --suite research-fixtures/t8-command-presentation
+          --suite research-fixtures/collaboration
+          --suite experiments/t6-presentation

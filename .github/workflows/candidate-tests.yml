@@ -1,0 +1,40 @@
+name: Candidate staging tests
+on:
+  pull_request:
+    paths:
+      - 'scripts/release/**'
+      - 'tests/release/**'
+      - 'scripts/verification/run_release_tests.py'
+      - 'docs/releases/synthetic-candidate-notes.md'
+      - 'tests/verification/test_candidate_tests_lane.py'
+      - '.github/workflows/candidate-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/release/**'
+      - 'tests/release/**'
+      - 'scripts/verification/run_release_tests.py'
+      - 'docs/releases/synthetic-candidate-notes.md'
+      - 'tests/verification/test_candidate_tests_lane.py'
+      - '.github/workflows/candidate-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  staging-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test lane launcher
+        run: python -m unittest discover -s tests/verification -p test_candidate_tests_lane.py -v
+      - name: Run complete release test suite
+        run: python3 -B scripts/verification/run_release_tests.py
