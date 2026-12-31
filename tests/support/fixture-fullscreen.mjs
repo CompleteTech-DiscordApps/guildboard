@@ -31,7 +31,10 @@ export function createFullscreenDocument({
   }
 
   function rejectOperation(operation, error) {
-    if (operation.promiseSettled) return false;
+    if (operation.promiseSettled) {
+      operations.delete(operation.id);
+      return false;
+    }
     operation.promiseSettled = true;
     operation.reject(error);
     operations.delete(operation.id);

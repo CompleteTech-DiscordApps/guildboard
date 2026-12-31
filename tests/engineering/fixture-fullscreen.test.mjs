@@ -63,6 +63,39 @@ test("exit requested during entry cancels entry and preserves the prior state", 
   assert.equal((await exitResult).status, "fulfilled");
 });
 
+test("exit cancels a resolved entry whose change event has not fired", async () => {
+  const current = { id: "already-active" };
+  const document = createFullscreenDocument({ currentElement: current, maxPendingOperations: 1 });
+  const entry = document.requestEntry({ id: "resolved-entry" });
+  await document.step(entry.id, "resolve");
+  assert.equal(document.pendingOperations.length, 1);
+
+  const exit = document.requestExit();
+  assert.deepEqual(document.pendingOperations, [{ id: exit.id, type: "exit" }]);
+  assert.equal(document.step(entry.id, "change"), false);
+  assert.equal(document.currentElement, current);
+  assert.equal(document.step(exit.id, "change"), true);
+  assert.equal(document.currentElement, null);
+  assert.equal(document.step(exit.id, "resolve"), true);
+  await exit.promise;
+});
+
+test("replacement removes a resolved entry before its late change event", async () => {
+  const document = createFullscreenDocument();
+  const first = document.requestEntry({ id: "resolved-first" });
+  assert.equal(document.step(first.id, "resolve"), true);
+  await first.promise;
+
+  const secondTarget = { id: "replacement" };
+  const second = document.requestEntry(secondTarget);
+  assert.deepEqual(document.pendingOperations, [{ id: second.id, type: "enter" }]);
+  assert.equal(document.step(first.id, "change"), false);
+  assert.equal(document.step(second.id, "change"), true);
+  assert.equal(document.currentElement, secondTarget);
+  document.step(second.id, "resolve");
+  await second.promise;
+});
+
 test("a replaced entry target rejects the old request and ignores its completion", async () => {
   const document = createFullscreenDocument();
   const first = document.requestEntry({ id: "first" });
