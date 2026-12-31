@@ -100,8 +100,12 @@ class RecoveryAgeSamplesTests(unittest.TestCase):
 
     def test_future_cut_is_not_recovery_support(self):
         events = [verified("2026-12-31T09:59:00Z", "2026-12-31T10:01:00Z")]
-        result = reconcile_recovery_age_samples([sample("2026-12-31T10:00:00Z", 0)], events)[0]
-        self.assertEqual((result["status"], result["expected_age_ms"]), ("missing_support", None))
+        results = reconcile_recovery_age_samples(
+            [sample("2026-12-31T10:00:00Z", 0), sample("2026-12-31T10:02:00Z", 60_000)],
+            events,
+        )
+        self.assertEqual([(row["status"], row["expected_age_ms"]) for row in results],
+                         [("missing_support", None), ("missing_support", None)])
 
     def test_same_job_name_is_scoped_by_deployment_and_profile(self):
         events = [
@@ -143,6 +147,22 @@ class RecoveryAgeSamplesTests(unittest.TestCase):
         )[0]
         self.assertEqual((result["status"], result["reason"]),
                          ("unknown_coverage", "malformed_evidence"))
+
+    def test_scoped_malformed_event_only_affects_later_samples_in_its_scope(self):
+        good = verified("2026-12-31T09:50:00Z", "2026-12-31T09:48:00Z")
+        malformed_other_scope = verified(
+            "2026-12-31T11:00:00Z", "invalid-cut", deployment="deploy-B", profile="profile-B"
+        )
+        results = reconcile_recovery_age_samples(
+            [sample("2026-12-31T10:00:00Z", 1),
+             sample("2026-12-31T12:00:00Z", 1, deployment="deploy-B", profile="profile-B"),
+             sample("2026-12-31T10:00:00Z", 1, deployment="deploy-B", profile="profile-B")],
+            [good, malformed_other_scope],
+        )
+        self.assertEqual([(row["status"], row["reason"]) for row in results],
+                         [("contradictory", "value_differs_from_recoverable_cut"),
+                          ("unknown_coverage", "malformed_evidence"),
+                          ("missing_support", "no_verified_recoverable_cut")])
 
 
 if __name__ == "__main__":

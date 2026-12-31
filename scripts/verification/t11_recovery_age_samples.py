@@ -44,20 +44,27 @@ def reconcile_recovery_age_samples(samples, events):
         return []
     parsed_events = []
     malformed_events = False
+    scoped_malformed_events = []
     for ordinal, event in enumerate(events):
         if not isinstance(event, dict):
             malformed_events = True
             continue
         when = _time(event.get("event_utc"))
-        if (when is None or not _valid_scope(event.get("deployment")) or
-                not _valid_scope(event.get("profile")) or
-                not _valid_scope(event.get("job")) or not _valid_scope(event.get("point_id"))):
+        deployment, profile = event.get("deployment"), event.get("profile")
+        if (when is None or not _valid_scope(deployment) or
+                not _valid_scope(profile)):
             malformed_events = True
             continue
         kind = event.get("kind")
         cut = _time(event.get("cut_utc")) if kind == "verified" else None
-        if kind not in ("verified", "invalidated") or (kind == "verified" and cut is None):
-            malformed_events = True
+        if (not _valid_scope(event.get("job")) or not _valid_scope(event.get("point_id")) or
+                kind not in ("verified", "invalidated") or
+                (kind == "verified" and cut is None)):
+            scoped_malformed_events.append((when, deployment, profile))
+            continue
+        # An impossible future cut is ineligible evidence, not uncertainty about
+        # otherwise valid coverage for later samples.
+        if kind == "verified" and cut > when:
             continue
         parsed_events.append((when, ordinal, event, cut))
     parsed_events.sort(key=lambda item: (item[0], item[1]))
@@ -84,7 +91,9 @@ def reconcile_recovery_age_samples(samples, events):
         if sample.get("coverage", "complete") != "complete":
             results.append({"status": "unknown_coverage", "expected_age_ms": None, "reason": "incomplete_evidence"})
             continue
-        if malformed_events:
+        if malformed_events or any(
+                when <= at and event_dep == dep and event_profile == profile
+                for when, event_dep, event_profile in scoped_malformed_events):
             results.append({"status": "unknown_coverage", "expected_age_ms": None, "reason": "malformed_evidence"})
             continue
         live = {}
