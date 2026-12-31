@@ -52,6 +52,29 @@ test("does not substitute a faster replacement peer after departure", () => {
   assert.equal(timing.finalize({ at: 1100, complete: true }).outcome, "deadline_elapsed");
 });
 
+test("snapshots the selected peer ID when the fixture is created", () => {
+  const selectedPeer = { id: "first", joinOrder: 2, synchronized: true, authorized: true };
+  const timing = base({
+    roster: {
+      complete: true,
+      peers: [selectedPeer, { id: "later", joinOrder: 9, synchronized: true, authorized: true }],
+    },
+  });
+
+  selectedPeer.id = "replacement";
+  assert.equal(timing.selectedPeerId, "first");
+  assert.equal(timing.peerDeparted("replacement"), false);
+  assert.equal(timing.peerDeparted("first"), true);
+  assert.equal(timing.receiveReceipt(receipt(200)), true);
+  assert.equal(timing.receivePeerEcho(echo(250, "replacement")), false);
+  assert.equal(timing.receivePeerEcho(echo(300, "first")), true);
+
+  const result = timing.finalize({ at: timing.deadline, complete: true });
+  assert.equal(result.selectedPeerId, "first");
+  assert.equal(result.peerDeparted, true);
+  assert.equal(result.outcome, "success");
+});
+
 test("accepts receipt and correlated peer echo in either arrival order", () => {
   for (const reverse of [false, true]) {
     const timing = base();

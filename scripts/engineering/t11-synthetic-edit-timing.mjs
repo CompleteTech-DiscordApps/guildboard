@@ -60,6 +60,7 @@ export function createSyntheticEditTimingV1(config) {
         .filter((peer) => own(peer, "synchronized") && own(peer, "authorized"))
         .sort((a, b) => own(a, "joinOrder") - own(b, "joinOrder"))[0]
     : undefined;
+  const selectedPeerId = selected ? own(selected, "id") : undefined;
   const cohort = !rosterComplete ? "unknown" : selected ? "collaborative" : "solo";
   let receiptAt;
   let echoAt;
@@ -85,7 +86,7 @@ export function createSyntheticEditTimingV1(config) {
       !selected ||
       !plain(event) ||
       own(event, "operationId") !== operationId ||
-      own(event, "peerId") !== own(selected, "id") ||
+      own(event, "peerId") !== selectedPeerId ||
       !observationTime(own(event, "at"))
     )
       return false;
@@ -104,7 +105,7 @@ export function createSyntheticEditTimingV1(config) {
     return true;
   }
   function peerDeparted(peerId) {
-    if (finalized || !selected || peerId !== own(selected, "id")) return false;
+    if (finalized || !selected || peerId !== selectedPeerId) return false;
     departed = true;
     return true;
   }
@@ -134,7 +135,7 @@ export function createSyntheticEditTimingV1(config) {
       outcome,
       cohort,
       deadline,
-      selectedPeerId: selected ? own(selected, "id") : undefined,
+      selectedPeerId,
       peerDeparted: departed,
       latencyMs,
       metrics: Object.freeze([metric]),
@@ -144,7 +145,7 @@ export function createSyntheticEditTimingV1(config) {
   return Object.freeze({
     deadline,
     cohort,
-    selectedPeerId: selected ? own(selected, "id") : undefined,
+    selectedPeerId,
     receiveReceipt,
     receivePeerEcho,
     retry,
