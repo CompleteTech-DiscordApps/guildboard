@@ -1,0 +1,53 @@
+name: Offline fixture paths
+on:
+  pull_request:
+    paths:
+      - 'scripts/verification/run_fixture_paths.py'
+      - 'tests/verification/test_fixture_paths.py'
+      - 'scripts/verification/t12_fixture_harness.py'
+      - 'tests/verification/test_t12_fixture_harness.py'
+      - 'tests/verification/test_t12_cleanup_inventory.py'
+      - '.github/workflows/fixture-paths.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/verification/run_fixture_paths.py'
+      - 'tests/verification/test_fixture_paths.py'
+      - 'scripts/verification/t12_fixture_harness.py'
+      - 'tests/verification/test_t12_fixture_harness.py'
+      - 'tests/verification/test_t12_cleanup_inventory.py'
+      - '.github/workflows/fixture-paths.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  fixture-paths:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CHECKOUT_DIR: ${{ github.workspace }}/checkout with spaces/ギルドボード
+      FIXTURE_TEMP_PARENT: ${{ runner.temp }}/fixture temp parent
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: checkout with spaces/ギルドボード
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test miniature launcher suites from the spaced checkout
+        shell: bash
+        run: |
+          cd "$CHECKOUT_DIR"
+          python -B -m unittest discover -s tests/verification -p test_fixture_paths.py -v
+      - name: Run process and cleanup suites with isolated spaced temporary root
+        shell: bash
+        run: |
+          mkdir -p "$FIXTURE_TEMP_PARENT"
+          python "$CHECKOUT_DIR/scripts/verification/run_fixture_paths.py" \
+            --checkout "$CHECKOUT_DIR" \
+            --temp-parent "$FIXTURE_TEMP_PARENT" \
+            --timeout 120
