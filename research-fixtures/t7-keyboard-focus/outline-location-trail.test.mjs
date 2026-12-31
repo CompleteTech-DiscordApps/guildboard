@@ -40,6 +40,44 @@ test("compresses a deep path and offers keyboard travel to every ancestor and ba
   assert.equal(state.activeId, "focus");
 });
 
+test("navigation and collapse keep the active row visible with a visible-list index", () => {
+  const rows = [row("root", "Root"), row("a", "Alpha", "root"), row("b", "Beta", "a"), row("c", "Gamma", "b"), row("focus", "Current", "c")];
+  const activeIsVisible = (state, id, index) => {
+    assert.equal(state.activeId, id);
+    assert.equal(state.activeIndex, index);
+    assert.equal(state.visible[state.activeIndex].id, id);
+  };
+  let state = make(rows, "focus", { maxVisible: 3 });
+  activeIsVisible(state, "focus", 2);
+  state = move(state, rows, "previous");
+  assert.equal(state.expanded, true);
+  activeIsVisible(state, "c", 3);
+  state = move(state, rows, "previous");
+  state = move(state, rows, "collapse");
+  assert.equal(state.expanded, true);
+  activeIsVisible(state, "b", 2);
+  state = move(move(state, rows, "previous"), rows, "previous");
+  state = move(state, rows, "collapse");
+  assert.equal(state.expanded, false);
+  activeIsVisible(state, "root", 0);
+  state = move(state, rows, "next");
+  assert.equal(state.expanded, true);
+  activeIsVisible(state, "a", 1);
+  state = move(state, rows, "origin");
+  state = move(state, rows, "collapse");
+  assert.equal(state.expanded, false);
+  activeIsVisible(state, "focus", 2);
+});
+
+test("refresh expands when reparenting hides the active row", () => {
+  const rows = [row("root", "Root"), row("a", "Alpha", "root"), row("focus", "Current", "a")];
+  let state = move(make(rows, "focus", { maxVisible: 3 }), rows, "previous");
+  const changed = [row("root", "Root"), row("new", "New", "root"), row("a", "Alpha", "new"), row("focus", "Current", "a")];
+  state = move(state, changed, "collapse");
+  assert.equal(state.expanded, true);
+  assert.equal(state.visible[state.activeIndex].id, "a");
+});
+
 test("re-resolves a reparented expanded trail and keeps the focused identity active", () => {
   const original = [row("old-root", "Old root"), row("new-root", "New root"), row("middle", "Middle", "old-root"), row("focus", "Focused", "middle")];
   const expanded = move(make(original), original, "expand");

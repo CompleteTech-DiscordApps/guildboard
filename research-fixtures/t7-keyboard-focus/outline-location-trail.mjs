@@ -46,10 +46,14 @@ function resolvePath(boardId, rows, focusedObjectId) {
 
 function present(path, activeId, expanded, maxVisible, boardId) {
   const originId = path[path.length - 1].id;
-  const activeIndex = path.findIndex((item) => item.id === activeId);
-  const visible = expanded || path.length <= maxVisible
+  let visible = expanded || path.length <= maxVisible
     ? path
     : [path[0], { id: null, label: "Show middle", expandable: true }, ...path.slice(-(maxVisible - 2))];
+  if (!visible.some((item) => item.id === activeId)) {
+    expanded = true;
+    visible = path;
+  }
+  const activeIndex = visible.findIndex((item) => item.id === activeId);
   return {
     status: "ready",
     path,
