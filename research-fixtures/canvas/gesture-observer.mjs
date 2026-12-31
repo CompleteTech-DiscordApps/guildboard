@@ -3,12 +3,13 @@ const DEFAULT_MAX_ENTRIES = 200;
 const DEFAULT_MAX_ELEMENTS = 100;
 
 function project(elements, maxElements) {
-  if (!Array.isArray(elements) || elements.length > maxElements) {
+  const length = Array.isArray(elements) ? elements.length : undefined;
+  if (!Number.isInteger(length) || length < 0 || length > maxElements) {
     throw new RangeError(`elements must be an array of at most ${maxElements}`);
   }
   const projected = [];
   const ids = new Set();
-  for (let index = 0; index < elements.length; index += 1) {
+  for (let index = 0; index < length; index += 1) {
     if (!Object.hasOwn(elements, index)) throw new TypeError('elements must be a dense array');
     const element = elements[index];
     if (element === null || typeof element !== 'object' || Array.isArray(element)) {
@@ -23,11 +24,13 @@ function project(elements, maxElements) {
     if (![x, y, width, height].every(Number.isFinite)) {
       throw new TypeError('rectangle geometry must contain finite numbers');
     }
-    if (Object.hasOwn(element, 'isDeleted') && typeof element.isDeleted !== 'boolean') {
+    const isDeleted = 'isDeleted' in element ? element.isDeleted : false;
+    if (typeof isDeleted !== 'boolean') {
       throw new TypeError('isDeleted must be a boolean when present');
     }
-    projected.push({id, type, x, y, width, height, isDeleted: element.isDeleted ?? false});
+    projected.push({id, type, x, y, width, height, isDeleted});
   }
+  if (elements.length !== length) throw new TypeError('batch length changed during projection');
   return projected;
 }
 
@@ -53,7 +56,7 @@ export function createGestureObserver(initialElements, {
     throw new RangeError('trace and element bounds must be positive integers');
   }
   let accepted = project(initialElements, maxElements);
-  let observed = project(initialElements, maxElements);
+  let observed = accepted;
   let active = null;
   let viewMode = false;
   let overflow = false;
