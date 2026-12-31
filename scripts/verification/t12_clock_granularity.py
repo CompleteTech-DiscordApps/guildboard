@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import MAX_EMAX, MIN_EMIN, Decimal, InvalidOperation, localcontext
 from typing import Iterable
 
 
@@ -50,6 +50,15 @@ def _as_text(value: Decimal) -> str:
     return format(value, "f")
 
 
+def _endpoint_precision(values: tuple[Decimal, ...]) -> int:
+    """Size an exact finite-decimal calculation for timestamp endpoints."""
+    lowest_exponent = min(value.as_tuple().exponent for value in values) - 1
+    highest_adjusted = max((value.adjusted() for value in values if value), default=0)
+    # One guard digit covers addition carry; division by two can add one
+    # fractional place, included in lowest_exponent above.
+    return max(1, highest_adjusted - lowest_exponent + 2)
+
+
 def summarize_run(
     records: Iterable[DurationRecord], *, budget_ms: Decimal | int | str | None = None
 ) -> dict[str, object]:
@@ -83,12 +92,18 @@ def summarize_run(
         if start_resolution < 0 or end_resolution < 0:
             raise ValueError(f"record {index} resolutions must be nonnegative")
 
-        start_low = start - start_resolution / 2
-        start_high = start + start_resolution / 2
-        end_low = end - end_resolution / 2
-        end_high = end + end_resolution / 2
-        lower = max(Decimal(0), end_low - start_high)
-        upper = end_high - start_low
+        with localcontext() as context:
+            context.prec = _endpoint_precision(
+                (start, end, start_resolution, end_resolution)
+            )
+            context.Emax = MAX_EMAX
+            context.Emin = MIN_EMIN
+            start_low = start - start_resolution / 2
+            start_high = start + start_resolution / 2
+            end_low = end - end_resolution / 2
+            end_high = end + end_resolution / 2
+            lower = max(Decimal(0), end_low - start_high)
+            upper = end_high - start_low
         if upper < 0:
             raise ValueError(f"record {index} has impossible timestamp ordering")
         normalized.append((sample_id, start, end, lower, upper))

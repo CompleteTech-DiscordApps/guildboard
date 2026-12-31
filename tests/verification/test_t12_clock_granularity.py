@@ -2,7 +2,7 @@
 
 import unittest
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 from scripts.verification.t12_clock_granularity import DurationRecord, summarize_run
 from scripts.verification.t12_load_statistics import Observation, summarize_run as summarize_exact
@@ -35,6 +35,32 @@ class ClockGranularityTests(unittest.TestCase):
             observed = Decimal(str(exact[f"p{percentile}_ms"]))
             self.assertEqual(Decimal(interval["lower"]), observed)
             self.assertEqual(Decimal(interval["upper"]), observed)
+
+    def test_bounds_are_exact_under_low_ambient_decimal_precision(self):
+        with localcontext() as context:
+            context.prec = 16
+            result = summarize_run(
+                [record("a", 1798690000000, 1798690000001, "0.001", "0.001")],
+                budget_ms="1.0005",
+            )
+
+        interval = result["samples"][0]["duration_ms"]
+        self.assertEqual(Decimal(interval["lower"]), Decimal("0.999"))
+        self.assertEqual(Decimal(interval["upper"]), Decimal("1.001"))
+        self.assertTrue(result["percentiles"]["p95_ms"]["budget_within_uncertainty"])
+
+    def test_bounds_preserve_more_than_default_context_precision(self):
+        result = summarize_run([
+            record(
+                "a", "1798690000000",
+                "1798690000001.0000000000000005", "0.001", "0.001",
+            )
+        ])
+
+        self.assertEqual(result["samples"][0]["duration_ms"], {
+            "lower": "0.9990000000000005",
+            "upper": "1.0010000000000005",
+        })
 
     def test_coarse_timestamps_can_have_zero_observed_duration(self):
         result = summarize_run([record("a", 1000, 1000, 1000, 1000)], budget_ms=250)
