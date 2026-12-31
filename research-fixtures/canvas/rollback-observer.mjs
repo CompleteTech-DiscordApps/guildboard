@@ -93,9 +93,13 @@ function callbackCategories(phase, actual, expected, observations) {
 export function inspectCompoundRollback(input) {
   const result = {phases: PHASES.map(phase => ({phase, discrepancies: []}))};
   const outputByPhase = new Map(result.phases.map(entry => [entry.phase, new Set()]));
+  const finish = () => {
+    for (const entry of result.phases) entry.discrepancies = [...outputByPhase.get(entry.phase)].sort();
+    return result;
+  };
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     for (const phase of PHASES) outputByPhase.get(phase).add('invalid_observation');
-    return result;
+    return finish();
   }
 
   const observations = Object.fromEntries(PHASES.map(phase => [phase, projectScene(input[phase])]));
@@ -104,7 +108,7 @@ export function inspectCompoundRollback(input) {
   }
   if (PHASES.some(phase => observations[phase] === null)) {
     for (const phase of PHASES) if (observations[phase] !== null) outputByPhase.get(phase).add('invalid_observation');
-    return result;
+    return finish();
   }
 
   const beforeById = elementMap(observations.before);
@@ -155,7 +159,7 @@ export function inspectCompoundRollback(input) {
   if (!Array.isArray(callbacks) || callbacks.length > 300) {
     outputByPhase.get('staged').add('invalid_observation');
     outputByPhase.get('rollback').add('invalid_observation');
-    return result;
+    return finish();
   }
   const seen = new Set();
   for (const callback of callbacks) {
@@ -178,6 +182,5 @@ export function inspectCompoundRollback(input) {
     if (!seen.has(phase)) outputByPhase.get(phase).add('missing_transition');
   }
 
-  for (const entry of result.phases) entry.discrepancies = [...outputByPhase.get(entry.phase)].sort();
-  return result;
+  return finish();
 }

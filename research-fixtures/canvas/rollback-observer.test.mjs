@@ -113,3 +113,25 @@ test('returns only bounded phase and discrepancy categories for malformed input'
   assert.ok(discrepancies(result).includes('staged:invalid_observation'));
   assert.ok(!JSON.stringify(result).includes('shape-a'));
 });
+
+test('reports invalid_observation for a null input', () => {
+  assert.ok(discrepancies(inspectCompoundRollback(null)).includes('before:invalid_observation'));
+});
+
+test('reports invalid_observation for a non-array phase scene', () => {
+  const input = validInput();
+  input.before = {};
+  assert.ok(discrepancies(inspectCompoundRollback(input)).includes('before:invalid_observation'));
+});
+
+test('reports invalid_observation for a non-array callbacks value', () => {
+  const input = validInput();
+  input.callbacks = {};
+  assert.ok(discrepancies(inspectCompoundRollback(input)).includes('staged:invalid_observation'));
+});
+
+test('reports invalid_observation when callbacks exceed the limit', () => {
+  const input = validInput();
+  input.callbacks = Array.from({length: 301}, () => ({phase: 'staged', elements: structuredClone(input.staged)}));
+  assert.ok(discrepancies(inspectCompoundRollback(input)).includes('staged:invalid_observation'));
+});
