@@ -57,6 +57,73 @@ test("Back restores the exact parallel relation across reorder and refreshes nam
   assert.equal(back.canReturn, false);
 });
 
+test("refresh keeps the restored parallel control through edits and reordering", () => {
+  const board = snapshot();
+  const walk = createOutlineRelationWalk();
+  walk.visit(board, walk.start(board, "a").outgoing[1]);
+  const focus = { kind: "relation", rowId: "a", direction: "outgoing", relationId: "second" };
+  assert.deepEqual(walk.back(board).focus, focus);
+  assert.deepEqual(walk.list(board).focus, focus);
+  const edited = snapshot();
+  edited.rows[2].label = "Unrelated edit";
+  assert.deepEqual(walk.list(edited).focus, focus);
+  edited.rows.reverse();
+  edited.relations = [edge("second", "a", "b", "revised"), board.relations[0]];
+  const refreshed = walk.list(edited);
+  assert.deepEqual(refreshed.focus, focus);
+  assert.equal(refreshed.row.position, 3);
+  assert.equal(refreshed.outgoing[0].meaning, "revised");
+  assert.equal(refreshed.canReturn, false);
+});
+
+test("a removed or retargeted control cannot reclaim focus after fallback to its row", () => {
+  const board = snapshot();
+  for (const changed of [
+    snapshot({ relations: [board.relations[0]] }),
+    snapshot({ relations: [edge("second", "a", "c")] }),
+    snapshot({ relations: [edge("second", "b", "a")] }),
+    snapshot({ relations: [{ ...board.relations[1], readable: false }] }),
+    snapshot({ rows: [row("a", "Start"), row("c", "Review")] }),
+  ]) {
+    const walk = createOutlineRelationWalk();
+    walk.visit(board, walk.start(board, "a").outgoing[1]);
+    const back = walk.back(board);
+    assert.deepEqual(walk.list(board).focus, back.focus);
+    assert.deepEqual(walk.list(changed).focus, { kind: "row", rowId: "a" });
+    assert.deepEqual(walk.list(board).focus, { kind: "row", rowId: "a" });
+  }
+});
+
+test("even refused navigation rechecks whether the restored control still exists", () => {
+  const board = snapshot();
+  const removed = snapshot({ relations: [] });
+  for (const action of ["visit", "back"]) {
+    const walk = createOutlineRelationWalk();
+    const choice = walk.start(board, "a").outgoing[1];
+    walk.visit(board, choice);
+    const back = walk.back(board);
+    assert.deepEqual(walk[action](board, unavailable), unavailable);
+    assert.deepEqual(walk.list(board).focus, back.focus);
+    assert.deepEqual(walk[action](removed, choice), unavailable);
+    assert.deepEqual(walk.list(board).focus, { kind: "row", rowId: "a" });
+  }
+});
+
+test("a restored incoming control is withdrawn on row or scope loss", () => {
+  const board = snapshot();
+  const walk = createOutlineRelationWalk();
+  for (const changes of [{ rows: [board.rows[1]] }, { authorized: false }, { lineageId: "other" }]) {
+    const start = walk.start(board, "a");
+    assert.deepEqual(start.focus, { kind: "row", rowId: "a" });
+    walk.visit(board, start.incoming[0]);
+    const back = walk.back(board);
+    assert.deepEqual(walk.list(board).focus, back.focus);
+    const result = walk.list(snapshot(changes));
+    assert.deepEqual(result, changes.rows ? { status: "unavailable", focus: { kind: "heading" } } : unavailable);
+    assert.deepEqual(walk.list(board), unavailable);
+  }
+});
+
 test("incoming visits and cycles move one hop per choice and unwind in reverse order", () => {
   const board = snapshot();
   const walk = createOutlineRelationWalk();
@@ -80,9 +147,13 @@ test("a self reference appears once in each direction and can return to either c
     assert.equal(start[direction].length, 1);
     const visit = walk.visit(board, start[direction][0]);
     assert.equal(visit.row.id, "a");
+    assert.deepEqual(visit.focus, { kind: "row", rowId: "a" });
     assert.equal(visit.canReturn, true);
-    assert.deepEqual(walk.back(board).focus, { kind: "relation", rowId: "a", direction, relationId: "loop" });
+    const focus = { kind: "relation", rowId: "a", direction, relationId: "loop" };
+    assert.deepEqual(walk.back(board).focus, focus);
+    assert.deepEqual(walk.list(board).focus, focus);
   }
+  assert.deepEqual(walk.start(board, "a").focus, { kind: "row", rowId: "a" });
 });
 
 test("only supplied readable relations participate, without spatial or label inference", () => {

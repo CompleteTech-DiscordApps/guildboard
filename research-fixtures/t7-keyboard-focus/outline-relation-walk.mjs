@@ -56,8 +56,9 @@ function describe({ rows, relations }, rowId, direction, relationId) {
  * are plain text from the current projection (T7 research and ADR 0400 §5).
  *
  * Start on a row, list again after updates, visit a returned incoming/outgoing
- * item or go back. Replace the prior presentation on every result. A missing
- * return control falls back to its row, then the outline heading.
+ * item or go back. Replace the prior presentation on every result. Refreshes
+ * keep the restored control while it leads to the same endpoint. Otherwise
+ * focus falls back to its row, then the outline heading.
  */
 export function createOutlineRelationWalk({ historyLimit = 32 } = {}) {
   if (!Number.isInteger(historyLimit) || historyLimit < 1 || historyLimit > 64) {
@@ -65,12 +66,21 @@ export function createOutlineRelationWalk({ historyLimit = 32 } = {}) {
   }
   const history = [];
   let scope = null;
-  let currentId = null;
+  let current = null;
 
   function clear() {
     history.length = 0;
     scope = null;
-    currentId = null;
+    current = null;
+  }
+
+  function revalidate(view, target) {
+    if (!target?.relationId) return target;
+    const { rowId, direction, relationId, endpointId } = target;
+    if (!view.rows.has(rowId) || describe(view, rowId, direction, relationId).endpoint?.id !== endpointId) {
+      return { rowId };
+    }
+    return target;
   }
 
   function refresh(snapshot) {
@@ -81,29 +91,27 @@ export function createOutlineRelationWalk({ historyLimit = 32 } = {}) {
     }
     const view = observations(snapshot);
     if (!view) clear();
+    else current = revalidate(view, current);
     return view;
   }
 
-  function present(view, origin) {
-    const row = view.rows.get(currentId);
+  function present(view) {
+    const { rowId, direction, relationId } = current;
+    const row = view.rows.get(rowId);
     if (!row) {
-      currentId = null;
+      current = null;
       return { status: "unavailable", focus: { kind: "heading" } };
     }
     const incoming = [];
     const outgoing = [];
     for (const edge of view.relations.values()) {
       // Independent tests keep a self reference reachable in both lists.
-      if (edge.sourceId === currentId) outgoing.push(describe(view, currentId, "outgoing", edge.id));
-      if (edge.destinationId === currentId) incoming.push(describe(view, currentId, "incoming", edge.id));
+      if (edge.sourceId === rowId) outgoing.push(describe(view, rowId, "outgoing", edge.id));
+      if (edge.destinationId === rowId) incoming.push(describe(view, rowId, "incoming", edge.id));
     }
-    let focus = { kind: "row", rowId: currentId };
-    if (origin) {
-      const { direction, relationId, endpointId } = origin;
-      if (describe(view, currentId, direction, relationId).endpoint?.id === endpointId) {
-        focus = { kind: "relation", rowId: currentId, direction, relationId };
-      }
-    }
+    const focus = relationId
+      ? { kind: "relation", rowId, direction, relationId }
+      : { kind: "row", rowId };
     return { status: "ready", row, incoming, outgoing, focus, canReturn: history.length > 0 };
   }
 
@@ -114,35 +122,35 @@ export function createOutlineRelationWalk({ historyLimit = 32 } = {}) {
       if (!view?.rows.has(rowId)) return unavailable();
       const { guildId, boardId, lineageId } = snapshot;
       scope = { guildId, boardId, lineageId };
-      currentId = rowId;
+      current = { rowId };
       return present(view);
     },
 
     list(snapshot) {
       const view = refresh(snapshot);
-      return view && currentId !== null ? present(view) : unavailable();
+      return view && current ? present(view) : unavailable();
     },
 
     visit(snapshot, choice) {
       const view = refresh(snapshot);
-      if (!view || !view.rows.has(currentId) || choice?.status !== "ready") return unavailable();
+      const rowId = current?.rowId;
+      if (!view || !view.rows.has(rowId) || choice?.status !== "ready") return unavailable();
       const { direction, relationId } = choice;
-      const item = describe(view, currentId, direction, relationId);
+      const item = describe(view, rowId, direction, relationId);
       if (item.status !== "ready" || item.endpoint.id !== choice.endpoint?.id) return unavailable();
 
       // Retain only navigation identity. Never cache a snapshot, name or meaning.
       if (history.length === historyLimit) history.shift();
-      history.push({ rowId: currentId, direction, relationId, endpointId: item.endpoint.id });
-      currentId = item.endpoint.id;
+      history.push({ rowId, direction, relationId, endpointId: item.endpoint.id });
+      current = { rowId: item.endpoint.id };
       return present(view);
     },
 
     back(snapshot) {
       const view = refresh(snapshot);
       if (!view || !history.length) return unavailable();
-      const origin = history.pop();
-      currentId = origin.rowId;
-      return present(view, origin);
+      current = revalidate(view, history.pop());
+      return present(view);
     },
   };
 }
