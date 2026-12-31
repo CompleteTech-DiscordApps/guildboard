@@ -132,7 +132,9 @@ export function refreshImportReviewModel(model, review, { boardId, fileId, autho
     const refreshed = next.entries[model.details.entryIndex];
     if (refreshed && refreshed.kind === model.details.kind && refreshed.label === model.details.label) {
       next.details = model.details;
-      next.returnTarget = model.returnTarget;
+      next.returnTarget = refreshed.kind === "asset" && next.currentAssetId
+        ? "unresolved-assets"
+        : "review-list";
     }
   }
   return next;

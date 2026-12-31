@@ -66,6 +66,24 @@ test("inventory refresh retains current unresolved asset and advances when it re
   assert.equal(advanced.currentAssetId, "asset_c");
 });
 
+test("refreshing away the last unresolved asset returns retained details to the review list", () => {
+  const focused = moveUnresolvedAsset(modelFor([asset("Attachment", "asset_a")]), "next");
+  const opened = inspectReviewDetails(focused, 0);
+  assert.equal(opened.returnTarget, "unresolved-assets");
+
+  const refreshed = refreshImportReviewModel(opened, review([asset("Attachment", "asset_a")], ["asset_a"]), {
+    boardId: "board-a", fileId: "file-a", authorized: true,
+  });
+  assert.deepEqual(refreshed.unresolvedAssets, []);
+  assert.equal(refreshed.currentAssetId, null);
+  assert.equal(refreshed.details.label, "Attachment");
+  assert.equal(refreshed.returnTarget, "review-list");
+
+  const returned = returnFromReviewDetails(refreshed);
+  assert.equal(returned.details, null);
+  assert.equal(returned.returnTarget, "review-list");
+});
+
 test("valid empty review stays ready while malformed replacement becomes a safe error", () => {
   const empty = projectImportReview(JSON.stringify({ version: 1, entries: [] }), { policy, scopedAssetIds: new Set() });
   const emptyModel = createImportReviewModel(empty, { boardId: "board-a", fileId: "file-a", authorized: true });
