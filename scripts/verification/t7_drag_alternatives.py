@@ -93,6 +93,10 @@ def observe(document):
         method = _nonempty_string(record, "method", label)
         if method not in METHODS:
             raise ValueError(f"{label}: invalid method")
+        # Keyboard trials are outside pointer evidence. Ignore them before
+        # context and duplicate validation so they cannot invalidate a pair.
+        if method == "keyboard":
+            continue
         trial_context = _context(record.get("context"), label + ".context")
         cancelled = record.get("cancelled", False)
         denied = record.get("denied", False)
@@ -127,7 +131,6 @@ def observe(document):
             report["invalid_trials"].append(case_id)
         drags = [outcome for method, outcome in usable if method == "drag"]
         alternatives = [outcome for method, outcome in usable if method == "single_pointer"]
-        # Keyboard observations are intentionally ignored for pointer-alternative coverage.
         if len(drags) != 1 or len(alternatives) != 1:
             if task["reviewed_exception"] and len(drags) == 1 and not alternatives:
                 report["reviewed_exceptions"].append(case_id)

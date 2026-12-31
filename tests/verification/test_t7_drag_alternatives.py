@@ -86,6 +86,19 @@ class DragAlternativeTests(unittest.TestCase):
         self.assertIn("move-1", result["invalid_trials"])
         self.assertNotIn("move-1", result["matched"])
 
+    def test_keyboard_trials_do_not_affect_pointer_pair_validation(self):
+        data = document()
+        keyboard = trial("move-1", "keyboard", {"x": 30})
+        data["trials"].extend([copy.deepcopy(keyboard), copy.deepcopy(keyboard)])
+        other_context = trial("move-1", "keyboard", {"x": 30})
+        other_context["context"]["build_id"] = "unrelated-build"
+        data["trials"].append(other_context)
+
+        result = observe(data)
+
+        self.assertEqual(result["matched"], ["move-1"])
+        self.assertNotIn("move-1", result["invalid_trials"])
+
     def test_reviewed_exception_is_reported_and_unreviewed_is_rejected(self):
         data = document()
         task = data["tasks"][2]
