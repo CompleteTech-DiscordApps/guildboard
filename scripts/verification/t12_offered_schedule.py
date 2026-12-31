@@ -6,7 +6,7 @@ import heapq
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator
+from typing import Iterable, Iterator
 
 
 _MATRIX = Path(__file__).resolve().parents[2] / "docs/research/t12-validation-matrix.json"
@@ -26,6 +26,53 @@ class Offer:
     sequence: int
     operation: str
     payload_bytes: int
+
+
+@dataclass(frozen=True)
+class TargetedOffer:
+    """One offer paired with a synthetic contention target.
+
+    ``target_kind`` is ``hotspot`` with index zero, or ``cold`` with an index
+    in the configured cold population. These labels model workload contention
+    only; they do not define product conflict resolution.
+    """
+
+    offer: Offer
+    target_kind: str
+    target_index: int
+
+
+def assign_object_targets(
+    offers: Iterable[Offer], *, cold_population: int = 1000
+) -> Iterator[TargetedOffer]:
+    """Assign deterministic per-guild/board hotspot and cold object targets.
+
+    The defaults model the GB-T12.R1 validation matrix's ``contention_candidate``
+    (#498). The five-offer cycle makes the fixture reproducible and supplies
+    no conflict or reconnect outcomes for #406.
+
+    Each board targets one shared hotspot once per cycle. The other four
+    offers rotate through the cold population. Assignments retain the
+    original offers in input order.
+    """
+    if type(cold_population) is not int or cold_population <= 0:
+        raise ValueError("cold population must be a positive integer")
+
+    def generate() -> Iterator[TargetedOffer]:
+        board_counts: dict[tuple[int, int], int] = {}
+        cold_counts: dict[tuple[int, int], int] = {}
+        for offer in offers:
+            key = (offer.guild_index, offer.board_index)
+            position = board_counts.get(key, 0)
+            board_counts[key] = position + 1
+            if position % 5 == 0:
+                yield TargetedOffer(offer, "hotspot", 0)
+                continue
+            cold_index = cold_counts.get(key, 0) % cold_population
+            cold_counts[key] = cold_counts.get(key, 0) + 1
+            yield TargetedOffer(offer, "cold", cold_index)
+
+    return generate()
 
 
 def _profiles(matrix_path: Path) -> dict[str, dict[str, int]]:
