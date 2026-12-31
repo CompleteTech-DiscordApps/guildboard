@@ -130,7 +130,8 @@ export function createFontMeasurementFixture({
       disposed = true;
       const requests = pending;
       pending = [];
-      for (const request of requests) request.reject(new Error("Font measurement fixture is disposed"));
+      for (const request of requests)
+        request.reject(new Error("Font measurement fixture is disposed"));
     },
   });
 }

@@ -98,9 +98,12 @@ test("independent consumers have isolated state and measurement order", async ()
   first.dispose();
 });
 
-test("unknown runs and invalid or over-limit labels fail without guessed measurements", async () => {
+test("unknown runs and invalid labels fail without guessed measurements", async () => {
   const fixture = makeFixture({ maxOrderEntries: 1 });
-  await assert.rejects(fixture.measureText("known-label", "not supplied"), /No fixture measurement/);
+  await assert.rejects(
+    fixture.measureText("known-label", "not supplied"),
+    /No fixture measurement/,
+  );
   assert.deepEqual(fixture.snapshot().order, ["known-label"]);
   assert.throws(() => fixture.measureText("contains spaces", "first"), /opaque/);
   assert.throws(() => fixture.measureText("second-label", "first"), /order limit/);
