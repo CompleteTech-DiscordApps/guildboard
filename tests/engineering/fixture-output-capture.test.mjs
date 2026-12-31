@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertFixtureOutput, createFixtureOutputCapture } from "../support/fixture-output-capture.mjs";
+import {
+  assertFixtureOutput,
+  createFixtureOutputCapture,
+} from "../support/fixture-output-capture.mjs";
 
 test("captures independent console levels in call order, including repeated entries", () => {
   const capture = createFixtureOutputCapture();
