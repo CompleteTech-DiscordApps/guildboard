@@ -20,6 +20,33 @@ test("publishes detached bytes only after every write and close complete", async
   assert.equal(attempt.released, true);
 });
 
+test("repeated close returns its own result after a later attempt completes", async () => {
+  const target = createDownloadTarget({ maxBytes: 8 });
+  const first = target.beginAttempt({ name: "first.export" });
+  const firstWrite = first.write(Buffer.from([1]));
+  const firstClose = first.close();
+  assert.equal(first.completeNextWrite(), true);
+  await firstWrite;
+  const firstResult = await firstClose;
+
+  const second = target.beginAttempt({ name: "second.export" });
+  const secondWrite = second.write(Buffer.from([2]));
+  const secondClose = second.close();
+  assert.equal(second.completeNextWrite(), true);
+  await secondWrite;
+  const secondResult = await secondClose;
+
+  const repeatedFirstResult = await first.close();
+  assert.equal(repeatedFirstResult.name, "first.export");
+  assert.equal(repeatedFirstResult.attemptId, first.attemptId);
+  assert.deepEqual([...repeatedFirstResult.bytes], [1]);
+  assert.equal(repeatedFirstResult, firstResult);
+  assert.notEqual(repeatedFirstResult, secondResult);
+  assert.equal(secondResult.name, "second.export");
+  assert.equal(secondResult.attemptId, second.attemptId);
+  assert.deepEqual([...secondResult.bytes], [2]);
+});
+
 test("cancellation during a write never publishes partial bytes and releases the handle", async () => {
   const target = createDownloadTarget({ maxBytes: 8 });
   const attempt = target.beginAttempt({ name: "cancelled.export" });

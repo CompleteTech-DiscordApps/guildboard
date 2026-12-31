@@ -27,6 +27,7 @@ export function createDownloadTarget({ maxBytes }) {
       let reservedBytes = 0;
       let state = "open";
       let closePromise;
+      let closedResult;
       let resolveClose;
       let rejectClose;
 
@@ -53,6 +54,7 @@ export function createDownloadTarget({ maxBytes }) {
         state = "closed";
         const bytes = Buffer.concat(chunks, reservedBytes);
         completed = Object.freeze({ attemptId, name, bytes });
+        closedResult = completed;
         release();
         resolveClose?.(completed);
       };
@@ -100,7 +102,7 @@ export function createDownloadTarget({ maxBytes }) {
         },
 
         close() {
-          if (state === "closed") return Promise.resolve(completed);
+          if (state === "closed") return Promise.resolve(closedResult);
           if (state === "closing") return closePromise;
           if (state !== "open" || !isCurrent()) {
             return Promise.reject(new Error("Download destination cannot close"));
