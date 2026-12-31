@@ -48,7 +48,10 @@ test("continues the checkpoint and recovers after a callback exception", () => {
   });
   turns.enqueue("recovery", () => seen.push("recovered"));
 
-  assert.throws(() => turns.step(), (error) => error === failure);
+  assert.throws(
+    () => turns.step(),
+    (error) => error === failure,
+  );
   assert.deepEqual(seen, ["task", "microtask"]);
   assert.equal(turns.step(), true);
   assert.deepEqual(seen, ["task", "microtask", "recovered"]);
@@ -57,7 +60,10 @@ test("continues the checkpoint and recovers after a callback exception", () => {
     throw undefined;
   });
   turns.enqueue("after-undefined", () => seen.push("recovered-again"));
-  assert.throws(() => turns.step(), (error) => error === undefined);
+  assert.throws(
+    () => turns.step(),
+    (error) => error === undefined,
+  );
   assert.equal(turns.step(), true);
   assert.deepEqual(seen, ["task", "microtask", "recovered", "recovered-again"]);
 });
@@ -78,6 +84,37 @@ test("allows cancellation of a pending callback during its checkpoint", () => {
   assert.equal(turns.step(), true);
   assert.deepEqual(seen, ["canceller"]);
   assert.equal(turns.cancel(cancelled), false);
+});
+
+test("ignores cancelled microtasks when checking the step work limit", () => {
+  const turns = createEventTurns({ maxWorkPerStep: 1 });
+  let cancelled;
+
+  turns.enqueue("cancel-before-checkpoint", () => {
+    cancelled = turns.scheduleMicrotask("cancelled", () => {
+      assert.fail("cancelled microtask must not run");
+    });
+    assert.equal(turns.cancel(cancelled), true);
+  });
+
+  assert.equal(turns.step(), true);
+  assert.equal(turns.pendingCount(), 0);
+  assert.equal(turns.step(), false);
+});
+
+test("releases cancelled queue entries so cancellation cycles stay bounded", () => {
+  const turns = createEventTurns({ maxPending: 1 });
+
+  for (let index = 0; index < 1_000; index += 1) {
+    const handle = turns.enqueue(`cancel-${index}`, () => {});
+    assert.equal(turns.cancel(handle), true);
+  }
+
+  const finalHandle = turns.scheduleMicrotask("final", () => {});
+  assert.equal(turns.pendingCount(), 1);
+  assert.equal(turns.cancel(finalHandle), true);
+  assert.equal(turns.pendingCount(), 0);
+  assert.equal(turns.step(), false);
 });
 
 test("refuses recursive stepping and permits later recovery", () => {

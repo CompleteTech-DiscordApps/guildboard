@@ -40,7 +40,9 @@ function readBound(value, fallback, label) {
 
 function readName(name) {
   if (typeof name !== "string" || name.length === 0 || name.length > 128) {
-    throw new TypeError("Event-turn task name must be a non-empty string of at most 128 characters");
+    throw new TypeError(
+      "Event-turn task name must be a non-empty string of at most 128 characters",
+    );
   }
   return name;
 }
@@ -85,10 +87,11 @@ export function createEventTurns(options = undefined) {
 
   function enqueue(queue, kind, rawName, callback) {
     const name = readName(rawName);
-    if (typeof callback !== "function") throw new TypeError("Event-turn callback must be a function");
+    if (typeof callback !== "function")
+      throw new TypeError("Event-turn callback must be a function");
     if (live.size >= maxPending) throw new RangeError("Event-turn pending capacity exceeded");
     const handle = Object.freeze(Object.assign(Object.create(null), { id: ++nextHandleId, kind }));
-    const item = { handle, name, callback, active: true };
+    const item = { handle, name, callback, queue, active: true };
     live.set(handle, item);
     queue.push(item);
     record("scheduled", item);
@@ -149,6 +152,9 @@ export function createEventTurns(options = undefined) {
       item.active = false;
       live.delete(handle);
       record("cancelled", item);
+      const index = item.queue.indexOf(item);
+      if (index !== -1) item.queue.splice(index, 1);
+      item.callback = undefined;
       return true;
     },
     step() {
