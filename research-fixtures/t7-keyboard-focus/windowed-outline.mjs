@@ -33,6 +33,10 @@ function emptyState(sceneId, capacity, sequence = 0) {
  * Build a bounded outline navigation model from an already-authorized ordered
  * ID list. This model does not perform selection, search, rendering, or DOM
  * focus; callers request DOM focus only after confirmMounted accepts a token.
+ * When an update removes the focused ID, focus follows its previous order to
+ * the nearest surviving successor, then predecessor, as in
+ * reconcileOutlineFocus. If none of the previous IDs survive, it starts at the
+ * first ID in the new order.
  *
  * @param {{ids: string[], capacity: number, focusId?: string|null, sceneId: string, authorized?: boolean}} input
  */
@@ -129,7 +133,19 @@ export function replaceOutline(state, input) {
     focusId = state.focusId;
   } else if (sameScene && state.focusId !== null && ids.length > 0) {
     const previousIndex = state.ids.indexOf(state.focusId);
-    focusId = ids[Math.min(Math.max(previousIndex, 0), ids.length - 1)];
+    const nextIds = new Set(ids);
+    for (let index = previousIndex + 1; index < state.ids.length; index += 1) {
+      if (nextIds.has(state.ids[index])) {
+        focusId = state.ids[index];
+        break;
+      }
+    }
+    for (let index = previousIndex - 1; focusId === null && index >= 0; index -= 1) {
+      if (nextIds.has(state.ids[index])) {
+        focusId = state.ids[index];
+      }
+    }
+    if (focusId === null) focusId = ids[0];
   } else {
     focusId = ids[0] ?? null;
   }

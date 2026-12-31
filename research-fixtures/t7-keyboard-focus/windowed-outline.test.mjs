@@ -85,6 +85,26 @@ test("deleting the last focused row moves focus to the new last row", () => {
   assert.deepEqual(describeOutlineWindow(deleted).ids, ["d", "e", "f"]);
 });
 
+test("deleting focus with an insertion above it chooses the nearest surviving successor", () => {
+  const state = create({ ids: ["a", "b", "c"], focusId: "a" });
+  const updated = replaceOutline(state, {
+    ids: ["x", "b", "c"],
+    capacity: 3,
+    sceneId: "scene-1",
+  });
+  assert.equal(updated.focusId, "b");
+});
+
+test("deleting the first row follows old order, not the row now at its index", () => {
+  const state = create({ ids: ["a", "b", "c", "d"], focusId: "b" });
+  const updated = replaceOutline(state, {
+    ids: ["x", "a", "c", "d"],
+    capacity: 3,
+    sceneId: "scene-1",
+  });
+  assert.equal(updated.focusId, "c");
+});
+
 test("empty results have no focus, positions, or pending request", () => {
   const empty = replaceOutline(create(), { ids: [], capacity: 4, sceneId: "scene-1" });
   assert.equal(empty.focusId, null);
