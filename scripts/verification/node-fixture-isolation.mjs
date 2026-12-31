@@ -61,8 +61,11 @@ export function buildRestrictedCommand({ root = REPO_ROOT, suites = SUITES, node
 }
 
 export function launchRestricted(invocation, spawn = spawnSync) {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
   return spawn(invocation.command, invocation.args, {
     cwd: invocation.cwd,
+    env,
     encoding: "utf8",
     stdio: "inherit",
   });

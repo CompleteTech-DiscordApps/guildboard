@@ -109,6 +109,36 @@ test("restricted command propagates synthetic suite failures", () => {
   assert.equal(result.status, 1, `${result.stderr}\n${result.stdout}`);
 });
 
+test("launcher clears parent test context while enforcing permissions and propagating failures", () => {
+  const root = tempRoot();
+  const suitePath = "tests/engineering/combined-probe.test.mjs";
+  const suiteFile = path.join(root, suitePath);
+  const forbiddenFile = path.join(root, "tests/engineering/forbidden.fixture");
+  mkdirSync(path.dirname(suiteFile), { recursive: true });
+  writeFileSync(path.join(root, "package.json"), '{"type":"module"}\n');
+  writeFileSync(
+    suiteFile,
+    `import assert from "node:assert/strict";\nimport { readFileSync, writeFileSync } from "node:fs";\nimport { test } from "node:test";\ntest("combined fixture", () => {\n  assert.equal(readFileSync(new URL("../../package.json", import.meta.url), "utf8"), '{"type":"module"}\\n');\n  assert.throws(() => writeFileSync(new URL("./forbidden.fixture", import.meta.url), "denied"), { code: "ERR_ACCESS_DENIED" });\n  throw new Error("synthetic combined failure");\n});\n`,
+  );
+
+  const invocation = buildRestrictedCommand({ root, suites: [suitePath] });
+  const result = launchRestricted(invocation, (command, args, options) =>
+    spawnSync(command, args, {
+      ...options,
+      env: { ...options.env, NODE_TEST_CONTEXT: "parent-test-context" },
+      encoding: "utf8",
+      stdio: "pipe",
+      timeout: 30_000,
+    }),
+  );
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
+  assert.equal(result.status, 1, `${result.stderr}\n${result.stdout}`);
+  assert.match(result.stdout, /combined fixture/);
+  assert.match(result.stdout, /synthetic combined failure/);
+  assert.equal(existsSync(forbiddenFile), false);
+});
+
 test("an unavailable Node executable is preserved as a launch error", () => {
   const root = tempRoot();
   const invocation = buildRestrictedCommand({
