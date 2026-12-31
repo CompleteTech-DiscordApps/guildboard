@@ -39,7 +39,16 @@ function copyEntry(target, measurement) {
     bottom: contentBox.blockSize,
     left: 0,
     toJSON() {
-      return { x: 0, y: 0, width: this.width, height: this.height, top: 0, right: this.right, bottom: this.bottom, left: 0 };
+      return {
+        x: 0,
+        y: 0,
+        width: this.width,
+        height: this.height,
+        top: 0,
+        right: this.right,
+        bottom: this.bottom,
+        left: 0,
+      };
     },
   });
   return Object.freeze({
@@ -99,24 +108,32 @@ export function createResizeObserverController({ maxDeliveriesPerStep = 100 } = 
     _collect() {
       if (!this.#active) return undefined;
       const entries = [];
-      const delivered = [];
       for (const [target, subscription] of this.#targets) {
         const measurement = measurements.get(target) ?? copyMeasurement({});
-        const current = subscription.box === "border-box" ? measurement.borderBox : measurement.contentBox;
+        const current =
+          subscription.box === "border-box" ? measurement.borderBox : measurement.contentBox;
         if (subscription.last && sameBox(subscription.last, current)) continue;
-        entries.push(copyEntry(target, measurement));
-        delivered.push([target, current]);
+        entries.push({
+          entry: copyEntry(target, measurement),
+          target,
+          subscription,
+          size: current,
+        });
       }
-      return entries.length ? { entries, delivered } : undefined;
+      return entries.length ? entries : undefined;
     }
 
     _deliver(batch) {
-      if (!this.#active) return;
-      for (const [target, size] of batch.delivered) {
-        const subscription = this.#targets.get(target);
-        if (subscription) subscription.last = size;
+      if (!this.#active) return false;
+      const current = batch.filter(
+        ({ target, subscription }) => this.#targets.get(target) === subscription,
+      );
+      if (current.length === 0) return false;
+      for (const { subscription, size } of current) {
+        subscription.last = size;
       }
-      this.#callback(Object.freeze(batch.entries), this);
+      this.#callback(Object.freeze(current.map(({ entry }) => entry)), this);
+      return true;
     }
   }
 
@@ -138,12 +155,15 @@ export function createResizeObserverController({ maxDeliveriesPerStep = 100 } = 
       throw new RangeError(`resize observer delivery limit exceeded (${maxDeliveriesPerStep})`);
     }
     stepping = true;
+    let deliveries = 0;
     try {
-      for (const [observer, batch] of batches) observer._deliver(batch);
+      for (const [observer, batch] of batches) {
+        if (observer._deliver(batch)) deliveries += 1;
+      }
     } finally {
       stepping = false;
     }
-    return batches.length;
+    return deliveries;
   }
 
   return Object.freeze({ FakeResizeObserver, setSize, step });

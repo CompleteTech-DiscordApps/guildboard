@@ -19,7 +19,10 @@ test("delivers detached content and border measurements in one batch per observe
 
   assert.equal(harness.step(), 1);
   assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0].map(({ target }) => target), [firstTarget, secondTarget]);
+  assert.deepEqual(
+    calls[0].map(({ target }) => target),
+    [firstTarget, secondTarget],
+  );
   assert.equal(calls[0][0].contentBoxSize[0].inlineSize, 101.5);
   assert.equal(calls[0][0].borderBoxSize[0].blockSize, 46.25);
   assert.equal(calls[0][0].contentRect.width, 101.5);
@@ -76,6 +79,31 @@ test("replacement nodes are distinct subscriptions and a callback may remove its
   harness.setSize(replacement, { contentBox: size(4, 4) });
   assert.equal(harness.step(), 1);
   assert.deepEqual(delivered, [oldNode, replacement, replacement]);
+});
+
+test("disconnecting and reusing a later observer invalidates its queued batch", () => {
+  const harness = createResizeObserverController();
+  const firstTarget = {};
+  const oldTarget = {};
+  const replacement = {};
+  const received = [];
+  const first = new harness.FakeResizeObserver(() => {
+    later.disconnect();
+    later.observe(replacement);
+  });
+  const later = new harness.FakeResizeObserver((entries) =>
+    received.push(...entries.map(({ target }) => target)),
+  );
+  first.observe(firstTarget);
+  later.observe(oldTarget);
+  harness.setSize(firstTarget, { contentBox: size(1, 1) });
+  harness.setSize(oldTarget, { contentBox: size(2, 2) });
+
+  assert.equal(harness.step(), 1);
+  assert.deepEqual(received, [], "the pre-collected old-target batch is discarded");
+  harness.setSize(replacement, { contentBox: size(3, 3) });
+  assert.equal(harness.step(), 1);
+  assert.deepEqual(received, [replacement]);
 });
 
 test("callback-driven size changes wait for the next explicit step", () => {
