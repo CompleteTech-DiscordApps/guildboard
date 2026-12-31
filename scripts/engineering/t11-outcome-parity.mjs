@@ -1,5 +1,8 @@
 import { types } from "node:util";
-import { OPERATIONAL_METRICS_V1, createOperationalMetricParserV1 } from "../../apps/api/src/operational-metrics.ts";
+import {
+  OPERATIONAL_METRICS_V1,
+  createOperationalMetricParserV1,
+} from "../../apps/api/src/operational-metrics.ts";
 
 const PAIRS = Object.freeze([
   Object.freeze(["board_open_outcome", "board_open_latency"]),
@@ -16,7 +19,12 @@ function ownData(object, key) {
 }
 
 function ownArray(value) {
-  if (types.isProxy(value) || !Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) return;
+  if (
+    types.isProxy(value) ||
+    !Array.isArray(value) ||
+    Object.getPrototypeOf(value) !== Array.prototype
+  )
+    return;
   const result = [];
   for (let index = 0; index < value.length; index += 1) {
     const item = ownData(value, index);
@@ -27,11 +35,30 @@ function ownArray(value) {
 }
 
 function tuple(signal, dimensions) {
-  return JSON.stringify([signal, Object.keys(dimensions).sort().map((key) => [key, dimensions[key]])]);
+  return JSON.stringify([
+    signal,
+    Object.keys(dimensions)
+      .sort()
+      .map((key) => [key, dimensions[key]]),
+  ]);
 }
 
-// snapshots are recorder-style { records, accounting } values. timingRequired is
-// an explicit list of { outcomeSignal, dimensions } tuples whose outcomes need timing.
+function validAccounting(accounting) {
+  const coverage = ownData(accounting, "coverage");
+  const lossDetected = ownData(accounting, "lossDetected");
+  const reportedMissing = ownData(accounting, "reportedMissing");
+  const accountingSaturated = ownData(accounting, "accountingSaturated");
+  return (
+    (coverage === "complete" || coverage === "unknown") &&
+    typeof lossDetected === "boolean" &&
+    Number.isSafeInteger(reportedMissing) &&
+    reportedMissing >= 0 &&
+    typeof accountingSaturated === "boolean"
+  );
+}
+
+// Snapshots contain recorder records and accounting; empty ones also need their
+// interval boundaries. timingRequired lists the outcome tuples that need timing.
 export function evaluateOutcomeParityV1(snapshots, timingRequired) {
   const windows = ownArray(snapshots);
   const required = ownArray(timingRequired);
@@ -64,7 +91,7 @@ export function evaluateOutcomeParityV1(snapshots, timingRequired) {
     if (!isRecord(snapshot)) return;
     const inputRecords = ownArray(ownData(snapshot, "records"));
     const accounting = ownData(snapshot, "accounting");
-    if (!inputRecords || !isRecord(accounting)) return;
+    if (!inputRecords || !isRecord(accounting) || !validAccounting(accounting)) return;
     const layouts = {};
     for (const record of inputRecords) {
       if (!isRecord(record)) return;
@@ -90,9 +117,27 @@ export function evaluateOutcomeParityV1(snapshots, timingRequired) {
       seen.add(key);
       records.push(record);
     }
-    if (startUtc === undefined) return;
+    if (startUtc === undefined) {
+      startUtc = ownData(snapshot, "startUtc");
+      endUtc = ownData(snapshot, "endUtc");
+      const boundary = parse({
+        version: 1,
+        startUtc,
+        endUtc,
+        signal: "active_sockets",
+        kind: "gauge",
+        unit: "items",
+        dimensions: { component: "collaboration" },
+        value: 0,
+      });
+      if (!boundary) return;
+      startUtc = boundary.startUtc;
+      endUtc = boundary.endUtc;
+    }
 
-    const byKey = new Map(records.map((record) => [tuple(record.signal, record.dimensions), record]));
+    const byKey = new Map(
+      records.map((record) => [tuple(record.signal, record.dimensions), record]),
+    );
     const missingTimings = [];
     const excessObservations = [];
     const unpairedSeries = [];
@@ -103,43 +148,90 @@ export function evaluateOutcomeParityV1(snapshots, timingRequired) {
         const latencyKey = tuple(latencySignal, outcome.dimensions);
         const latency = byKey.get(latencyKey);
         if (!latency) {
-          unpairedSeries.push({ signal: outcomeSignal, dimensions: outcome.dimensions, counterpart: latencySignal });
-          if (normalizedRequired.has(tuple(outcomeSignal, outcome.dimensions)) && outcome.value > 0) {
-            missingTimings.push({ signal: outcomeSignal, dimensions: outcome.dimensions, count: outcome.value });
+          unpairedSeries.push({
+            signal: outcomeSignal,
+            dimensions: outcome.dimensions,
+            counterpart: latencySignal,
+          });
+          if (
+            normalizedRequired.has(tuple(outcomeSignal, outcome.dimensions)) &&
+            outcome.value > 0
+          ) {
+            missingTimings.push({
+              signal: outcomeSignal,
+              dimensions: outcome.dimensions,
+              count: outcome.value,
+            });
           }
           continue;
         }
-        if (latency.total < outcome.value && normalizedRequired.has(tuple(outcomeSignal, outcome.dimensions))) {
-          missingTimings.push({ signal: outcomeSignal, dimensions: outcome.dimensions, count: outcome.value - latency.total });
+        if (
+          latency.total < outcome.value &&
+          normalizedRequired.has(tuple(outcomeSignal, outcome.dimensions))
+        ) {
+          missingTimings.push({
+            signal: outcomeSignal,
+            dimensions: outcome.dimensions,
+            count: outcome.value - latency.total,
+          });
         }
         if (latency.total > outcome.value) {
-          excessObservations.push({ signal: latencySignal, dimensions: latency.dimensions, count: latency.total - outcome.value });
+          excessObservations.push({
+            signal: latencySignal,
+            dimensions: latency.dimensions,
+            count: latency.total - outcome.value,
+          });
         }
       }
       for (const latency of latencyRows) {
         const outcomeKey = tuple(outcomeSignal, latency.dimensions);
         if (!byKey.has(outcomeKey)) {
-          unpairedSeries.push({ signal: latencySignal, dimensions: latency.dimensions, counterpart: outcomeSignal });
-          if (latency.total > 0) excessObservations.push({ signal: latencySignal, dimensions: latency.dimensions, count: latency.total });
+          unpairedSeries.push({
+            signal: latencySignal,
+            dimensions: latency.dimensions,
+            counterpart: outcomeSignal,
+          });
+          if (latency.total > 0)
+            excessObservations.push({
+              signal: latencySignal,
+              dimensions: latency.dimensions,
+              count: latency.total,
+            });
         }
       }
     }
+    const coverage = ownData(accounting, "coverage");
+    const lossDetected = ownData(accounting, "lossDetected");
+    const reportedMissing = ownData(accounting, "reportedMissing");
+    const accountingSaturated = ownData(accounting, "accountingSaturated");
     const incompleteCoverage = {
-      coverage: ownData(accounting, "coverage"),
-      lossDetected: ownData(accounting, "lossDetected"),
-      reportedMissing: ownData(accounting, "reportedMissing"),
-      accountingSaturated: ownData(accounting, "accountingSaturated"),
-      incomplete: ownData(accounting, "coverage") !== "complete" || ownData(accounting, "lossDetected") === true || ownData(accounting, "reportedMissing") > 0 || ownData(accounting, "accountingSaturated") === true,
+      coverage,
+      lossDetected,
+      reportedMissing,
+      accountingSaturated,
+      incomplete:
+        coverage !== "complete" || lossDetected || reportedMissing > 0 || accountingSaturated,
     };
-    result.intervals.push({ startUtc, endUtc, missingTimings, excessObservations, unpairedSeries, incompleteCoverage });
+    result.intervals.push({
+      startUtc,
+      endUtc,
+      missingTimings,
+      excessObservations,
+      unpairedSeries,
+      incompleteCoverage,
+    });
   }
   return Object.freeze({
-    intervals: Object.freeze(result.intervals.map((interval) => Object.freeze({
-      ...interval,
-      missingTimings: Object.freeze(interval.missingTimings),
-      excessObservations: Object.freeze(interval.excessObservations),
-      unpairedSeries: Object.freeze(interval.unpairedSeries),
-      incompleteCoverage: Object.freeze(interval.incompleteCoverage),
-    }))),
+    intervals: Object.freeze(
+      result.intervals.map((interval) =>
+        Object.freeze({
+          ...interval,
+          missingTimings: Object.freeze(interval.missingTimings),
+          excessObservations: Object.freeze(interval.excessObservations),
+          unpairedSeries: Object.freeze(interval.unpairedSeries),
+          incompleteCoverage: Object.freeze(interval.incompleteCoverage),
+        }),
+      ),
+    ),
   });
 }
