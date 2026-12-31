@@ -56,6 +56,25 @@ class ChangelogSectionTests(unittest.TestCase):
                          "- first line\n  continuation\n\n  more detail\n\n```md\n## Fake\n- not an entry\n```")
         self.assertEqual(parsed.sections["1.2.3"][0].line, 12)
 
+    def test_atx_headings_end_entries_without_becoming_entry_text(self):
+        for level in range(1, 7):
+            with self.subTest(level=level):
+                source = f"## Unreleased\n- note\n\n{'#' * level} Heading\n- next\n"
+                parsed = parse_changelog(source)
+                expected = ["- note"] if level == 2 else ["- note", "- next"]
+                self.assertEqual([entry.text for entry in parsed.sections["Unreleased"]], expected)
+                if level == 2:
+                    self.assertEqual([entry.text for entry in parsed.sections["Heading"]], ["- next"])
+                self.assertNotIn("### Heading", [entry.text for entry in parsed.sections["Unreleased"]])
+
+    def test_subheading_does_not_make_unchanged_entry_unmatched(self):
+        previous = "## Unreleased\n- No application release or deployment is available.\n\n### Authorization policy\n- policy note\n"
+        proposed = "## 1.2.3\n- No application release or deployment is available.\n\n## Unreleased\n### Authorization policy\n- policy note\n"
+        result = compare(previous, proposed, "## 1.2.3")
+        self.assertFalse(result["human_reconciliation_required"])
+        self.assertEqual([pair["from"]["text"] for pair in result["moved"]],
+                         ["- No application release or deployment is available."])
+
     def test_repeated_bullets_are_matched_by_occurrence_and_duplicates_reported(self):
         previous = "## Unreleased\n- same\n- same\n"
         proposed = "## 3.0.0\n- same\n\n## Unreleased\n- same\n- same\n"

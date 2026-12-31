@@ -27,7 +27,8 @@ class Changelog:
     sections: dict[str, tuple[Entry, ...]]
 
 
-_HEADING = re.compile(r"^##[ \t]+(.+?)[ \t]*#*[ \t]*$")
+_ATX_HEADING = re.compile(r"^[ \t]{0,3}#{1,6}(?:[ \t]+|$)")
+_HEADING = re.compile(r"^[ \t]{0,3}##[ \t]+(.+?)[ \t]*#*[ \t]*$")
 _BULLET = re.compile(r"^[ \t]*(?:[-+*]|[0-9]+[.)])[ \t]+")
 _FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})(.*)$")
 
@@ -64,11 +65,12 @@ def parse_changelog(text: str) -> Changelog:
                 active[2].append(line)
             continue
 
-        heading = _HEADING.match(line)
-        if heading:
+        if _ATX_HEADING.match(line):
             finish_entry()
-            section = heading.group(1).strip()
-            sections.setdefault(section, [])
+            heading = _HEADING.match(line)
+            if heading:
+                section = heading.group(1).strip()
+                sections.setdefault(section, [])
             continue
         if section is None:
             continue
