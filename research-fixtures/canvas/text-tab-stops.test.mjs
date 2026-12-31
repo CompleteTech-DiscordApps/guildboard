@@ -17,6 +17,17 @@ test('uses supplied fractional run advances and advances a tab beyond an exact s
   });
 });
 
+test('computes adjacent tab stops from the line offset with a fractional origin', () => {
+  const result = layoutTabStops('\t\tA', [1], 4, 0.1);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.lines[0].runs.map(({ type, start, end }) => ({ type, start, end })), [
+    { type: 'tab', start: 0.1, end: 4.1 },
+    { type: 'tab', start: 4.1, end: 8.1 },
+    { type: 'text', start: 8.1, end: 9.1 },
+  ]);
+  assert.equal(result.lines[0].width, 9);
+});
+
 test('adjacent and trailing tabs each advance and empty lines survive LF and CRLF', () => {
   const result = layoutTabStops('\t\r\n\tA\t\n', [1], 5);
   assert.equal(result.ok, true);

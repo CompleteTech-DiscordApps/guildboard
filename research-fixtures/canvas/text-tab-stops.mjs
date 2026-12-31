@@ -69,22 +69,28 @@ export function layoutTabStops(text, advances, tabInterval, origin = 0) {
 
   const result = [];
   for (const line of lines) {
-    let x = origin;
+    let offset = 0;
     const runs = [];
     for (const token of line.tokens) {
-      const start = x;
+      const start = origin + offset;
+      let nextOffset;
       if (token.type === 'tab') {
-        const stop = Math.floor((x - origin) / tabInterval) + 1;
-        x = origin + stop * tabInterval;
+        const stop = Math.floor(offset / tabInterval) + 1;
+        nextOffset = stop * tabInterval;
+        if (!Number.isFinite(nextOffset) || nextOffset <= offset) return refused('OVERFLOW');
       } else {
-        x += token.width;
+        nextOffset = offset + token.width;
       }
-      if (!Number.isFinite(x) || x < start) return refused('OVERFLOW');
-      runs.push({ ...token, start, end: x });
+      const end = origin + nextOffset;
+      if (!Number.isFinite(start) || !Number.isFinite(nextOffset) || !Number.isFinite(end)
+        || nextOffset < offset || end < start || (token.type === 'tab' && end <= start)) {
+        return refused('OVERFLOW');
+      }
+      runs.push({ ...token, start, end });
+      offset = nextOffset;
     }
-    const width = x - origin;
-    if (!Number.isFinite(width) || width < 0) return refused('OVERFLOW');
-    result.push({ sourceStart: line.sourceStart, sourceEnd: line.sourceEnd, runs, width });
+    if (!Number.isFinite(offset) || offset < 0) return refused('OVERFLOW');
+    result.push({ sourceStart: line.sourceStart, sourceEnd: line.sourceEnd, runs, width: offset });
   }
   return { ok: true, lines: result };
 }
