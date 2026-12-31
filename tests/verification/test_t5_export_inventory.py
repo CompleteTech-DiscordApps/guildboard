@@ -96,6 +96,27 @@ class ExportInventoryTests(unittest.TestCase):
         self.assertEqual(result["counts"]["incomplete_assets"], 1)
         self.assertNotIn(marker, repr(result))
 
+    def test_unresolved_references_do_not_rescan_inventory(self):
+        # Count comparisons instead of relying on elapsed time.
+        class AssetId(str):
+            comparisons = 0
+            __hash__ = str.__hash__
+
+            def __eq__(self, other):
+                AssetId.comparisons += 1
+                return super().__eq__(other)
+
+        size = 64
+        assets = [ref("scope-a", AssetId(f"asset-{i}")) for i in range(size)]
+        missing = [ref("scope-a", f"missing-{i}") for i in range(size)]
+        wrong_scope = [ref("scope-b", f"asset-{i}") for i in range(size)]
+        rows = [board(references=missing + wrong_scope + wrong_scope)]
+        result = compare_export(export(rows), inventory(rows, assets))
+
+        self.assertEqual(result["counts"]["incomplete_assets"], size)
+        self.assertEqual(result["counts"]["wrong_scope_substitutions"], 2 * size)
+        self.assertLessEqual(AssetId.comparisons, 4 * size)
+
     def test_unauthorized_additional_metadata_is_rejected_without_echoing_values(self):
         marker = "private-content-marker"
         observed = export([board(references=[])])

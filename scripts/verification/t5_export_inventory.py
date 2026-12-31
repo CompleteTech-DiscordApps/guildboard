@@ -134,11 +134,12 @@ def compare_export(observed, authorized):
     for _, _, refs in observed_boards.values():
         all_actual_refs.update(refs)
 
+    asset_ids = {asset for _, asset in assets}
     for (scope, asset, version), uses in all_actual_refs.items():
         authorized_version = assets.get((scope, asset))
         if authorized_version is None:
-            if any(asset_id == asset and other_scope != scope
-                   for other_scope, asset_id in assets):
+            # The exact pair is absent, so any matching ID is in another scope.
+            if asset in asset_ids:
                 counts["wrong_scope_substitutions"] += uses
             else:
                 counts["incomplete_assets"] += uses
