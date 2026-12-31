@@ -9,13 +9,18 @@ import {
 const TEXT = "text/plain";
 
 function pendingId(driver, operation, type = TEXT) {
-  const match = driver.pending().find((entry) => entry.operation === operation && entry.type === type);
+  const match = driver
+    .pending()
+    .find((entry) => entry.operation === operation && entry.type === type);
   assert.ok(match, `expected pending ${operation} for ${type}`);
   return match.id;
 }
 
 function expectCode(promise, code) {
-  return assert.rejects(promise, (error) => error instanceof ClipboardPortError && error.code === code);
+  return assert.rejects(
+    promise,
+    (error) => error instanceof ClipboardPortError && error.code === code,
+  );
 }
 
 test("copies bytes on offer, write submission, and read completion", async () => {
@@ -61,7 +66,10 @@ test("keeps supported formats explicit and bounds all copied data", async () => 
     "image/png",
     "application/x-guildboard-elements",
   ]);
-  assert.throws(() => client.read("text/html"), (error) => error.code === "FORMAT_UNAVAILABLE");
+  assert.throws(
+    () => client.read("text/html"),
+    (error) => error.code === "FORMAT_UNAVAILABLE",
+  );
   assert.throws(
     () => client.write(TEXT, Uint8Array.of(1, 2, 3)),
     (error) => error.code === "SIZE_LIMIT",
@@ -141,7 +149,10 @@ test("disposal rejects pending reads and ignores late driver completion", async 
   await expectCode(pending, "CLIENT_DISPOSED");
   assert.equal(driver.resolve(id), false);
   assert.equal(driver.metadata().pending, 0);
-  assert.throws(() => client.read(TEXT), (error) => error.code === "CLIENT_DISPOSED");
+  assert.throws(
+    () => client.read(TEXT),
+    (error) => error.code === "CLIENT_DISPOSED",
+  );
 });
 
 test("paste consumer ignores an obsolete deferred result", async () => {
