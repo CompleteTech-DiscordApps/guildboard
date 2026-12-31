@@ -42,6 +42,16 @@ test('fits negative scene bounds into an asymmetrically inset editor and round t
   assertBoundsMapInside(result, bounds, viewport, insets);
 });
 
+test('reports exact fits when floating point rounding puts the scaled edge just over the viewport', () => {
+  const viewport = {x: 0, y: 0, width: 13.3, height: 1000};
+  const bounds = {minX: 0, minY: 0, maxX: 0.7, maxY: 1};
+  const result = fitSceneViewport({sceneBounds: [bounds], viewport,
+    zoomLimits: {min: 1e-9, max: 1e9}});
+  assert.equal(result.status, 'fit');
+  assert.equal(result.fits, true);
+  assertBoundsMapInside(result, bounds, viewport);
+});
+
 test('fits a selected subset and ignores unselected distant bounds', () => {
   const viewport = {x: 10, y: 20, width: 500, height: 300};
   const selectedBounds = {minX: -50, minY: 40, maxX: 150, maxY: 140};

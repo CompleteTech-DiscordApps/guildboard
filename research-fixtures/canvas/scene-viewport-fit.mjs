@@ -122,6 +122,7 @@ export function fitSceneViewport({sceneBounds, selection, viewport, insets, zoom
   if (![camera.scrollX, camera.scrollY, camera.zoom].every(Number.isFinite)) {
     throw new RangeError('computed camera exceeds the finite coordinate range');
   }
-  const fits = sceneWidth * zoom <= usable.width && sceneHeight * zoom <= usable.height;
+  const fits = sceneWidth * zoom <= usable.width * (1 + 1e-12)
+    && sceneHeight * zoom <= usable.height * (1 + 1e-12);
   return {status: clamped ? 'clamped' : 'fit', camera, clamped, fits};
 }
