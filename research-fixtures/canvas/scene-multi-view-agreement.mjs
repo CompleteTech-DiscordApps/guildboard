@@ -119,7 +119,8 @@ export function compareSceneMultiViewAgreement({boardId, revision, landmarks, vi
     for (const id of view.observations.keys()) if (!shared.has(id)) extra.push(id);
     return {viewId: view.id, missing, extra, clipped, displaced, checked};
   });
-  const agreed = compatible && previews.every(view => view.missing.length === 0 && view.extra.length === 0 && view.displaced.length === 0);
+  const agreed = compatible && shared.size > 0 && previews.every(view =>
+    view.checked.length > 0 && view.missing.length === 0 && view.extra.length === 0 && view.displaced.length === 0);
   return {boardId, revision, tolerance, compatible,
     reason: boardMismatch ? 'board-mismatch' : revisionMismatch ? 'revision-mismatch' : null, agreed, views: previews};
 }

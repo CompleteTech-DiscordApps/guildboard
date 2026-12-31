@@ -68,6 +68,23 @@ test('separates missing, extra, clipped, and displaced landmarks', () => {
   assert.deepEqual(result.views[1].displaced.map(item => item.id), ['east']);
 });
 
+test('does not report agreement when no landmark positions were compared', () => {
+  const allClipped = sample();
+  for (const item of allClipped.views) {
+    for (const observation of item.observations) {
+      observation.clipped = true;
+      observation.clientPosition = {x: 9999, y: -9999};
+    }
+  }
+  const clippedResult = compareSceneMultiViewAgreement(allClipped);
+  assert.equal(clippedResult.agreed, false);
+  assert.deepEqual(clippedResult.views.map(item => item.checked.length), [0, 0]);
+
+  const emptyResult = compareSceneMultiViewAgreement({...sample(), landmarks: []});
+  assert.equal(emptyResult.agreed, false);
+  assert.deepEqual(emptyResult.views.map(item => item.checked.length), [0, 0]);
+});
+
 test('reports board switches and mismatched revisions as incompatible', () => {
   const changedBoard = sample();
   changedBoard.views[1].boardId = 'board-b';
