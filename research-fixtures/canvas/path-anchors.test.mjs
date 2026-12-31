@@ -101,3 +101,47 @@ test('invalid geometry, numeric input, indices, point count and bindings are ref
     { kind: 'insert', index: 1, point: { x: 1, y: 2 } }, 'point-limit-exceeded', { maxPoints: 4 });
   expectReason(path(), { kind: 'scale', index: 0, point: { x: 1, y: 2 } }, 'edit-kind-unsupported');
 });
+
+test('detaches mutable metadata and refuses sparse, invalid-option, and overflowing inputs without mutation', () => {
+  const original = path({
+    customData: { retained: { tags: ['source'] } },
+    points: [{ x: 0, y: 0 }, { x: 20, y: 10 }],
+  });
+  const snapshot = structuredClone(original);
+  const edited = previewPathVertexEdit(original, { kind: 'move', index: 1, point: { x: 30, y: 14 } });
+  assert.equal(edited.supported, true);
+  assert.deepEqual(original, snapshot);
+  assert.notEqual(edited.element.customData, original.customData);
+  assert.notEqual(edited.element.customData.retained, original.customData.retained);
+  assert.notEqual(edited.element.customData.retained.tags, original.customData.retained.tags);
+  edited.element.customData.retained.tags.push('preview');
+  assert.deepEqual(original.customData.retained.tags, ['source']);
+
+  const sparse = path({ points: new Array(2) });
+  const sparseSnapshot = structuredClone(sparse);
+  assert.doesNotThrow(() => {
+    assert.deepEqual(previewPathVertexEdit(sparse, { kind: 'move', index: 0, point: { x: 1, y: 2 } }),
+      { supported: false, reason: 'invalid-geometry' });
+  });
+  assert.deepEqual(sparse, sparseSnapshot);
+
+  const invalidOptions = [null, [], { maxPoints: Infinity }, { maxPoints: 1 }];
+  for (const options of invalidOptions) {
+    assert.doesNotThrow(() => {
+      assert.equal(previewPathVertexEdit(path(), { kind: 'move', index: 0, point: { x: 1, y: 2 } }, options).supported, false);
+    });
+  }
+
+  const overflowing = path({
+    x: Number.MAX_VALUE,
+    width: Number.MAX_VALUE,
+    points: [{ x: 0, y: 0 }, { x: Number.MAX_VALUE, y: 1 }],
+  });
+  const overflowingSnapshot = structuredClone(overflowing);
+  assert.doesNotThrow(() => {
+    assert.deepEqual(previewPathVertexEdit(overflowing,
+      { kind: 'move', index: 0, point: { x: -Number.MAX_VALUE, y: 0 } }),
+    { supported: false, reason: 'invalid-geometry' });
+  });
+  assert.deepEqual(overflowing, overflowingSnapshot);
+});
