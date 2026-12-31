@@ -1,0 +1,65 @@
+name: Standalone research suites
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/standalone-research.yml'
+      - 'scripts/verification/run_standalone_research.py'
+      - 'tests/verification/test_standalone_research.py'
+      - 'scripts/research/t2-policy-model.py'
+      - 'scripts/research/t5-asset-manifest-probe.py'
+      - 'scripts/research/t5-db-probe.py'
+      - 'scripts/research/t7-browser-probe.py'
+      - 'scripts/research/t9-revocation-model.py'
+      - 'scripts/research/t11-baseline.py'
+      - 'tests/research/t2-test-policy-model.py'
+      - 'tests/research/t5-test-assets.py'
+      - 'tests/research/t5-test-db-probe.py'
+      - 'tests/research/t7-test-probe-failures.py'
+      - 'tests/research/t9-test-revocation-model.py'
+      - 'tests/research/t11-baseline-test.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/standalone-research.yml'
+      - 'scripts/verification/run_standalone_research.py'
+      - 'tests/verification/test_standalone_research.py'
+      - 'scripts/research/t2-policy-model.py'
+      - 'scripts/research/t5-asset-manifest-probe.py'
+      - 'scripts/research/t5-db-probe.py'
+      - 'scripts/research/t7-browser-probe.py'
+      - 'scripts/research/t9-revocation-model.py'
+      - 'scripts/research/t11-baseline.py'
+      - 'tests/research/t2-test-policy-model.py'
+      - 'tests/research/t5-test-assets.py'
+      - 'tests/research/t5-test-db-probe.py'
+      - 'tests/research/t7-test-probe-failures.py'
+      - 'tests/research/t9-test-revocation-model.py'
+      - 'tests/research/t11-baseline-test.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  standalone-research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test standalone research launcher
+        run: python -m unittest discover -s tests/verification -p test_standalone_research.py -v
+      - name: Run selected standalone research suites
+        run: >-
+          python scripts/verification/run_standalone_research.py
+          --suite tests/research/t2-test-policy-model.py
+          --suite tests/research/t5-test-assets.py
+          --suite tests/research/t5-test-db-probe.py
+          --suite tests/research/t7-test-probe-failures.py
+          --suite tests/research/t9-test-revocation-model.py
+          --suite tests/research/t11-baseline-test.py
