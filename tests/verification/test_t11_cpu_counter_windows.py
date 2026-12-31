@@ -80,6 +80,22 @@ class CpuCounterWindowTests(unittest.TestCase):
         self.assertEqual(window.process_cpu_seconds, 2)
         self.assertIsNone(window.utilization_percent)
 
+    def test_invalid_elapsed_interval_keeps_cpu_delta_in_raw_window_total(self):
+        intervals = build_intervals([
+            CpuSample(0, 0, 1, "proc-a"),
+            CpuSample(2, 1, 1, "proc-a"),
+            CpuSample(2, 2, 1, "proc-a"),
+            CpuSample(4, 4, 1, "proc-a"),
+        ])
+        window = combine_window(intervals)
+        self.assertEqual([item.process_cpu_seconds for item in intervals], [1, 1, 2])
+        self.assertEqual([item.elapsed_seconds for item in intervals], [2, None, 2])
+        self.assertEqual(window.process_cpu_seconds, 4)
+        self.assertEqual(window.elapsed_seconds, 4)
+        self.assertFalse(window.complete)
+        self.assertIn("invalid_elapsed_time", window.flags)
+        self.assertIsNone(window.utilization_percent)
+
     def test_counter_regression_is_reported_without_clamping(self):
         interval, = build_intervals([
             CpuSample(0, 5, 1, "proc-a"),

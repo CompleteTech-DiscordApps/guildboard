@@ -148,11 +148,16 @@ def combine_window(intervals: Iterable[CpuInterval]) -> CpuWindow:
     flags: list[str] = []
     complete = True
     for interval in items:
-        if interval.process_cpu_seconds is None or interval.elapsed_seconds is None:
+        if interval.process_cpu_seconds is None:
             complete = False
             flags.extend(interval.flags or ("missing_interval_reading",))
             continue
         cpu_total += interval.process_cpu_seconds
+
+        if interval.elapsed_seconds is None:
+            complete = False
+            flags.extend(interval.flags or ("missing_interval_reading",))
+            continue
         elapsed_total += interval.elapsed_seconds
         available = interval.available_cpu_seconds
         if available is None:
