@@ -49,30 +49,24 @@ test("rejects a disabled or unrelated submitter before dispatching callbacks", (
 
 test("runs the supplied default action only when the submit callback does not prevent it", () => {
   const actions = [];
-  const allowed = createFixtureForm(
-    [{ type: "text", name: "title", value: "draft" }],
-    {
-      defaultAction(event) {
-        assert.equal("preventDefault" in event, false);
-        actions.push(event.entries);
-      },
+  const allowed = createFixtureForm([{ type: "text", name: "title", value: "draft" }], {
+    defaultAction(event) {
+      assert.equal("preventDefault" in event, false);
+      actions.push(event.entries);
     },
-  );
+  });
   const allowedResult = allowed.submit();
   assert.equal(allowedResult.defaultPrevented, false);
   assert.deepEqual(actions, [[{ name: "title", value: "draft" }]]);
 
-  const canceled = createFixtureForm(
-    [{ type: "text", name: "title", value: "blocked" }],
-    {
-      onSubmit(event) {
-        event.preventDefault();
-      },
-      defaultAction() {
-        actions.push("should not run");
-      },
+  const canceled = createFixtureForm([{ type: "text", name: "title", value: "blocked" }], {
+    onSubmit(event) {
+      event.preventDefault();
     },
-  );
+    defaultAction() {
+      actions.push("should not run");
+    },
+  });
   const canceledResult = canceled.submit();
   assert.equal(canceledResult.defaultPrevented, true);
   assert.equal(actions.length, 1);
@@ -104,7 +98,7 @@ test("keeps entries detached when a callback changes controls before the default
   assert.deepEqual(captured, result.entries);
   assert.ok(Object.isFrozen(result.entries));
   assert.ok(Object.isFrozen(result.entries[0]));
-  assert.throws(() => result.entries[0].value = "changed", TypeError);
+  assert.throws(() => (result.entries[0].value = "changed"), TypeError);
   assert.deepEqual(form.submit().entries, [{ name: "title", value: "during" }]);
 });
 
@@ -125,6 +119,17 @@ test("reset restores each control's initial value, disabled state and checked st
   ]);
 });
 
+test("rejects explicitly undefined changes without changing control state", () => {
+  const form = createFixtureForm([
+    { type: "text", name: "title", value: "initial" },
+    { type: "text", name: "locked", value: "fixed", disabled: true },
+  ]);
+
+  assert.throws(() => form.setControl(0, { value: undefined }), TypeError);
+  assert.throws(() => form.setControl(1, { disabled: undefined }), TypeError);
+  assert.deepEqual(form.submit().entries, [{ name: "title", value: "initial" }]);
+});
+
 test("keeps two forms with shared field names isolated", () => {
   const first = createFixtureForm([{ type: "text", name: "decision", value: "approve" }]);
   const second = createFixtureForm([{ type: "text", name: "decision", value: "deny" }]);
@@ -141,7 +146,11 @@ test("does not infer a keyboard convention and uses the explicitly supplied subm
       { type: "submit", name: "moderation", value: "approve" },
       { type: "submit", name: "moderation", value: "deny" },
     ],
-    { onSubmit(event) { received = event.submitter; } },
+    {
+      onSubmit(event) {
+        received = event.submitter;
+      },
+    },
   );
 
   form.submit({ submitter: 1 });

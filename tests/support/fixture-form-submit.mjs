@@ -75,7 +75,10 @@ export function createFixtureForm(rawControls, rawOptions = undefined) {
   const options = rawOptions === undefined ? {} : readRecord(rawOptions, OPTION_KEYS, "options");
   const onSubmit = options.onSubmit ?? (() => {});
   const defaultAction = options.defaultAction;
-  if (typeof onSubmit !== "function" || (defaultAction !== undefined && typeof defaultAction !== "function")) {
+  if (
+    typeof onSubmit !== "function" ||
+    (defaultAction !== undefined && typeof defaultAction !== "function")
+  ) {
     throw new TypeError("Invalid fixture form callback");
   }
 
@@ -89,6 +92,7 @@ export function createFixtureForm(rawControls, rawOptions = undefined) {
     const changes = readRecord(rawChanges, CHANGE_KEYS, "control changes");
     const control = controls[index];
     if (
+      Object.values(changes).some((value) => value === undefined) ||
       (changes.value !== undefined && typeof changes.value !== "string") ||
       (changes.disabled !== undefined && typeof changes.disabled !== "boolean") ||
       (changes.checked !== undefined && typeof changes.checked !== "boolean") ||
