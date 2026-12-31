@@ -97,6 +97,18 @@ class PayloadResidencyTests(unittest.TestCase):
         self.assertEqual(result.combined.byte_time_bytes_ns, 0)
         self.assertEqual(result.combined.remaining_bytes_at_drain, 23)
 
+    def test_incomplete_attempts_at_drain_are_inclusive_peak(self):
+        first, second = offer(0, 10), offer(1, 5)
+        result = measure_payload_residency(
+            [first, second],
+            [attempt(first, started=2), attempt(second, started=10)],
+            drain_at_ns=10,
+        )
+        self.assertEqual(result.combined.peak_bytes, 15)
+        self.assertEqual(result.combined.byte_time_bytes_ns, 80)
+        self.assertEqual(result.combined.remaining_bytes_at_drain, 15)
+        self.assertEqual(result.by_operation["modify"].peak_bytes, 15)
+
     def test_input_permutations_produce_identical_json_ready_output(self):
         commands = [offer(0, 11, "modify"), offer(1, 19, "create"), offer(2, 7, "modify")]
         intervals = [attempt(commands[0], 1, 1, 6), attempt(commands[1], 1, 2),

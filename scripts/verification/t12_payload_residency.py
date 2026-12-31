@@ -100,7 +100,10 @@ def _residency(rows: list[tuple[int, int, int | None]], drain_at_ns: int) -> Res
         active += events[timestamp]
         peak = max(peak, active)
         previous = timestamp
-    return Residency(peak, byte_time, remaining)
+    # Incomplete and post-drain attempts are still resident at the inclusive
+    # drain instant, whose combined occupancy can exceed every earlier sweep
+    # interval (the drain event itself releases these rows from the sweep).
+    return Residency(max(peak, remaining), byte_time, remaining)
 
 
 def measure_payload_residency(
