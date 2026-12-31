@@ -5,6 +5,10 @@ on:
       - '.github/workflows/research-python.yml'
       - 'scripts/verification/run_research_python.py'
       - 'tests/verification/test_research_python_lane.py'
+      - 'scripts/verification/t1_mapping_preflight.py'
+      - 'tests/research/test_t10_deployment_contract.py'
+      - 'research-fixtures/identity-contract/**'
+      - 'research-fixtures/t10-*/**'
       - 'research-fixtures/t6-*/**'
       - 'research-fixtures/t8-*/**'
       - 'research-fixtures/collaboration/**'
@@ -16,6 +20,10 @@ on:
       - '.github/workflows/research-python.yml'
       - 'scripts/verification/run_research_python.py'
       - 'tests/verification/test_research_python_lane.py'
+      - 'scripts/verification/t1_mapping_preflight.py'
+      - 'tests/research/test_t10_deployment_contract.py'
+      - 'research-fixtures/identity-contract/**'
+      - 'research-fixtures/t10-*/**'
       - 'research-fixtures/t6-*/**'
       - 'research-fixtures/t8-*/**'
       - 'research-fixtures/collaboration/**'
@@ -43,6 +51,11 @@ jobs:
       - name: Run research Python suites
         run: >-
           python scripts/verification/run_research_python.py
+          --check-inventory
+          --suite research-fixtures/identity-contract
+          --suite research-fixtures/t10-migration-rollback
+          --suite research-fixtures/t10-persistence-contract
+          --suite research-fixtures/t10-transport-contract
           --suite research-fixtures/t6-mode-journal
           --suite research-fixtures/t6-transition-serialization
           --suite research-fixtures/t6-viewer-navigation
