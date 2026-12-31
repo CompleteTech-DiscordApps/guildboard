@@ -111,6 +111,40 @@ test('rejects stale capture after switching away and back to the same context', 
   assert.notEqual(bookmarks.restore({context: returned, usableViewport: rectangleA, editorOffset: offsetA}), null);
 });
 
+test('disposed viewer activations stay unique when the same session returns', () => {
+  const {bookmarks} = harness();
+  const [alphaRaw] = createDiscordFixtures();
+  const beforeDispose = bookmarks.activate(alphaRaw);
+  capture(bookmarks, beforeDispose);
+  const lateCapture = {context: beforeDispose, sceneAnchor: anchorA, usableViewport: rectangleA,
+    editorOffset: offsetA, viewport: {scrollX: 900, scrollY: 800, zoom: 2}};
+  assert.equal(bookmarks.disposeViewer(beforeDispose.viewerId, beforeDispose.sessionId), true);
+
+  const afterDispose = bookmarks.activate(alphaRaw);
+  assert.equal(bookmarks.capture(lateCapture), null);
+  assert.notEqual(capture(bookmarks, afterDispose), null);
+  assert.notEqual(bookmarks.restore({context: afterDispose, usableViewport: rectangleA, editorOffset: offsetA}), null);
+  assert.equal(bookmarks.restore({context: beforeDispose, usableViewport: rectangleA, editorOffset: offsetA}), null);
+});
+
+test('access loss discards a board after its viewer has switched to another board', () => {
+  const {bookmarks, revoked} = harness();
+  const [alphaRaw] = createDiscordFixtures();
+  const alpha = bookmarks.activate(alphaRaw);
+  capture(bookmarks, alpha);
+  const otherBoard = bookmarks.activate({...alphaRaw, boardId: 'other-board'});
+  capture(bookmarks, otherBoard, {x: 5, y: 6});
+  assert.equal(bookmarks.discardOnAccessLoss({...alpha, boardId: 'other-board'}), false);
+  revoked.add('guild-alpha:board-shared:viewer-one:session-one');
+
+  assert.equal(bookmarks.discardOnAccessLoss(alpha), true);
+  revoked.delete('guild-alpha:board-shared:viewer-one:session-one');
+  const alphaAgain = bookmarks.activate(alphaRaw);
+  assert.equal(bookmarks.restore({context: alphaAgain, usableViewport: rectangleA, editorOffset: offsetA}), null);
+  const otherBoardAgain = bookmarks.activate({...alphaRaw, boardId: 'other-board'});
+  assert.notEqual(bookmarks.restore({context: otherBoardAgain, usableViewport: rectangleA, editorOffset: offsetA}), null);
+});
+
 test('viewer replacement disposes old cameras, while stale logout cannot clear replacement state', () => {
   const {bookmarks} = harness();
   const [alphaRaw] = createDiscordFixtures();

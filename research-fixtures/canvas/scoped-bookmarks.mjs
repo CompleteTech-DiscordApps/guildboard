@@ -24,6 +24,8 @@ export class ScopedSceneViewportBookmarks {
   #verifyContext;
   #viewers = new Map();
   #bookmarks = new Map();
+  #issuedHandles = new Map();
+  #generation = 0;
 
   constructor({verifyContext} = {}) {
     if (typeof verifyContext !== 'function') throw new TypeError('verifyContext must be a function');
@@ -38,11 +40,14 @@ export class ScopedSceneViewportBookmarks {
       this.disposeViewer(context.viewerId, viewer.sessionId);
       viewer = undefined;
     }
-    if (!viewer) viewer = {sessionId: context.sessionId, generation: 0};
-    viewer.generation += 1;
+    if (!viewer) viewer = {sessionId: context.sessionId};
+    this.#generation += 1;
+    viewer.generation = this.#generation;
     viewer.activeScope = {guildId: context.guildId, boardId: context.boardId, lineageId: context.lineageId};
     this.#viewers.set(context.viewerId, viewer);
-    return Object.freeze({...context, generation: viewer.generation});
+    const handle = Object.freeze({...context, generation: viewer.generation});
+    this.#issuedHandles.set(viewer.generation, handle);
+    return handle;
   }
 
   /** Capture only for the current verified context generation. */
@@ -67,7 +72,8 @@ export class ScopedSceneViewportBookmarks {
 
   /** Remove every lineage for the exact board and viewer after access loss. */
   discardOnAccessLoss(context) {
-    if (!this.#isCurrent(context, false)) return false;
+    if (!validContext(context) || this.#viewers.get(context.viewerId)?.sessionId !== context.sessionId ||
+        !this.#isIssued(context)) return false;
     return this.#discardWhere(saved => saved.guildId === context.guildId &&
       saved.boardId === context.boardId && saved.viewerId === context.viewerId &&
       saved.sessionId === context.sessionId);
@@ -87,6 +93,9 @@ export class ScopedSceneViewportBookmarks {
     const viewer = this.#viewers.get(viewerId);
     if (!viewer || (sessionId !== undefined && viewer.sessionId !== sessionId)) return false;
     this.#viewers.delete(viewerId);
+    for (const [generation, handle] of this.#issuedHandles) {
+      if (handle.viewerId === viewerId && handle.sessionId === viewer.sessionId) this.#issuedHandles.delete(generation);
+    }
     return this.#discardWhere(saved => saved.viewerId === viewerId && saved.sessionId === viewer.sessionId);
   }
 
@@ -103,6 +112,13 @@ export class ScopedSceneViewportBookmarks {
       viewer.activeScope?.guildId === context.guildId && viewer.activeScope?.boardId === context.boardId &&
       viewer.activeScope?.lineageId === context.lineageId &&
       (!verify || this.#verifyContext(context) === true);
+  }
+
+  #isIssued(context) {
+    const issued = this.#issuedHandles.get(context.generation);
+    return issued?.guildId === context.guildId && issued?.boardId === context.boardId &&
+      issued?.lineageId === context.lineageId && issued?.viewerId === context.viewerId &&
+      issued?.sessionId === context.sessionId;
   }
 
   #discardWhere(predicate) {
