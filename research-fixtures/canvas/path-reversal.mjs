@@ -1,7 +1,7 @@
 /** Build a detached preview with the vertex order of an unbound path reversed. */
 export function previewPathReversal(element, options = {}) {
   const refuse = (reason) => ({ supported: false, reason });
-  if (!options || typeof options !== 'object' || Array.isArray(options)) {
+  if (options === null || typeof options !== 'object' || Array.isArray(options)) {
     return refuse('invalid-options');
   }
   if (!element || typeof element !== 'object' || Array.isArray(element)) {
@@ -13,7 +13,7 @@ export function previewPathReversal(element, options = {}) {
   if (element.startBinding != null || element.endBinding != null) {
     return refuse('bindings-unsupported');
   }
-  if (!Array.isArray(element.points) || element.points.some((point) =>
+  if (!Array.isArray(element.points) || Array.from(element.points).some((point) =>
     !point || typeof point !== 'object' || Array.isArray(point) ||
     !Number.isFinite(point.x) || !Number.isFinite(point.y))) {
     return refuse('invalid-geometry');
@@ -43,7 +43,7 @@ export function previewPathReversal(element, options = {}) {
   const cosine = Math.cos(element.angle);
   const sine = Math.sin(element.angle);
   if (![pivotX, pivotY, cosine, sine].every(Number.isFinite) ||
-      element.points.some(({ x, y }) => {
+      Array.from(element.points).some(({ x, y }) => {
         const dx = element.x + x - pivotX;
         const dy = element.y + y - pivotY;
         return !Number.isFinite(pivotX + cosine * dx - sine * dy) ||
@@ -58,13 +58,13 @@ export function previewPathReversal(element, options = {}) {
   } catch {
     return refuse('invalid-geometry');
   }
-  reversed.points = element.points.slice().reverse().map(({ x, y }) => ({ x, y }));
+  reversed.points = Array.from(element.points, ({ x, y }) => ({ x, y })).reverse();
   const hasStart = Object.hasOwn(element, 'startArrowhead');
   const hasEnd = Object.hasOwn(element, 'endArrowhead');
   if (hasStart || hasEnd) {
-    if (hasEnd) reversed.startArrowhead = element.endArrowhead;
+    if (hasEnd) reversed.startArrowhead = structuredClone(element.endArrowhead);
     else delete reversed.startArrowhead;
-    if (hasStart) reversed.endArrowhead = element.startArrowhead;
+    if (hasStart) reversed.endArrowhead = structuredClone(element.startArrowhead);
     else delete reversed.endArrowhead;
   }
   return { supported: true, element: reversed };
