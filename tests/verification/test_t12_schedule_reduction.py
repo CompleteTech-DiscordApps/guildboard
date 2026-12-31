@@ -19,6 +19,14 @@ sys.modules[SPEC.name] = MODEL
 SPEC.loader.exec_module(MODEL)
 
 
+def links_at_limit(actions):
+    """Generate 256 × 256 distinct links to earlier actions."""
+    parents = actions[:256]
+    for child in actions[256:512]:
+        for parent in parents:
+            yield child.name, parent.name
+
+
 class ScheduleReductionTests(unittest.TestCase):
     def test_single_action_reduces_to_empty_when_failure_persists(self):
         actions = (NamedAction("a"),)
@@ -125,6 +133,45 @@ class ScheduleReductionTests(unittest.TestCase):
 
         with self.assertRaises(ReplaySetupError):
             reduce_schedule((NamedAction("a"),), (), replay, seed=0, max_attempts=2)
+
+    def test_action_overflow_stops_before_replay(self):
+        def actions():
+            for index in range(4097):
+                yield NamedAction(str(index))
+            self.fail("read past the first excess action")
+
+        calls = []
+        with self.assertRaisesRegex(ValueError, "exceeds 4096 actions"):
+            reduce_schedule(actions(), (), lambda schedule, _: calls.append(schedule),
+                            seed=3, max_attempts=1)
+        self.assertEqual(calls, [])
+
+    def test_link_overflow_stops_before_replay(self):
+        actions = tuple(NamedAction(str(index)) for index in range(513))
+
+        def links():
+            yield from links_at_limit(actions)
+            yield actions[512].name, actions[0].name
+            self.fail("read past the first excess prerequisite link")
+
+        calls = []
+        with self.assertRaisesRegex(ValueError, "exceeds 65536 prerequisite links"):
+            reduce_schedule(actions, links(), lambda schedule, _: calls.append(schedule),
+                            seed=3, max_attempts=1)
+        self.assertEqual(calls, [])
+
+    def test_exact_action_and_link_limits_allow_replay(self):
+        actions = tuple(NamedAction(str(index)) for index in range(4096))
+        calls = []
+
+        def replay(schedule, _seed):
+            calls.append(schedule)
+            return "failure"
+
+        result = reduce_schedule(iter(actions), links_at_limit(actions), replay,
+                                 seed=3, max_attempts=1)
+        self.assertEqual(calls, [actions])
+        self.assertEqual(result.attempts, 1)
 
     def test_cycles_and_invalid_links_are_rejected_before_replay(self):
         calls = []

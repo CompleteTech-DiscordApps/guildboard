@@ -1,7 +1,12 @@
 """Bounded delta reduction for deterministic synthetic collaboration schedules."""
 
 from dataclasses import dataclass
-from typing import Callable, Iterable, Sequence
+from itertools import islice
+from typing import Callable, Iterable
+
+
+_MAX_ACTIONS = 4096
+_MAX_LINKS = 65_536
 
 
 @dataclass(frozen=True)
@@ -26,15 +31,15 @@ class ReplaySetupError(RuntimeError):
     """The original schedule could not be replayed to establish a failure."""
 
 
-def _validated_actions(actions: Sequence[NamedAction]) -> tuple[NamedAction, ...]:
+def _validated_actions(actions: Iterable[NamedAction]) -> tuple[NamedAction, ...]:
     if isinstance(actions, (str, bytes)):
         raise ValueError("actions must be a sequence of NamedAction values")
     try:
-        result = tuple(actions)
+        result = tuple(islice(actions, _MAX_ACTIONS + 1))
     except TypeError as error:
         raise ValueError("actions must be a sequence of NamedAction values") from error
-    if len(result) > 4096:
-        raise ValueError("schedule exceeds 4096 actions")
+    if len(result) > _MAX_ACTIONS:
+        raise ValueError(f"schedule exceeds {_MAX_ACTIONS} actions")
     if any(not isinstance(action, NamedAction) for action in result):
         raise ValueError("every action must be a NamedAction")
     names = [action.name for action in result]
@@ -50,11 +55,11 @@ def _validated_dependencies(
 ) -> dict[str, set[str]]:
     dependencies = {name: set() for name in names}
     try:
-        links = tuple(prerequisites)
+        links = tuple(islice(prerequisites, _MAX_LINKS + 1))
     except TypeError as error:
         raise ValueError("prerequisites must be name pairs") from error
-    if len(links) > 65_536:
-        raise ValueError("schedule exceeds 65536 prerequisite links")
+    if len(links) > _MAX_LINKS:
+        raise ValueError(f"schedule exceeds {_MAX_LINKS} prerequisite links")
     for link in links:
         if not isinstance(link, (tuple, list)) or len(link) != 2:
             raise ValueError("each prerequisite must be (action, prerequisite)")
@@ -111,7 +116,7 @@ def _dependent_closure(removed: set[str], dependencies: dict[str, set[str]]) -> 
 
 
 def reduce_schedule(
-    actions: Sequence[NamedAction],
+    actions: Iterable[NamedAction],
     prerequisites: Iterable[tuple[str, str]],
     replay: Callable[[tuple[NamedAction, ...], int], str | None],
     *,
