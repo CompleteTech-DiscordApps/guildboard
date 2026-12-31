@@ -84,10 +84,29 @@ test("cancellation followed by a new gesture snapshots newly inserted objects", 
   assert.deepEqual(result.state.selectedIds, ["b", "new", "c"]);
 });
 
+test("focus-only state supplies the anchor for a new range gesture", () => {
+  const begin = beginAccessibleRangeGesture(state("b", [], null), objects("a", "b", "c"), "board-1");
+  assert.equal(begin.gesture.anchorId, "b");
+  const result = extendAccessibleRangeGesture(begin.gesture, begin.state, objects("a", "b", "c"), "c", "board-1");
+  assert.equal(result.status, "updated");
+  assert.deepEqual(result.state, state("c", ["b", "c"], "b"));
+  assert.deepEqual(result.addedIds, ["b", "c"]);
+});
+
 test("a removed anchor clears the old gesture and demands a fresh anchor", () => {
   const begin = started(["a", "b", "c"], "a");
   const result = extendAccessibleRangeGesture(begin.gesture, begin.state, objects("b", "c"), "c", "board-1");
   assert.equal(result.status, "reanchor-required");
   assert.equal(result.state.anchorId, null);
   assert.equal(result.gesture, null);
+});
+
+test("a fresh gesture uses focus after an old anchor is removed", () => {
+  const begin = started(["a", "b", "c"], "a");
+  const cleared = extendAccessibleRangeGesture(begin.gesture, begin.state, objects("b", "c"), "c", "board-1");
+  const fresh = beginAccessibleRangeGesture(cleared.state, objects("b", "c"), "board-1");
+  assert.equal(fresh.gesture.anchorId, "c");
+  const result = extendAccessibleRangeGesture(fresh.gesture, fresh.state, objects("b", "c"), "b", "board-1");
+  assert.equal(result.status, "updated");
+  assert.deepEqual(result.state, state("b", ["b", "c"], "c"));
 });

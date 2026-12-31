@@ -22,7 +22,10 @@ export function beginAccessibleRangeGesture(current, objects, scopeId = null) {
   if (projected.status === "invalid" && objects.length > 0) {
     return { status: "invalid", state: projected.state, gesture: null };
   }
-  const anchorId = projected.state.anchorId;
+  // A focus-only state is a valid starting point for range selection. Keep the
+  // fallback in the gesture snapshot; updateAccessibleSelection will establish
+  // it as the selected anchor when the first extension is applied.
+  const anchorId = projected.state.anchorId ?? projected.state.focusId;
   return {
     status: "started",
     state: projected.state,
