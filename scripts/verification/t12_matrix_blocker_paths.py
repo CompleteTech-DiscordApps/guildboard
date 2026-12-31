@@ -152,7 +152,10 @@ def analyze(audit, manifest):
 
 def main():
     try:
-        audit = regression.audit(ROOT, regression.load(ROOT, regression.MATRIX))
+        # This report must be able to diagnose missing manifest edges. Keep the
+        # regression audit's strict default for its own CLI and callers.
+        audit = regression.audit(ROOT, regression.load(ROOT, regression.MATRIX),
+                                 allow_missing_dependencies=True)
         report = analyze(audit, load_manifest(ROOT))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         print(f"Invalid matrix blocker paths: {error}", file=sys.stderr)

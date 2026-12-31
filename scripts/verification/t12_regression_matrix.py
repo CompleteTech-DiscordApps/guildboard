@@ -151,13 +151,17 @@ def trace_requirements(root, native, dependencies):
     return result
 
 
-def prerequisite_closure(key, items):
+def prerequisite_closure(key, items, *, allow_missing=False):
     pending = list(items[key]["dependencies"])
     result = set()
     while pending:
         current = pending.pop()
         if current not in result:
             result.add(current)
+            if current not in items:
+                if allow_missing:
+                    continue
+                raise KeyError(current)
             pending.extend(items[current]["dependencies"])
     return result
 
@@ -284,7 +288,7 @@ def scope_observations(requirements, rows, discord):
     return result
 
 
-def audit(root, matrix):
+def audit(root, matrix, *, allow_missing_dependencies=False):
     require(type(matrix["version"]) is int and matrix["version"] == 1, "invalid matrix version")
     require(matrix.keys() == {"version", "mvp", "stable", "nativePrerequisites", "rows", "productionSmoke"},
             "unexpected matrix field")
@@ -296,7 +300,8 @@ def audit(root, matrix):
     native_ids = {number: item["id"] for number, item in issues.items()}
     require(all(len(items[gate]["dependencies"]) == len(set(items[gate]["dependencies"]))
                 for gate in GATES), "duplicate native release prerequisite")
-    dependencies = {gate: prerequisite_closure(gate, items) for gate in GATES}
+    dependencies = {gate: prerequisite_closure(gate, items, allow_missing=allow_missing_dependencies)
+                    for gate in GATES}
     mvp = mvp_requirements(root, native)
     require(matrix["mvp"] == {MVP_CASES[label]: ids for label, ids in mvp.items()},
             "mandatory MVP behavior or direct verification differs from canonical table")

@@ -1,5 +1,12 @@
 """Offline graph checks for declared T12 matrix prerequisites."""
+import contextlib
+import io
+import json
+import shutil
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from scripts.verification import t12_matrix_blocker_paths as paths
 from scripts.verification import t12_regression_matrix as regression
@@ -38,6 +45,36 @@ class MatrixBlockerPathsTest(unittest.TestCase):
         self.assertEqual(gate["missingReferences"], [{"from": "left", "id": "absent"}])
         self.assertEqual(gate["cycles"], [["gate", "left", "gate"]])
         self.assertEqual(gate["transitiveDependencies"], ["left"])
+
+    def test_cli_reports_reachable_missing_manifest_reference(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            shutil.copytree(regression.ROOT, root, ignore=shutil.ignore_patterns(".git"))
+            manifest_path = root / paths.MANIFEST
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            source = next(item for item in manifest["items"]
+                          if item["id"] == "GB-T1.01.01.V1")
+            source["dependencies"].append("GB-ABSENT.TEST")
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            with patch.object(paths, "ROOT", root), \
+                    contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                result = paths.main()
+
+        self.assertEqual(result, 0, stderr.getvalue())
+        report = json.loads(stdout.getvalue())
+        self.assertTrue(any(
+            {"from": "GB-T1.01.01.V1", "id": "GB-ABSENT.TEST"} in gate["missingReferences"]
+            for gate in report["gates"]
+        ))
+
+    def test_regression_audit_remains_strict_by_default(self):
+        with self.assertRaises(KeyError):
+            regression.prerequisite_closure("gate", {
+                "gate": {"dependencies": ["absent"]},
+            })
 
     def test_overlapping_cycles_closed_by_cross_edge_are_both_reported(self):
         manifest = {"items": [
