@@ -87,6 +87,49 @@ test("press cancellation leaves raw text and the last valid draft untouched", ()
   assert.equal(confirmPositionStep(cancelled.state, press.result, { pointerId: 4 }).result.reason, "press-mismatch");
 });
 
+test("a confirmation from another pointer preserves the active owner's press", () => {
+  const initial = createPositionAdjustment({ rawText: "10", lastValidDraft: 10 });
+  const press = beginPositionPress(initial, { direction: "increase", pointerId: 1 });
+  const rejected = confirmPositionStep(press.state, press.result, { pointerId: 2 });
+  assert.equal(rejected.result.reason, "press-mismatch");
+  assert.equal(rejected.state.activePress, press.state.activePress);
+
+  const confirmed = confirmPositionStep(rejected.state, press.result, { pointerId: 1 });
+  assert.equal(confirmed.result.status, "drafted");
+  assert.deepEqual([confirmed.state.rawText, confirmed.state.lastValidDraft], ["11", 11]);
+});
+
+test("a delayed confirmation from a cancelled press preserves a newer active press", () => {
+  const initial = createPositionAdjustment({ rawText: "10", lastValidDraft: 10 });
+  const oldPress = beginPositionPress(initial, { direction: "increase", pointerId: 1 });
+  const cancelled = cancelPositionPress(oldPress.state, 1);
+  const newPress = beginPositionPress(cancelled.state, { direction: "decrease", pointerId: 2 });
+  const rejected = confirmPositionStep(newPress.state, oldPress.result, { pointerId: 1 });
+  assert.equal(rejected.result.reason, "press-mismatch");
+  assert.equal(rejected.state.activePress, newPress.state.activePress);
+
+  const confirmed = confirmPositionStep(rejected.state, newPress.result, { pointerId: 2 });
+  assert.equal(confirmed.result.status, "drafted");
+  assert.deepEqual([confirmed.state.rawText, confirmed.state.lastValidDraft], ["9", 9]);
+});
+
+test("stale keyboard and tampered pointer previews preserve a held press", () => {
+  const initial = createPositionAdjustment({ rawText: "10", lastValidDraft: 10 });
+  const staleKeyboardPreview = keyboard(initial, "increase");
+  const press = beginPositionPress(initial, { direction: "increase", pointerId: 7 });
+  const staleKeyboard = confirmPositionStep(press.state, staleKeyboardPreview);
+  assert.equal(staleKeyboard.result.reason, "stale-preview");
+  assert.equal(staleKeyboard.state.activePress, press.state.activePress);
+
+  const tamperedPointer = confirmPositionStep(staleKeyboard.state, { ...press.result, to: 99 }, { pointerId: 7 });
+  assert.equal(tamperedPointer.result.reason, "stale-preview");
+  assert.equal(tamperedPointer.state.activePress, press.state.activePress);
+
+  const confirmed = confirmPositionStep(tamperedPointer.state, press.result, { pointerId: 7 });
+  assert.equal(confirmed.result.status, "drafted");
+  assert.deepEqual([confirmed.state.rawText, confirmed.state.lastValidDraft], ["11", 11]);
+});
+
 test("permission loss between preview and confirmation refuses the draft", () => {
   const initial = createPositionAdjustment({ rawText: "30", lastValidDraft: 30 });
   const preview = keyboard(initial, "increase");

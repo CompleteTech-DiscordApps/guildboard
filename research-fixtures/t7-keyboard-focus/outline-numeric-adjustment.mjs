@@ -145,11 +145,11 @@ export function confirmPositionStep(state, preview, { pointerId } = {}) {
     preview.to === currentPreview.to && preview.label === currentPreview.label &&
     preview.valueText === currentPreview.valueText && preview.focusTarget === currentPreview.focusTarget;
   if (!matchesCurrentProposal) {
-    return { state: { ...state, activePress: null }, result: unavailable("stale-preview", preview.source, preview.direction) };
+    return { state, result: unavailable("stale-preview", preview.source, preview.direction) };
   }
   if (preview.source === "pointer" &&
     (state.activePress?.pointerId !== pointerId || state.activePress.preview !== preview)) {
-    return { state: { ...state, activePress: null }, result: unavailable("press-mismatch", "pointer", preview.direction) };
+    return { state, result: unavailable("press-mismatch", "pointer", preview.direction) };
   }
   if (preview.source !== "keyboard" && preview.source !== "pointer") {
     return { state, result: unavailable("invalid-request") };
