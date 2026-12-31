@@ -76,7 +76,9 @@ test("teardown closes live receiver handles and isolates parallel instances", ()
   const first = createFixtureBitmapOwnership({ maxBytes: 64 });
   const second = createFixtureBitmapOwnership({ maxBytes: 64 });
   const firstBitmap = first.receive(first.transfer(first.createBitmap({ width: 2, height: 2 })));
-  const secondBitmap = second.receive(second.transfer(second.createBitmap({ width: 1, height: 1 })));
+  const secondBitmap = second.receive(
+    second.transfer(second.createBitmap({ width: 1, height: 1 })),
+  );
 
   first.dispose();
   first.dispose();
