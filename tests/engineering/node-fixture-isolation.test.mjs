@@ -98,7 +98,10 @@ test("restricted command propagates synthetic suite failures", () => {
   const suiteFile = path.join(root, suitePath);
   mkdirSync(path.dirname(suiteFile), { recursive: true });
   writeFileSync(path.join(root, "package.json"), '{"type":"module"}\n');
-  writeFileSync(suiteFile, 'import { test } from "node:test"; test("failure", () => { throw new Error("synthetic failure"); });\n');
+  writeFileSync(
+    suiteFile,
+    'import { test } from "node:test"; test("failure", () => { throw new Error("synthetic failure"); });\n',
+  );
 
   const invocation = buildRestrictedCommand({ root, suites: [suitePath] });
   const result = invoke(invocation.command, invocation.args, tempRoot());
@@ -108,7 +111,11 @@ test("restricted command propagates synthetic suite failures", () => {
 
 test("an unavailable Node executable is preserved as a launch error", () => {
   const root = tempRoot();
-  const invocation = buildRestrictedCommand({ root, suites: [], nodeBinary: path.join(root, "missing-node") });
+  const invocation = buildRestrictedCommand({
+    root,
+    suites: [],
+    nodeBinary: path.join(root, "missing-node"),
+  });
   const result = launchRestricted(invocation);
   assert.ok(result.error);
 });
