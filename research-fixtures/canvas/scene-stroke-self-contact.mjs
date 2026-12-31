@@ -73,7 +73,7 @@ function collinearContact(a, b, adjacent) {
   if (lo > hi || (lo === hi && adjacent)) return;
   const onA = x => position(a, x, length);
   const onB = x => position(b, x - offset, step);
-  if (lo === hi) return { kind: 'touch', visits: [onA(lo), onB(lo)] };
+  if (lo === hi) return { kind: 'point', visits: [onA(lo), onB(lo)] };
   const backtrack = step < 0n;
   return {
     kind: backtrack ? 'backtrack' : 'overlap',
@@ -94,14 +94,14 @@ function contact(a, b, adjacent) {
   const t = cross(offset, b.delta) * sign;
   const u = cross(offset, a.delta) * sign;
   if (t < 0n || t > denominator || u < 0n || u > denominator) return;
-  const interior = t > 0n && t < denominator && u > 0n && u < denominator;
   return {
-    kind: interior ? 'crossing' : 'touch',
+    kind: 'point',
     visits: [position(a, t, denominator), position(b, u, denominator)],
   };
 }
 
-function traversal({ closed, segments }) {
+function traversal(path) {
+  const { closed, segments } = path;
   const contacts = [];
   for (let i = 0; i < segments.length; i++) {
     for (let j = i + 1; j < segments.length; j++) {
@@ -112,7 +112,7 @@ function traversal({ closed, segments }) {
   }
 
   rankVisits(contacts, closed, segments.length);
-  return { closed, events: orderedEvents(contacts) };
+  return { closed, events: orderedEvents(contacts, path) };
 }
 
 // Equal positions get the same rank even when reached through different
@@ -134,30 +134,53 @@ function rankVisits(contacts, closed, segmentCount) {
   }
 }
 
-function orderedEvents(contacts) {
+// Both rays point away from the contact. Inside a segment they are opposite.
+// At a vertex use its two neighbors, wrapping only at a closed stroke's seam.
+function incidentRays({ n, d }, { segments, closed }) {
+  const index = Number(n / d);
+  const previous = n % d === 0n ? index - 1 : index;
+  const incoming = closed ? segments.at(previous) : segments[previous];
+  const outgoing = segments[index];
+  if (!incoming || !outgoing) return null;
+  return [{ x: -incoming.delta.x, y: -incoming.delta.y }, outgoing.delta];
+}
+
+function pointKind([first, second], path) {
+  const firstRays = incidentRays(first, path);
+  const secondRays = incidentRays(second, path);
+  if (!firstRays || !secondRays) return 'touch'; // An open endpoint has just one ray.
+
+  // The branches alternate if exactly one ray of the second visit lies
+  // inside the smaller sector of the first. For a straight pass this is
+  // a half-plane, and for a turnback the sector is empty.
+  let [a, b] = firstRays;
+  if (cross(a, b) < 0n) [a, b] = [b, a];
+  const inside = ray => cross(a, ray) > 0n && cross(ray, b) > 0n;
+  return inside(secondRays[0]) !== inside(secondRays[1]) ? 'crossing' : 'touch';
+}
+
+function orderedEvents(contacts, path) {
   const events = [];
-  const touches = new Map();
+  const points = new Map();
   const covered = new Set();
   const pair = (a, b) => a < b ? [a, b] : [b, a];
   for (const event of contacts) {
     const positions = event.visits.map(v => v.rank);
     const [a, b, c, d] = positions;
-    if (event.kind === 'touch') {
-      const ordered = pair(a, b);
-      touches.set(ordered.join(), { kind: 'touch', visits: ordered });
+    if (event.kind === 'point') {
+      points.set(pair(a, b).join(), event.visits);
       continue;
     }
-    if (positions.length === 4) {
-      // A neighboring segment can report the end of an overlap as a touch.
-      // Suppress only that pair of visits, keeping any third visit there.
-      const reverse = event.kind === 'backtrack';
-      covered.add(pair(a, reverse ? d : c).join());
-      covered.add(pair(b, reverse ? c : d).join());
-    }
+    // Suppress reports of an interval endpoint only for the two passes
+    // sharing that interval. A third visit there is independent.
+    const reverse = event.kind === 'backtrack';
+    covered.add(pair(a, reverse ? d : c).join());
+    covered.add(pair(b, reverse ? c : d).join());
     events.push({ kind: event.kind, visits: positions });
   }
-  for (const [key, touch] of touches) {
-    if (!covered.has(key)) events.push(touch);
+  for (const [key, visits] of points) {
+    if (covered.has(key)) continue;
+    events.push({ kind: pointKind(visits, path), visits: pair(visits[0].rank, visits[1].rank) });
   }
   events.sort((a, b) => {
     for (let i = 0; i < Math.min(a.visits.length, b.visits.length); i++) {
@@ -171,7 +194,8 @@ function orderedEvents(contacts) {
 /**
  * Compare two nonempty arrays of {x, y} samples in the supplied direction.
  * Repeating the first point at the end marks a closed stroke and anchors its
- * seam. A point contact records two visit ranks. A shared interval records
+ * seam. A point contact records two visit ranks and counts as a crossing
+ * when the incident rays alternate around it. A shared interval records
  * the entry and exit of each pass, with the closing vertex identified as zero.
  * The signature ignores distances and sample counts, and retains visit order.
  *

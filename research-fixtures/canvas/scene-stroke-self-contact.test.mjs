@@ -7,6 +7,7 @@ const compare = (a, b = a, maxComparisons = 100) =>
   compareStrokeSelfContact(a, b, { maxComparisons });
 const eight = stroke([0, 0], [4, 4], [0, 4], [4, 0], [0, 0]);
 const line = stroke([0, 0], [4, 0]);
+const touch = { kind: 'touch', visits: [0, 1] };
 const crossing = { kind: 'crossing', visits: [0, 1] };
 
 test('a closed figure eight keeps its crossing through resampling and duplicate positions', () => {
@@ -46,6 +47,32 @@ test('a vertex landing on a segment counts once, including a repeated closing ve
   }
 });
 
+test('a bend through a segment crosses once while a bend on the same side touches', () => {
+  const bend = y => stroke([0, 0], [4, 0], [4, 2], [2, 0], [1, y], [-1, 0]);
+  for (const [a, b] of [[bend(2), bend(-2)], [bend(2).toReversed(), bend(-2).toReversed()]]) {
+    const result = compare(a, b, 20);
+    assert.equal(result.status, 'changed');
+    assert.deepEqual(result.original.events, [touch]);
+    assert.deepEqual(result.preview.events, [crossing]);
+  }
+});
+
+test('a closed seam uses the final and first segments for one crossing or touch', () => {
+  const loop = last => stroke([0, 0], [2, 2], [-2, 2], [2, -2], last, [0, 0]);
+  const result = compare(loop([-2, -2]), loop([1, 0]), 20);
+  assert.equal(result.status, 'changed');
+  assert.deepEqual(result.original, { closed: true, events: [crossing] });
+  assert.deepEqual(result.preview, { closed: true, events: [touch] });
+});
+
+test('two bends cross only when their four rays alternate', () => {
+  const bends = end => stroke([-3, 0], [0, 0], [1, 3], [3, 1], [0, 0], end);
+  const result = compare(bends([0, 2]), bends([-1, -2]));
+  assert.equal(result.status, 'changed');
+  assert.deepEqual(result.original.events, [crossing]);
+  assert.deepEqual(result.preview.events, [touch]);
+});
+
 test('a collinear gap, shared endpoint and shared interval are distinct', () => {
   const approach = x => stroke([0, 0], [4, 0], [4, 4], [6, 4], [6, 0], [x, 0]);
   const gap = compare(approach(5), approach(4));
@@ -62,6 +89,15 @@ test('a third visit to the end of a retrace retains both independent touches', (
   assert.deepEqual(compare(path).original.events, [
     { kind: 'backtrack', visits: [0, 1, 1, 2] },
     { kind: 'touch', visits: [0, 3] },
+    { kind: 'touch', visits: [2, 3] },
+  ]);
+});
+
+test('a third visit at a retrace endpoint can cross one pass and touch the other', () => {
+  const path = stroke([0, 0], [4, 0], [1, 0], [1, 2], [0, 2], [1, 0], [1, -2]);
+  assert.deepEqual(compare(path).original.events, [
+    { kind: 'backtrack', visits: [0, 1, 1, 2] },
+    { kind: 'crossing', visits: [0, 3] },
     { kind: 'touch', visits: [2, 3] },
   ]);
 });
