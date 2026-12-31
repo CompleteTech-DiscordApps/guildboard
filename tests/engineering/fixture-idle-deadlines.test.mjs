@@ -14,13 +14,20 @@ test("equal deadlines dispatch in submission order, and expired work runs at zer
   const seen = [];
   queue.requestIdleCallback((deadline) => seen.push(["first", deadline.didTimeout]));
   queue.requestIdleCallback((deadline) => seen.push(["second", deadline.didTimeout]));
-  queue.requestIdleCallback((deadline) => seen.push(["timed-1", deadline.didTimeout]), { timeout: 5 });
-  queue.requestIdleCallback((deadline) => seen.push(["timed-2", deadline.didTimeout]), { timeout: 5 });
+  queue.requestIdleCallback((deadline) => seen.push(["timed-1", deadline.didTimeout]), {
+    timeout: 5,
+  });
+  queue.requestIdleCallback((deadline) => seen.push(["timed-2", deadline.didTimeout]), {
+    timeout: 5,
+  });
 
   clock.advanceBy(5);
   const result = queue.runTurn({ budgetMs: 0 });
 
-  assert.deepEqual(seen, [["timed-1", true], ["timed-2", true]]);
+  assert.deepEqual(seen, [
+    ["timed-1", true],
+    ["timed-2", true],
+  ]);
   assert.equal(result.callbacksRun, 2);
   assert.equal(result.remainingTimeMs, 0);
   assert.equal(result.pendingCount, 2);
@@ -47,11 +54,14 @@ test("cancel during dispatch suppresses the next task and newly submitted work w
 test("busy periods expire timeouts without making remaining time negative", () => {
   const { clock, queue } = fixture();
   let didTimeout;
-  queue.requestIdleCallback((deadline) => {
-    didTimeout = deadline.didTimeout;
-    assert.equal(deadline.timeRemaining(), 0);
-    deadline.consume(100);
-  }, { timeout: 10 });
+  queue.requestIdleCallback(
+    (deadline) => {
+      didTimeout = deadline.didTimeout;
+      assert.equal(deadline.timeRemaining(), 0);
+      deadline.consume(100);
+    },
+    { timeout: 10 },
+  );
 
   clock.advanceBy(60_000);
   const result = queue.runTurn({ budgetMs: 0 });
