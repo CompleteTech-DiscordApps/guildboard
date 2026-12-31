@@ -1,7 +1,7 @@
 """Summarize synthetic time bounds for missing restore acknowledgments."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 
 from scripts.verification.t11_restore_observations import Comparison, Row
 
@@ -42,8 +42,13 @@ def _validate_interval(name: str, interval: TimeInterval) -> None:
         if (not isinstance(value, datetime) or value.tzinfo is None
                 or value.utcoffset() is None):
             raise ValueError(f"{name} endpoints must be timezone-aware datetimes")
-    if interval.earliest > interval.latest:
+    if _as_utc(interval.earliest) > _as_utc(interval.latest):
         raise ValueError(f"{name} interval is reversed")
+
+
+def _as_utc(value: datetime) -> datetime:
+    """Return an aware datetime on the UTC timeline for elapsed-time work."""
+    return value.astimezone(timezone.utc)
 
 
 def _microseconds(delta) -> int:
@@ -73,7 +78,7 @@ def summarize_time(comparison: Comparison, commit_times: dict[tuple[str, ...], T
                 or not all(isinstance(part, str) and part for part in identity)):
             raise ValueError("commit time keys must be full row identities")
         _validate_interval("commit time", interval)
-        if interval.earliest > fault_time.latest:
+        if _as_utc(interval.earliest) > _as_utc(fault_time.latest):
             raise ValueError("commit interval is definitely after fault interval")
 
     entries = []
@@ -86,8 +91,10 @@ def summarize_time(comparison: Comparison, commit_times: dict[tuple[str, ...], T
             entries.append(TimedMissing(ordinal, None, None, "unmeasured"))
             unmeasured += 1
             continue
-        earliest_age = max(0, _microseconds(fault_time.earliest - interval.latest))
-        latest_age = max(0, _microseconds(fault_time.latest - interval.earliest))
+        earliest_age = max(0, _microseconds(
+            _as_utc(fault_time.earliest) - _as_utc(interval.latest)))
+        latest_age = max(0, _microseconds(
+            _as_utc(fault_time.latest) - _as_utc(interval.earliest)))
         if earliest_age > trial_bound_us:
             status = "definite_breach"
             definite += 1

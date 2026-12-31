@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 import unittest
+from zoneinfo import ZoneInfo
 
 from scripts.verification.t11_restore_loss_time import TimeInterval, summarize_time
 from scripts.verification.t11_restore_observations import Inventory, Row, compare
@@ -131,6 +132,37 @@ class RestoreLossTimeTest(unittest.TestCase):
             summarize_time(positional,
                            {missing.identity: interval(BASE + timedelta(seconds=3))},
                            interval(BASE + timedelta(seconds=2)), 0)
+
+    def test_dst_fold_ages_use_elapsed_utc_time(self):
+        missing = row(6)
+        eastern = ZoneInfo("America/New_York")
+        commit = datetime(2026, 11, 1, 1, 0, tzinfo=eastern, fold=0)
+        fault = datetime(2026, 11, 1, 1, 10, tzinfo=eastern, fold=1)
+
+        report = summarize_time(result((missing,)),
+                                {missing.identity: interval(commit)},
+                                interval(fault), 15 * 60 * 1_000_000)
+
+        self.assertEqual(report.missing[0].earliest_age_us, 70 * 60 * 1_000_000)
+        self.assertEqual(report.missing[0].latest_age_us, 70 * 60 * 1_000_000)
+        self.assertEqual(report.missing[0].bound_status, "definite_breach")
+
+    def test_dst_fold_interval_order_and_future_commit_use_utc(self):
+        missing = row(6)
+        positional = result((missing,))
+        eastern = ZoneInfo("America/New_York")
+        with self.assertRaises(ValueError):
+            summarize_time(positional,
+                           {missing.identity: TimeInterval(
+                               datetime(2026, 11, 1, 1, 10, tzinfo=eastern, fold=1),
+                               datetime(2026, 11, 1, 1, 50, tzinfo=eastern, fold=0))},
+                           interval(BASE), 0)
+        with self.assertRaises(ValueError):
+            summarize_time(positional,
+                           {missing.identity: interval(datetime(
+                               2026, 11, 1, 1, 30, tzinfo=eastern, fold=1))},
+                           interval(datetime(2026, 11, 1, 1, 45,
+                                             tzinfo=eastern, fold=0)), 0)
 
 
 if __name__ == "__main__":
