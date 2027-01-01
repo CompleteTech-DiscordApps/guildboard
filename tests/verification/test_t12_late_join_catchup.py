@@ -61,6 +61,22 @@ class LateJoinCatchupTests(unittest.TestCase):
         self.assertEqual(participant['maximum_revision_lag'], 1)
         self.assertEqual(participant['unresolved_tail'], 0)
 
+    def test_records_after_participant_end_do_not_change_its_diagnostics(self):
+        rows = self.trace() + [
+            row('head', 8, 0, revision=100),
+            row('applied', 8, 1, participant='p', revision=6),
+            row('snapshot_installed', 10, 0, participant='q', revision=100),
+            row('subscribed', 11, 0, participant='q'),
+            row('head', 20, 0, revision=101),
+            row('applied', 21, 0, participant='q', revision=101),
+            row('observation_end', 22, 0, participant='q'),
+        ]
+        participants = {p['participant']: p for p in summarize(rows)['participants']}
+        self.assertEqual(participants['p']['maximum_revision_lag'], 1)
+        self.assertEqual(participants['p']['unresolved_tail'], 1)
+        self.assertEqual(participants['q']['maximum_revision_lag'], 1)
+        self.assertEqual(participants['q']['unresolved_tail'], 0)
+
     def test_second_board_revision_numbers_are_scoped(self):
         rows = self.trace() + [
             row('snapshot_installed', 0, 1, board='B', participant='p', revision=4),

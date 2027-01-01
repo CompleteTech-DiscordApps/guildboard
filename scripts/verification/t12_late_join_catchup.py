@@ -145,6 +145,9 @@ def summarize(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
                 elif divergences and prior_lag and prior_lag > 0:
                     divergences[-1]['lag'] = max(divergences[-1]['lag'], lag)
                 prior_lag = lag
+            # The end record is part of the observed interval; later rows are not.
+            if ended:
+                break
 
         # Distinguish absence of comparable head coverage from another lineage.
         all_heads = end_lineages if ended else set(board_heads.get((guild, board), {}))
