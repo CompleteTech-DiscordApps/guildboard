@@ -1,6 +1,6 @@
 # Rehearsal: note validation behind a mobile keyboard
 
-**Stable ID:** `GB-T7.03.02.V2`  
+**Stable ID:** `GB-T13.02.02.V1` (#435)  
 **Evidence level:** paper rehearsal and local documentary checks only. No running Guildboard, Discord Activity, mobile device, or assistive technology was exercised.
 
 Use this rehearsal when a note field's validation message or its confirmation control is outside the usable view while a mobile keyboard is present. The touch and keyboard columns describe equivalent intent. They deliberately leave the platform-specific way to reach, move, or dismiss the keyboard to the participant and the supported client.
