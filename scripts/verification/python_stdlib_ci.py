@@ -45,7 +45,8 @@ def run_suite(root: Path, pattern: str, timeout: float) -> int:
         "sys.path.insert(0, root); "
         "suite = unittest.TestLoader().discover(suite_dir, pattern=pattern); "
         "result = unittest.TextTestRunner(verbosity=2).run(suite); "
-        "raise SystemExit(not result.wasSuccessful())"
+        "raise SystemExit(1 if not result.wasSuccessful() else "
+        "3 if result.testsRun and result.testsRun == len(result.skipped) else 0)"
     )
     command = [sys.executable, "-I", "-S", "-B", "-c", child_code,
                str(root), str(suite_dir), pattern]
@@ -78,6 +79,9 @@ def run_suite(root: Path, pattern: str, timeout: float) -> int:
     if result.stderr:
         print(result.stderr, end="" if result.stderr.endswith("\n") else "\n", file=sys.stderr)
     match = TEST_COUNT.search(result.stderr + "\n" + result.stdout)
+    if result.returncode == 3:
+        print(f"{pattern}: discovery ran no executed tests", file=sys.stderr)
+        return 1
     if result.returncode:
         print(f"{pattern}: test process exited with status {result.returncode}", file=sys.stderr)
         return result.returncode

@@ -54,6 +54,30 @@ class PythonStdlibLaneTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("test_empty.py: discovery ran no tests", result.stderr)
 
+    def test_all_skipped_suite_fails(self):
+        self.add_suite(
+            "test_skipped.py",
+            "import unittest\n"
+            "@unittest.skip('fixture')\n"
+            "class Skipped(unittest.TestCase):\n"
+            " def test_skipped(self): pass\n",
+        )
+        result = self.invoke("--suite", "test_skipped.py")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("test_skipped.py: discovery ran no executed tests", result.stderr)
+
+    def test_partially_skipped_suite_succeeds(self):
+        self.add_suite(
+            "test_mixed.py",
+            "import unittest\n"
+            "class Mixed(unittest.TestCase):\n"
+            " @unittest.skip('fixture')\n"
+            " def test_skipped(self): pass\n"
+            " def test_executed(self): pass\n",
+        )
+        result = self.invoke("--suite", "test_mixed.py")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_import_error_names_the_suite_and_propagates_failure(self):
         self.add_suite("test_broken.py", "import missing_lane_fixture\n")
         result = self.invoke("--suite", "test_broken.py")
