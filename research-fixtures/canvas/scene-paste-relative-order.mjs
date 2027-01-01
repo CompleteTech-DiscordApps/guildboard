@@ -49,12 +49,12 @@ export function compareScenePasteRelativeOrder({
   const baseline = indexScene(destinationBaseline, 'destinationBaseline');
   const observed = indexScene(observedDestination, 'observedDestination');
   if (!Array.isArray(idMapping) || idMapping.some((entry) => !Array.isArray(entry)
-    || entry.length !== 2 || entry.some((id) => typeof id !== 'string'))) {
+    || entry.length !== 2 || typeof entry[0] !== 'string' || typeof entry[1] !== 'string')) {
     throw new TypeError('idMapping must be an array of [sourceId, pastedId] pairs');
   }
 
   const sourceOrder = sourceSubset.filter((element) => !element.isDeleted).sort(compareElements);
-  const sourceIds = new Set(sourceOrder.map(({ id }) => id));
+  const sourceIds = new Set(sourceSubset.map(({ id }) => id));
   const sourceEntries = new Map();
   const destinationEntries = new Map();
   for (const [sourceId, pastedId] of idMapping) {
@@ -87,7 +87,7 @@ export function compareScenePasteRelativeOrder({
   const observedLive = [...observed.byId.values()].filter((element) => !element.isDeleted).sort(compareElements);
   const mappedIds = new Set(idMapping.map(([, pastedId]) => pastedId));
   const reusedIdentities = mappedCopies
-    .filter(({ pastedId }) => baseline.byId.has(pastedId))
+    .filter(({ pastedId }) => baseline.byId.has(pastedId) || sourceIds.has(pastedId))
     .map(({ sourceId, pastedId }) => ({ sourceId, pastedId }));
   const absentCopies = mappedCopies
     .filter(({ pastedId }) => !observed.byId.has(pastedId))
@@ -102,7 +102,10 @@ export function compareScenePasteRelativeOrder({
     .filter(({ id }) => observed.byId.get(id)?.isDeleted)
     .map(({ id, index }) => ({ id, baselineIndex: index }));
   const unexpectedIdentities = observedLive
-    .filter(({ id }) => !baseline.byId.has(id) && !mappedIds.has(id))
+    .filter(({ id }) => {
+      const original = baseline.byId.get(id);
+      return (!original || original.isDeleted) && !mappedIds.has(id);
+    })
     .map(({ id, index }) => ({ id, observedIndex: index }));
 
   const survivingBaseline = baselineLive.filter(({ id }) => {

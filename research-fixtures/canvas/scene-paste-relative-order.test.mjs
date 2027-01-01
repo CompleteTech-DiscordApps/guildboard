@@ -93,6 +93,30 @@ test('treats each repeated paste as a fresh explicit mapping with new IDs', () =
   assert.deepEqual(result.reusedIdentities, []);
 });
 
+test('rejects pasted IDs that reuse any selected source identity', () => {
+  const oneSource = [element('1', 'a0')];
+  const selfMapped = compare(oneSource, [], [element('1', 'a0')], [[id('1'), id('1')]]);
+  assert.equal(selfMapped.agreement, false);
+  assert.deepEqual(selfMapped.reusedIdentities, [{ sourceId: id('1'), pastedId: id('1') }]);
+
+  const twoSources = [element('1', 'a0'), element('2', 'a1')];
+  const crossMapped = compare(twoSources, [], [element('2', 'a0'), element('3', 'a1')], [
+    [id('1'), id('2')], [id('2'), id('3')],
+  ]);
+  assert.equal(crossMapped.agreement, false);
+  assert.deepEqual(crossMapped.reusedIdentities, [{ sourceId: id('1'), pastedId: id('2') }]);
+});
+
+test('reports a baseline tombstone revived by the observed scene', () => {
+  const source = [element('2', 'a0')];
+  const baseline = [element('1', 'a0', { isDeleted: true })];
+  const observed = [element('1', 'a0'), element('3', 'a1')];
+  const result = compare(source, baseline, observed, [[id('2'), id('3')]]);
+
+  assert.equal(result.agreement, false);
+  assert.deepEqual(result.unexpectedIdentities, [{ id: id('1'), observedIndex: 'a0' }]);
+});
+
 test('marks ambiguous and out-of-selection mapping pairs before claiming agreement', () => {
   const source = [element('1', 'a0'), element('2', 'a1')];
   const observed = [element('3', 'a0'), element('4', 'a1')];
@@ -118,6 +142,9 @@ test('bounds positional diagnostics and validates its inputs', () => {
   assert.equal(result.diagnosticsTruncated, true);
   assert.equal(result.destinationOrder.positions.length, 1);
   assert.throws(() => compare([], [], [], {}, 1), TypeError);
+  const sparsePair = new Array(2);
+  sparsePair[0] = id('1');
+  assert.throws(() => compare([element('1', 'a0')], [], [], [sparsePair]), TypeError);
   assert.throws(() => compare([], [], [], [], -1), TypeError);
   assert.throws(() => compare([element('1', 'a0', { isDeleted: undefined })], [], [], []), TypeError);
 });
