@@ -45,7 +45,7 @@ export async function observeFixtureResponseLength(
   let outcome;
   const onAbort = () => {
     cancelled = true;
-    void reader.cancel();
+    reader.cancel().catch(() => {});
   };
   if (signal && !cancelled) signal.addEventListener("abort", onAbort, { once: true });
 

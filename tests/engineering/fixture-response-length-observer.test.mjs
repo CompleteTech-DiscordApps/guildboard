@@ -109,6 +109,42 @@ test("an interrupted delayed wait is classified even when no bytes arrived", asy
   assert.equal(clock.pendingCount(), 0);
 });
 
+test("an abort after a scripted interruption handles the rejected cancellation", async () => {
+  const clock = createTestClock();
+  const source = createHttpResponse({
+    label: "interrupted-then-cancelled",
+    chunks: ["unseen"],
+    clock,
+    delayMs: 5,
+    interruptAfter: 0,
+  });
+  const controller = new AbortController();
+  const unhandled = [];
+  const onUnhandledRejection = (error) => unhandled.push(error);
+  process.on("unhandledRejection", onUnhandledRejection);
+
+  try {
+    const consuming = observeFixtureResponseLength(source.response, {
+      declaredLength: 0,
+      maxBytes: 16,
+      signal: controller.signal,
+    });
+    await until(() => source.observe().pending === 1);
+    clock.advanceBy(5);
+    await Promise.resolve();
+    controller.abort();
+
+    assert.deepEqual(await consuming, { bytes: 0, outcome: "cancelled" });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(unhandled, []);
+    assert.equal(source.response.body.locked, false);
+    assert.equal(source.observe().interruptions, 1);
+    assert.equal(clock.pendingCount(), 0);
+  } finally {
+    process.off("unhandledRejection", onUnhandledRejection);
+  }
+});
+
 test("an interruption after the declared count is reached is not reported as matched", async () => {
   const source = createHttpResponse({
     label: "interrupt-after-length",
