@@ -9,9 +9,13 @@ export interface FixtureStorageSnapshot {
 }
 
 export interface FixtureStorageTransaction {
+  /** Writes and removals throw during commit or after finalization. */
   set(key: string, value: Uint8Array): this;
   delete(key: string): this;
-  /** Returns false when stale, over capacity, or already finalized. */
+  /**
+   * Returns false when stale, over capacity, already committing or finalized.
+   * The synchronous beforePublish hook can abort this transaction to cancel publication.
+   */
   commit(options?: { beforePublish?: () => void }): boolean;
   /** Abandons the staged changes; returns false after any prior finalization. */
   abort(): boolean;

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import test from "node:test";
 
 import { createFixtureStorageTransactions } from "../support/fixture-storage-transactions.mjs";
@@ -96,6 +97,48 @@ test("abort cancels staged writes and removals", () => {
   assert.equal(store.snapshot().has("preview"), false);
 });
 
+test("abort in beforePublish cancels publication and finalizes the transaction", () => {
+  const store = createFixtureStorageTransactions({
+    capacityBytes: 4,
+    initialEntries: [["draft", bytes(1, 2)]],
+  });
+  const tx = store.begin();
+  tx.delete("draft");
+  tx.set("preview", bytes(3));
+
+  const committed = tx.commit({
+    beforePublish() {
+      assert.equal(tx.abort(), true);
+    },
+  });
+
+  assert.equal(committed, false);
+  const after = store.snapshot();
+  assert.equal(after.version, 0);
+  assert.equal(store.totalBytes, 2);
+  assert.deepEqual(after.entries(), [["draft", bytes(1, 2)]]);
+  assert.equal(tx.commit(), false);
+  assert.equal(tx.abort(), false);
+});
+
+test("beforePublish rejects further edits and nested commits on the same transaction", () => {
+  const store = createFixtureStorageTransactions({ capacityBytes: 2 });
+  const tx = store.begin();
+  tx.set("draft", bytes(1));
+
+  const committed = tx.commit({
+    beforePublish() {
+      assert.throws(() => tx.set("preview", bytes(2)), /commit in progress/);
+      assert.throws(() => tx.delete("draft"), /commit in progress/);
+      assert.equal(tx.commit(), false);
+    },
+  });
+
+  assert.equal(committed, true);
+  assert.equal(store.snapshot().version, 1);
+  assert.deepEqual(store.snapshot().entries(), [["draft", bytes(1)]]);
+});
+
 test("failure immediately before publication leaves the snapshot unchanged", () => {
   const store = createFixtureStorageTransactions({ capacityBytes: 4 });
   const tx = store.begin();
@@ -133,6 +176,48 @@ test("copies input and returned buffers so callers cannot mutate stored data", (
   const firstRead = store.snapshot().get("draft");
   firstRead[1] = 8;
   assert.deepEqual(store.snapshot().get("draft"), bytes(1, 2));
+});
+
+test("detaches initial Buffer views from their backing bytes", () => {
+  const input = Buffer.from([0, 1, 2, 3]);
+  const store = createFixtureStorageTransactions({
+    capacityBytes: 2,
+    initialEntries: [["draft", input.subarray(1, 3)]],
+  });
+  const before = store.snapshot();
+  const tx = store.begin();
+  input.fill(9);
+
+  assert.deepEqual([...before.get("draft")], [1, 2]);
+  assert.deepEqual(store.snapshot().get("draft"), bytes(1, 2));
+  assert.equal(tx.commit(), true);
+  assert.deepEqual(store.snapshot().get("draft"), bytes(1, 2));
+});
+
+test("copies a Buffer at set time so later mutations cannot change the draft", () => {
+  const store = createFixtureStorageTransactions({ capacityBytes: 2 });
+  const input = Buffer.from([1, 2]);
+  const tx = store.begin();
+  tx.set("draft", input);
+  input[0] = 9;
+  assert.equal(tx.commit(), true);
+  input[1] = 8;
+  assert.deepEqual([...store.snapshot().get("draft")], [1, 2]);
+});
+
+test("get and entries return independent copies of stored Buffer bytes", () => {
+  const store = createFixtureStorageTransactions({ capacityBytes: 2 });
+  const tx = store.begin();
+  tx.set("draft", Buffer.from([1, 2]));
+  assert.equal(tx.commit(), true);
+  const snapshot = store.snapshot();
+  snapshot.get("draft")[0] = 7;
+  const [[, entryBytes]] = snapshot.entries();
+  entryBytes[1] = 6;
+
+  assert.deepEqual([...snapshot.get("draft")], [1, 2]);
+  assert.deepEqual(store.snapshot().entries(), [["draft", bytes(1, 2)]]);
+  assert.equal(snapshot.get("missing"), undefined);
 });
 
 test("rechecks freshness after a prepublication callback causes a competing commit", () => {

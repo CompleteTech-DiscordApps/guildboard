@@ -10,18 +10,19 @@ function requireKey(key) {
   }
 }
 
-function requireBytes(value, name = "bytes") {
+function copyBytes(value) {
   if (!(value instanceof Uint8Array)) {
-    throw new TypeError(`${name} must be a Uint8Array`);
+    throw new TypeError("bytes must be a Uint8Array");
   }
+  // Buffer.slice() shares storage. Copy the visible bytes into a plain Uint8Array.
+  return new Uint8Array(value);
 }
 
 function copyEntries(source) {
   const result = new Map();
   for (const [key, value] of source) {
     requireKey(key);
-    requireBytes(value);
-    result.set(key, value.slice());
+    result.set(key, copyBytes(value));
   }
   return result;
 }
@@ -46,7 +47,8 @@ function makeSnapshot(version, capacityBytes, entries) {
     totalBytes,
     get(key) {
       requireKey(key);
-      return detached.get(key)?.slice();
+      const value = detached.get(key);
+      return value === undefined ? undefined : copyBytes(value);
     },
     has(key) {
       requireKey(key);
@@ -56,7 +58,7 @@ function makeSnapshot(version, capacityBytes, entries) {
       return detached.keys();
     },
     entries() {
-      return Array.from(detached, ([key, value]) => [key, value.slice()]);
+      return Array.from(detached, ([key, value]) => [key, copyBytes(value)]);
     },
   });
 }
@@ -83,6 +85,12 @@ export function createFixtureStorageTransactions({ capacityBytes, initialEntries
     const baseline = copyEntries(entries);
     const staged = new Map();
     let active = true;
+    let committing = false;
+
+    function requireWritable() {
+      if (!active) throw new Error("transaction is finalized");
+      if (committing) throw new Error("commit in progress");
+    }
 
     function finishAsRefused() {
       active = false;
@@ -92,26 +100,25 @@ export function createFixtureStorageTransactions({ capacityBytes, initialEntries
 
     return Object.freeze({
       set(key, value) {
-        if (!active) throw new Error("transaction is finalized");
+        requireWritable();
         requireKey(key);
-        requireBytes(value);
-        staged.set(key, value.slice());
+        staged.set(key, copyBytes(value));
         return this;
       },
       delete(key) {
-        if (!active) throw new Error("transaction is finalized");
+        requireWritable();
         requireKey(key);
         staged.set(key, undefined);
         return this;
       },
       commit({ beforePublish } = {}) {
-        if (!active) return false;
+        if (!active || committing) return false;
         if (version !== baselineVersion) return finishAsRefused();
 
         const finalEntries = copyEntries(baseline);
         for (const [key, value] of staged) {
           if (value === undefined) finalEntries.delete(key);
-          else finalEntries.set(key, value.slice());
+          else finalEntries.set(key, copyBytes(value));
         }
         const finalBytes = byteTotal(finalEntries);
         if (finalBytes > capacityBytes) return finishAsRefused();
@@ -120,12 +127,17 @@ export function createFixtureStorageTransactions({ capacityBytes, initialEntries
           if (typeof beforePublish !== "function") {
             throw new TypeError("beforePublish must be a function");
           }
-          beforePublish();
+          // The hook can abort this transaction or commit a competing one.
+          committing = true;
+          try {
+            beforePublish();
+          } finally {
+            committing = false;
+          }
+          if (!active) return false;
+          if (version !== baselineVersion) return finishAsRefused();
         }
 
-        // The hook is a deterministic failure/concurrency seam. Recheck after it so
-        // a reentrant transaction cannot be overwritten by this publication.
-        if (version !== baselineVersion) return finishAsRefused();
         entries = finalEntries;
         totalBytes = finalBytes;
         version += 1;
