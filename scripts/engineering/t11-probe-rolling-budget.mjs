@@ -42,7 +42,7 @@ export function evaluateSyntheticProbeRollingBudgetV1(window, observations) {
     const denominator = index - first + 1;
     const badMinutes = failed + missing;
     const allowedBadMinutes = Math.floor(denominator / ALLOWANCE_DENOMINATOR);
-    const fullWindow = denominator === WINDOW_MINUTES;
+    const coverageComplete = denominator === WINDOW_MINUTES && missing === 0;
     const withinBudget = badMinutes <= allowedBadMinutes;
     results.push(
       Object.freeze({
@@ -56,8 +56,8 @@ export function evaluateSyntheticProbeRollingBudgetV1(window, observations) {
         allowedBadMinutes,
         remainingBadMinutes: allowedBadMinutes - badMinutes,
         withinBudget,
-        coverageComplete: fullWindow && missing === 0,
-        objectiveMet: fullWindow && withinBudget,
+        coverageComplete,
+        objectiveMet: coverageComplete && withinBudget,
       }),
     );
   }

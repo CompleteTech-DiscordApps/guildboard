@@ -33,6 +33,27 @@ test("reports the 216-minute allowance and 217-minute breach in a full window", 
   }
 });
 
+test("a missing probe blocks the objective until it leaves the 30-day window", () => {
+  const input = windowFor(0, 43_201);
+  const observations = observationsFor(input, new Set(), new Set([0]));
+  const rows = evaluateSyntheticProbeRollingBudgetV1(input, observations);
+
+  const incomplete = rows[43_199];
+  assert.equal(incomplete.denominator, 43_200);
+  assert.equal(incomplete.good, 43_199);
+  assert.equal(incomplete.missing, 1);
+  assert.equal(incomplete.remainingBadMinutes, 215);
+  assert.equal(incomplete.withinBudget, true);
+  assert.equal(incomplete.coverageComplete, false);
+  assert.equal(incomplete.objectiveMet, false);
+
+  const complete = rows[43_200];
+  assert.equal(complete.missing, 0);
+  assert.equal(complete.remainingBadMinutes, 216);
+  assert.equal(complete.coverageComplete, true);
+  assert.equal(complete.objectiveMet, true);
+});
+
 test("tracks failed and missing maintenance minutes separately as they enter and expire", () => {
   const input = windowFor(0, 43_202);
   const observations = observationsFor(input, new Set([0, 43_201]), new Set([43_200]));
@@ -51,6 +72,9 @@ test("keeps partial history visible without claiming a complete 30-day objective
     { minute: minute, outcome: "good" },
   ]);
   assert.equal(rows.length, 3);
+  assert.equal(rows[1].withinBudget, true);
+  assert.equal(rows[1].coverageComplete, false);
+  assert.equal(rows[1].objectiveMet, false);
   assert.deepEqual(
     [rows[2].denominator, rows[2].missing, rows[2].allowedBadMinutes, rows[2].remainingBadMinutes],
     [3, 1, 0, -1],
