@@ -127,6 +127,24 @@ export function transposeSelectedTextLines(draft, options = {}) {
   }
   const nextText = parts.join("");
 
+  // Keeping separators by position can synthesize CRLF from two previously
+  // separate hard breaks when an empty line moves between CR and LF.
+  if (lineCount(nextText) !== count) return unchanged(draft, "SEPARATOR_COLLISION");
+
+  // A non-empty selection cannot distinguish an included final empty line
+  // from an exclusive endpoint at the start of that line. Refuse a move that
+  // would put the selected block's trailing empty line at EOF.
+  if (lower !== upper) {
+    const selectedLast = movedIndex.get(lines[last]);
+    const selectedLine = lines[last];
+    if (
+      selectedLast === moved.length - 1 &&
+      selectedLine.start === selectedLine.contentEnd
+    ) {
+      return unchanged(draft, "SELECTION_UNREPRESENTABLE");
+    }
+  }
+
   function mapEndpoint(offset, isUpper) {
     let index = lineAt(lines, offset);
     const endsPreviousLine = isUpper && lower !== upper && index > first && offset === lines[index].start;

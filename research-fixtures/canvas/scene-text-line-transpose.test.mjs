@@ -44,6 +44,27 @@ test("moves a selected line across a blank line and keeps its separator", () => 
   assert.deepEqual([restored.draft.selectionStart, restored.draft.selectionEnd], [3, 4]);
 });
 
+test("refuses a move that would combine separate CR and LF hard breaks", () => {
+  const original = draft("a\rb\n\nc", 4, 4);
+  const result = transposeSelectedTextLines(original, { direction: "up" });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "SEPARATOR_COLLISION");
+  assert.deepEqual(result.draft, original);
+  assert.equal(result.draft.text.split(/\r\n|\r|\n/).length, 4);
+});
+
+test("refuses to move a selected trailing blank line to EOF", () => {
+  for (const [start, end] of [[0, 3], [3, 0]]) {
+    const original = draft("a\n\nb", start, end);
+    const result = transposeSelectedTextLines(original, { direction: "down" });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.error, "SELECTION_UNREPRESENTABLE");
+    assert.deepEqual(result.draft, original);
+  }
+});
+
 test("handles a final newline and preserves the selected logical line", () => {
   const result = move("first\nsecond\n", 6, 13, "up");
 
