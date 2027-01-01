@@ -82,19 +82,20 @@ class ReviewDeltaTests(unittest.TestCase):
         save(self.current, DECISIONS, {"version": 1, "records": list(records)})
         fixture_baseline(self.current)
 
-    def invoke(self):
+    def invoke(self, *, base=None, current=None):
         before = snapshot(self.base.parent)
         result = subprocess.run(
             [sys.executable, "-I", "-B", str(SCRIPT),
-             "--base", str(self.base), "--current", str(self.current)],
+             "--base", self.base if base is None else base,
+             "--current", self.current if current is None else current],
             cwd=self.current, capture_output=True, text=True, timeout=15,
         )
         self.assertEqual(before, snapshot(self.base.parent))
         self.assertNotIn(str(self.base.parent), result.stdout + result.stderr)
         return result
 
-    def report(self):
-        result = self.invoke()
+    def report(self, **paths):
+        result = self.invoke(**paths)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
         data = json.loads(result.stdout)
@@ -102,12 +103,22 @@ class ReviewDeltaTests(unittest.TestCase):
         self.assertIs(data["semantic_review_required"], True)
         return data
 
-    def invalid(self):
-        result = self.invoke()
+    def invalid(self, **paths):
+        result = self.invoke(**paths)
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(result.stdout, "")
         self.assertIn("invalid comparison", result.stderr.lower())
         self.assertNotIn("Traceback", result.stderr)
+
+    def test_empty_tree_arguments_are_invalid(self):
+        for base, current in (("", "."), (".", "")):
+            with self.subTest(base=base, current=current):
+                self.invalid(base=base, current=current)
+
+    def test_explicit_working_directory_is_valid(self):
+        data = self.report(base=".", current=".")
+        self.assertEqual(data["changes"], [])
+        self.assertEqual(data["history"], [])
 
     def test_empty_and_untrusted_tree_checker(self):
         for root in (self.base, self.current):
@@ -199,6 +210,16 @@ class ReviewDeltaTests(unittest.TestCase):
                     self.first, dict(self.first, boundary=ADDITION)]})
                 self.invalid()
                 save(root, DECISIONS, {"version": 1, "records": [self.first]})
+
+    def test_removed_revision_with_empty_boundary_is_invalid(self):
+        save(self.base, DECISIONS, {"version": 1, "records": [dict(self.first, boundary="")]})
+        (self.current / ORIGINAL).write_bytes(b"updated")
+        self.propose(decision(1, 2, ORIGINAL, b"initial", b"updated"))
+        self.invalid()
+
+    def test_new_revision_with_empty_boundary_is_invalid(self):
+        self.propose(self.first, decision(2, 1, "", None, b"new"))
+        self.invalid()
 
     def test_malformed_records_and_missing_evidence_are_invalid(self):
         for payload in (b"{", b'{"version":1,"records":[],"records":[]}',

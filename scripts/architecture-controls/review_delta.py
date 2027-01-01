@@ -80,6 +80,10 @@ def compare(gate, base, current):
     # report if the inputs changed across those reads.
     gate.require(inputs(base) == (old, previous) and inputs(current) == (new, proposed),
                  "inputs changed during comparison")
+    # The gate checks the boundary type but the schema also requires minLength 1.
+    for side, document in (("base", previous), ("current", proposed)):
+        gate.require(all(record["boundary"] for record in document["records"]),
+                     f"empty decision boundary in {side}")
     previous = index_by_revision(previous)
     proposed = index_by_revision(proposed)
     changes = boundary_changes(old, new, proposed)
@@ -95,13 +99,16 @@ def compare(gate, base, current):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", required=True, type=Path, help="reviewed local tree")
-    parser.add_argument("--current", required=True, type=Path, help="proposed local tree")
+    parser.add_argument("--base", required=True, help="reviewed local tree")
+    parser.add_argument("--current", required=True, help="proposed local tree")
     args = parser.parse_args(argv)
     try:
         gate = SimpleNamespace(**runpy.run_path(str(CHECKER)))
         try:
-            report = compare(gate, args.base, args.current)
+            # Path("") would silently select the working directory.
+            gate.require(args.base != "", "empty --base path")
+            gate.require(args.current != "", "empty --current path")
+            report = compare(gate, Path(args.base), Path(args.current))
         except gate.Invalid as error:
             # Discard untrusted paths, JSON keys and OS details in diagnostics.
             reason = str(error).partition(":")[0]

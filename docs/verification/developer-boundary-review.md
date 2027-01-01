@@ -9,8 +9,10 @@ of the boundary directories and pause builds during the comparison.
 python3 -I -B scripts/architecture-controls/review_delta.py --base ../reviewed --current ../proposed
 ```
 
-The companion uses its sibling `check.py` to validate both trees, including
-the base decision history. It reads local files only. It writes no baselines,
+Use `.` for the working directory. An empty `--base` or `--current` value
+stops the comparison. The companion uses its sibling `check.py` to validate
+both trees and also requires a nonempty `boundary` on every decision revision,
+including removed revisions. It reads local files only. It writes no baselines,
 decisions or pins. It cannot authenticate the trees or take an atomic snapshot.
 
 ## Work through a change
