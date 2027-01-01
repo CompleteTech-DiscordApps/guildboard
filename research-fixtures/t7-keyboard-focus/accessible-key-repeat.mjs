@@ -65,6 +65,11 @@ export function createKeyboardGestureDriver({ traceLimit = 32 } = {}) {
     controls = [];
   }
 
+  function stopHeldSequences() {
+    // Keep each key held until keyup so refocusing cannot restart a gesture.
+    for (const sequence of held.values()) sequence.stopped = true;
+  }
+
   function observe(event) {
     if (event === null || typeof event !== "object") return record(result("ignored", { reason: "invalid-event" }));
 
@@ -78,29 +83,26 @@ export function createKeyboardGestureDriver({ traceLimit = 32 } = {}) {
     if (event.type === "composition") {
       if (typeof event.active !== "boolean") return record(result("ignored", { reason: "invalid-composition" }));
       composing = event.active;
-      if (composing) {
-        for (const sequence of held.values()) sequence.stopped = true;
-      }
+      if (composing) stopHeldSequences();
       return record(result("observed", { composing }));
     }
 
     if (event.type === "focus-change") {
-      if (!validId(event.contextId)) return record(result("ignored", { reason: "invalid-focus" }));
-      // A context switch ends the old interaction even if the new focus is unusable.
-      if (contextId !== event.contextId) {
-        for (const sequence of held.values()) sequence.stopped = true;
-        clearFocus();
-      }
-
-      const nextControls = normalizeControls(event.controls);
+      const { contextId: nextContextId, focusedId: nextFocusedId } = event;
+      const nextControls = validId(nextContextId) ? normalizeControls(event.controls) : null;
       if (
         !nextControls ||
-        (event.focusedId !== null && !validId(event.focusedId)) ||
-        (event.focusedId !== null && !nextControls.some((control) => control.id === event.focusedId))
-      ) return record(result("ignored", { reason: "invalid-focus" }));
+        (nextFocusedId !== null && !validId(nextFocusedId)) ||
+        (nextFocusedId !== null && !nextControls.some((control) => control.id === nextFocusedId))
+      ) {
+        stopHeldSequences();
+        clearFocus();
+        return record(result("ignored", { reason: "invalid-focus" }));
+      }
 
-      contextId = event.contextId;
-      focusedId = event.focusedId;
+      if (contextId !== nextContextId) stopHeldSequences();
+      contextId = nextContextId;
+      focusedId = nextFocusedId;
       controls = nextControls;
       return record(result("observed"));
     }

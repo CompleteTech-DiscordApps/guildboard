@@ -42,33 +42,41 @@ const oversizedOutline = {
   controls: Array.from({ length: 513 }, (_, index) => ({ id: `row-${index}`, enabled: true })),
 };
 
-test("an oversized replacement cannot leave the old menu active while waiting for valid focus", () => {
-  const driver = setup();
-  driver.observe(menu);
-  assert.equal(keydown(driver, "ArrowDown", navigation("next")).focusedId, "b");
-
-  const rejected = driver.observe(oversizedOutline);
-  assert.deepEqual(keydown(driver, "Enter", activation), { status: "ignored", reason: "no-context", focusedId: null });
-  assert.deepEqual(rejected, { status: "ignored", reason: "invalid-focus", focusedId: null });
-  assert.deepEqual(keydown(driver, "ArrowDown", navigation("next"), { repeat: true }),
-    { status: "ignored", reason: "sequence-stopped", focusedId: null });
-
-  driver.observe({ ...oversizedOutline, controls: oversizedOutline.controls.slice(0, 512) });
-  driver.observe({ type: "keyup", key: "Enter" });
-  assert.deepEqual(keydown(driver, "Enter", activation).action, { type: "activate", targetId: "row-0" });
-});
-
-for (const [reason, outline] of [
-  ["too many controls", oversizedOutline],
+for (const [reason, replacement] of [
+  ["an overlong context ID", { ...menu, contextId: "x".repeat(129) }],
+  ["too many controls in the same context", { ...oversizedOutline, contextId: menu.contextId }],
+  ["a removed menu target", { ...menu, focusedId: "b", controls: controls(["a"], ["c"]) }],
+  ["too many controls in a new context", oversizedOutline],
   ["duplicate controls", { ...oversizedOutline, controls: controls(["row-0"], ["row-0"]) }],
-  ["invalid focus ID", { ...oversizedOutline, controls: controls(["row-0"]), focusedId: "" }],
-  ["missing target", { ...oversizedOutline, controls: controls(["row-1"]) }],
+  ["an invalid focus ID", { ...oversizedOutline, controls: controls(["row-0"]), focusedId: "" }],
+  ["a missing target", { ...oversizedOutline, controls: controls(["row-1"]) }],
 ]) {
-  test(`held navigation stays stopped after returning from an outline with ${reason}`, () => {
+  test(`rejecting ${reason} prevents use of the old menu until valid focus returns`, () => {
     const driver = setup();
     driver.observe(menu);
     assert.equal(keydown(driver, "ArrowDown", navigation("next")).focusedId, "b");
-    driver.observe(outline);
+
+    const rejected = driver.observe(replacement);
+    assert.deepEqual(keydown(driver, "Enter", activation), { status: "ignored", reason: "no-context", focusedId: null });
+    assert.deepEqual(rejected, { status: "ignored", reason: "invalid-focus", focusedId: null });
+    assert.equal(driver.getState().contextId, null);
+    assert.deepEqual(keydown(driver, "ArrowDown", navigation("next"), { repeat: true }),
+      { status: "ignored", reason: "sequence-stopped", focusedId: null });
+
+    driver.observe({
+      ...oversizedOutline,
+      contextId: "x".repeat(128),
+      controls: oversizedOutline.controls.slice(0, 512),
+    });
+    driver.observe({ type: "keyup", key: "Enter" });
+    assert.deepEqual(keydown(driver, "Enter", activation).action, { type: "activate", targetId: "row-0" });
+  });
+
+  test(`held navigation stays stopped on return to the menu after rejecting ${reason}`, () => {
+    const driver = setup();
+    driver.observe(menu);
+    assert.equal(keydown(driver, "ArrowDown", navigation("next")).focusedId, "b");
+    driver.observe(replacement);
     driver.observe({ ...menu, focusedId: "b" });
 
     assert.deepEqual(keydown(driver, "ArrowDown", navigation("next"), { repeat: true }),
