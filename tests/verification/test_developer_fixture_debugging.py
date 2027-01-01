@@ -38,6 +38,12 @@ class DeveloperFixtureDebuggingTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True), patch("shutil.which", return_value="/path/node"):
             self.assertEqual(node_binary(), "/path/node")
 
+    def test_validate_workflow_provisions_node_24(self):
+        workflow = (ROOT / ".github/workflows/planning.yml").read_text(encoding="utf-8")
+        validate_job = workflow.split("  validate:", 1)[1].split("\n  validate-portable:", 1)[0]
+        self.assertRegex(validate_job, r"(?m)^\s+- uses: actions/setup-node@[0-9a-f]{40} # v[0-9.]+$")
+        self.assertRegex(validate_job, r"(?m)^\s+node-version: 24$")
+
     def test_guide_distinguishes_file_isolation(self):
         guide = GUIDE.read_text(encoding="utf-8")
         self.assertIn("separate process for each test file", guide)
