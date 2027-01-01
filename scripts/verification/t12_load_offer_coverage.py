@@ -53,8 +53,8 @@ def summarize_offer_coverage(
     Identity includes guild, board, editor and sequence. Deadline, operation
     and payload size are compared as metadata. ``missing_observations`` counts
     expected identities with no observation row; ``never_started`` counts
-    matched rows whose explicit Observation has no start timestamp. Samples
-    contain input positions and anomaly labels only, never payload values.
+    matched identities for which every observation row has no start timestamp.
+    Samples contain input positions and anomaly labels only, never payload values.
 
     The returned counts are independent of input ordering. ``reordered`` counts
     matched first attempts whose schedule positions regress in attempt order.
@@ -124,10 +124,10 @@ def summarize_offer_coverage(
         if key not in expected:
             continue
         schedule_position, scheduled = expected[key]
+        first_position = items[0][0]
         if len(items) > 1:
             for attempt_position, _, _ in items[1:]:
                 add("duplicate_first_attempt", schedule_position, attempt_position)
-        first_position = items[0][0]
         differing_by_identity = {
             name for _, attempted, _ in items
             for name in _METADATA
@@ -137,8 +137,7 @@ def summarize_offer_coverage(
             metadata_conflicts += 1
             for name in differing_by_identity:
                 conflict_fields[name] += 1
-            add("conflicting_metadata", schedule_position, first_position)
-            for attempt_position, attempted, _ in items[1:]:
+            for attempt_position, attempted, _ in items:
                 if any(getattr(scheduled, name) != getattr(attempted, name) for name in _METADATA):
                     add("conflicting_metadata", schedule_position, attempt_position)
         matched_in_attempt_order.append((first_position, schedule_position))
@@ -153,7 +152,7 @@ def summarize_offer_coverage(
 
     never_started = sum(
         1 for key, items in rows.items()
-        if key in expected and items[0][2].started_at is None
+        if key in expected and all(item[2].started_at is None for item in items)
     )
     return {
         "evidence": "fixture",

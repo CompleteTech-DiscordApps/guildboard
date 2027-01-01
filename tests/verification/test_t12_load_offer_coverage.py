@@ -85,6 +85,25 @@ class OfferCoverageTests(unittest.TestCase):
         self.assertEqual(result["duplicate_first_attempts"], 1)
         self.assertEqual(result["conflicting_metadata"], 1)
         self.assertEqual(result["metadata_conflict_fields"]["deadline_ns"], 1)
+        self.assertEqual(result["samples"], [
+            {"kind": "duplicate_first_attempt", "schedule_position": 0, "attempt_position": 1},
+            {"kind": "conflicting_metadata", "schedule_position": 0, "attempt_position": 1},
+        ])
+
+    def test_never_started_duplicate_identity_count_is_order_independent(self):
+        scheduled = offer(0)
+        unstarted = pair(scheduled, 0, started=False)
+        started = pair(scheduled, 1, started=True)
+
+        forward = summarize_offer_coverage([scheduled], [unstarted, started])
+        reverse = summarize_offer_coverage([scheduled], [started, unstarted])
+        self.assertEqual(forward["never_started"], 0)
+        self.assertEqual(reverse["never_started"], 0)
+
+        both_unstarted = summarize_offer_coverage(
+            [scheduled], [unstarted, pair(scheduled, 1, started=False)]
+        )
+        self.assertEqual(both_unstarted["never_started"], 1)
 
     def test_deadline_operation_payload_conflicts_are_counted_without_values(self):
         scheduled = offer(0, deadline=10, operation="modify", payload=32)
