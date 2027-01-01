@@ -9,12 +9,16 @@ from scripts.verification.t12_delivery_fixture import DeliveryFixture
 
 
 MAX_SCHEDULES = 64
+MAX_STEPS = 64
+MAX_RECIPIENTS = 16
 
 
 def recipient_schedules(step_counts, limit=MAX_SCHEDULES):
     """Return FIFO-preserving interleavings, refusing unbounded enumeration."""
     if type(step_counts) is not dict or not step_counts:
         raise ValueError('step_counts')
+    if len(step_counts) > MAX_RECIPIENTS:
+        raise ValueError('recipient bound exceeded')
     if type(limit) is not int or not 1 <= limit <= MAX_SCHEDULES:
         raise ValueError('limit')
     counts = {}
@@ -26,6 +30,8 @@ def recipient_schedules(step_counts, limit=MAX_SCHEDULES):
         counts[name] = count
     names = tuple(sorted(counts))
     total_steps = sum(counts.values())
+    if total_steps > MAX_STEPS:
+        raise ValueError('step bound exceeded')
     schedule_count = 1
     placed = 0
     for name in names:

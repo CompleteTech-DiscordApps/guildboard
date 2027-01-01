@@ -175,6 +175,15 @@ class FanoutIsolationTests(unittest.TestCase):
         with self.assertRaises(QueueFull):
             replay_recipient(1, [b'a', b'b'], [True])
 
+    def test_schedule_step_and_recipient_bounds(self):
+        self.assertEqual(recipient_schedules({'only': 64}), (('only',) * 64,))
+        for counts in ({'only': 65}, {'only': 1000}, {'a': 64, 'b': 1}):
+            with self.subTest(counts=counts), self.assertRaisesRegex(ValueError, 'step bound'):
+                recipient_schedules(counts)
+        self.assertEqual(recipient_schedules({str(i): 0 for i in range(16)}), ((),))
+        with self.assertRaisesRegex(ValueError, 'recipient bound'):
+            recipient_schedules({str(i): 0 for i in range(17)})
+
     def test_recipients_use_independent_scopes_and_empty_drains(self):
         left = DeliveryFixture(capacity=1, decide=lambda _item: True)
         right = DeliveryFixture(capacity=1, decide=lambda _item: True)
