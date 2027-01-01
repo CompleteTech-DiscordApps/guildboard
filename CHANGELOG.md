@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a controlled SDK readiness gate fixture and focused startup-consumer tests.
 - Add an offline roster of audited manual observations by release gate.
 
 - Record the remaining channel-default authorization and integration handoff.
