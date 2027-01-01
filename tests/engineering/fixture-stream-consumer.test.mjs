@@ -77,6 +77,31 @@ test("pipeTo abort cancels a delayed source and leaves no clock timers", async (
   });
 });
 
+test("pipeTo abort during a paused write settles after releasing that write", async () => {
+  const source = createHttpResponse({ label: "aborted-paused-write", chunks: ["paused"] });
+  const sink = createFixtureStreamConsumer();
+  const controller = new AbortController();
+  const piping = source.response.body.pipeTo(sink.stream, { signal: controller.signal });
+
+  await until(() => sink.observe().pending === 1);
+  controller.abort("consumer left");
+  assert.equal(sink.observe().pending, 1);
+  assert.equal(sink.releasePendingWrite(), true);
+  await assert.rejects(piping, (error) => error === "consumer left");
+
+  assert.equal(source.response.body.locked, false);
+  assert.equal(sink.stream.locked, false);
+  assert.deepEqual(sink.observe(), {
+    writes: 1,
+    bytes: 6,
+    pending: 0,
+    closes: 0,
+    aborts: 1,
+    failures: 0,
+    terminal: "abort",
+  });
+});
+
 test("an interrupted source aborts the destination once and releases both locks", async () => {
   const source = createHttpResponse({
     label: "interrupted-pipe",

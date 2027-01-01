@@ -75,12 +75,6 @@ export function createFixtureStreamConsumer(options = undefined) {
       abort() {
         state.aborts += 1;
         settleTerminal("abort");
-        if (currentWrite !== undefined) {
-          const pending = currentWrite;
-          currentWrite = undefined;
-          state.pending = 0;
-          pending.reject(new Error("Writable fixture aborted"));
-        }
       },
     },
     { highWaterMark: 1 },
