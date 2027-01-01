@@ -49,6 +49,9 @@ export function previewTextOccurrenceMap(draft, query, replacement, maxDraftLeng
 
   const matches = [];
   for (let at = text.indexOf(query); at !== -1; at = text.indexOf(query, at + query.length)) {
+    if (isSurrogatePairBoundary(text, at) || isSurrogatePairBoundary(text, at + query.length)) {
+      return unchanged(draft, "SURROGATE_SPLIT");
+    }
     matches.push([at, at + query.length]);
   }
 

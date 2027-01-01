@@ -95,6 +95,29 @@ test("uses UTF-16 ranges and maps a selection beside emoji", () => {
   assert.deepEqual(result.selection, { start: 2, end: 3 });
 });
 
+test("rejects the entire preview if any occurrence splits a surrogate pair", () => {
+  for (const [text, query] of [
+    ["😀", "\ud83d"],
+    ["😀", "\ude00"],
+    ["\ud83d 😀", "\ud83d"],
+    ["\ude00 😀", "\ude00"],
+  ]) {
+    const original = draft(text, 0, text.length, { id: "label" });
+    const result = previewTextOccurrenceMap(original, query, "X", 20);
+    assert.deepEqual(result, {
+      ok: false, draft: original, matches: [], selection: null, error: "SURROGATE_SPLIT",
+    });
+    assert.notEqual(result.draft, original);
+    assert.deepEqual(original, draft(text, 0, text.length, { id: "label" }));
+  }
+});
+
+test("accepts complete surrogate pairs and unpaired surrogates at match boundaries", () => {
+  assert.equal(previewTextOccurrenceMap(draft("😀", 0, 2), "😀", "X", 2).draft.text, "X");
+  assert.equal(previewTextOccurrenceMap(draft("a\ud83db", 0, 3), "\ud83d", "X", 3).draft.text, "aXb");
+  assert.equal(previewTextOccurrenceMap(draft("a\ude00b", 0, 3), "\ude00", "X", 3).draft.text, "aXb");
+});
+
 test("accepts output at exactly the draft capacity", () => {
   const result = previewTextOccurrenceMap(draft("ab ab", 0, 5), "ab", "x", 3);
 
