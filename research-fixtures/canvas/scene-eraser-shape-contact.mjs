@@ -39,9 +39,9 @@ function include(span, x) {
 }
 
 // In sweep coordinates the eraser center travels along y = 0. Intersect
-// that axis with a finite side, optionally offset by its unit normal times
+// that axis with a finite side offset by its unit normal times
 // the reach. The ends of a collinear side are already covered by its disks.
-function crossAxis(span, a, b, offsetX = 0, offsetY = 0) {
+function crossAxis(span, a, b, offsetX, offsetY) {
   if (a.y === b.y) return;
   const fraction = -(a.y + offsetY) / (b.y - a.y);
   if (fraction >= 0 && fraction <= 1) {
@@ -91,6 +91,30 @@ function edgeSpan(a, b, reach, tolerance, sweepLength) {
   return span;
 }
 
+// Clip the sample segment to the strict interior of all four half-planes.
+// Signed distance to a clockwise screen-space edge is positive inside and
+// varies linearly between samples. Exclude the roundoff band at each edge.
+function interiorSpan(vertices, start, end, length, tolerance) {
+  // Only edge crossings impose open bounds. A strictly inside endpoint
+  // still counts if a crossing fraction rounds to that same endpoint.
+  let lo = -Infinity;
+  let hi = Infinity;
+  for (const [i, a] of vertices.entries()) {
+    const b = vertices[(i + 1) % vertices.length];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const margin = tolerance * Math.hypot(dx, dy);
+    const clearance = p => dx * (p.y - a.y) - dy * (p.x - a.x) - margin;
+    const from = clearance(start);
+    const to = clearance(end);
+    if (from <= 0 && to <= 0) return null;
+    if (from <= 0) lo = Math.max(lo, -from / (to - from));
+    if (to <= 0) hi = Math.min(hi, from / (from - to));
+    if (lo >= hi) return null;
+  }
+  return { lo: Math.max(0, lo) * length, hi: Math.min(1, hi) * length };
+}
+
 function sweepSegment(start, end, vertices, reach, filled) {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
@@ -108,23 +132,29 @@ function sweepSegment(start, end, vertices, reach, filled) {
     return { x: x * ux + y * uy, y: Math.abs(height) <= tolerance ? 0 : height };
   });
 
+  // Even when the tolerance bands overlap, preserve the two distinct
+  // endpoints. At the midpoint give each bound its own end of the sweep.
+  const snap = Math.min(tolerance, length / 2);
   const spans = [];
   const add = ({ lo, hi }, edge) => {
     if (hi < -tolerance || lo > length + tolerance) return;
-    const clamp = x => x <= tolerance ? 0 : x >= length - tolerance ? length : x;
-    spans.push({ lo: clamp(lo), hi: clamp(hi), edge });
+    lo = lo <= snap ? 0 : lo >= length - snap ? length : lo;
+    hi = hi >= length - snap ? length : hi <= snap ? 0 : hi;
+    spans.push({ lo, hi, edge });
   };
-  const inside = { lo: Infinity, hi: -Infinity };
   for (let i = 0; i < 4; i++) {
     const a = local[i];
     const b = local[(i + 1) % 4];
     add(edgeSpan(a, b, reach, tolerance, length), i);
-    if (filled) crossAxis(inside, a, b);
   }
-  // The outline already accounts for the disk approaching from outside.
-  // Only a center strictly inside a filled polygon adds interior evidence.
-  if (filled && local.some(p => p.y < 0) && local.some(p => p.y > 0) &&
-      inside.lo < length - tolerance && inside.hi > tolerance) {
+  const inside = filled && interiorSpan(vertices, start, end, length, tolerance);
+  if (inside) {
+    // The expanded filled polygon is convex. Connect the strict interior
+    // to the edge hits across the roundoff band even at zero reach.
+    for (const { lo, hi } of spans) {
+      include(inside, lo);
+      include(inside, hi);
+    }
     add(inside, null);
   }
   spans.sort((a, b) => a.lo - b.lo);
@@ -137,25 +167,29 @@ function visits(shape, shapeIndex, path, radius) {
   const filled = Object.hasOwn(shape, 'filled') && shape.filled === true &&
     shape.width > 0 && shape.height > 0;
   const contacts = [];
+  let hit;
   for (let i = 0; i < Math.max(1, path.length - 1); i++) {
     const start = path[i];
     const end = path[i + 1] ?? start;
     const { spans, length, tolerance } = sweepSegment(start, end, vertices, reach, filled);
     const preview = distance => {
       const t = length ? distance / length : 0;
+      if (t === 1) return { position: i + 1, x: end.x, y: end.y };
       return {
         position: i + t,
         x: start.x + (end.x - start.x) * t,
         y: start.y + (end.y - start.y) * t,
       };
     };
-    // Continue the previous visit only if it reached the shared sample.
-    let previousEnd = contacts.at(-1)?.exit.position === i ? 0 : -Infinity;
+    let previousEnd = hit ? 0 : -Infinity;
     for (const { lo, hi, edge } of spans) {
-      let hit = contacts.at(-1);
       if (lo > previousEnd + tolerance) {
-        hit = { shapeIndex, enter: preview(lo), exit: preview(hi), edges: [], interior: false };
-        contacts.push(hit);
+        // A point contact takes its exit from the entry after resolving ties.
+        hit = {
+          shapeIndex, enter: preview(lo), exit: hi > lo ? preview(hi) : null,
+          edges: [], interior: false,
+        };
+        contacts.push({ segment: i, distance: lo, tolerance, hit });
       } else if (hi > previousEnd) {
         hit.exit = preview(hi);
       }
@@ -163,9 +197,32 @@ function visits(shape, shapeIndex, path, radius) {
       if (edge === null) hit.interior = true;
       else if (!hit.edges.includes(edge)) hit.edges.push(edge);
     }
+    // Continue only if the interval reached the shared sample.
+    if (previousEnd < length) hit = undefined;
   }
-  for (const hit of contacts) hit.edges.sort((a, b) => a - b);
   return contacts;
+}
+
+function orderedContacts(entries) {
+  // Near-equality isn't transitive. Compare distances to the first entry
+  // of each group in scene units, before sorting ties by input index.
+  const byTravel = (a, b) => a.segment - b.segment || a.distance - b.distance;
+  entries.sort(byTravel);
+  let first;
+  for (const entry of entries) {
+    const { hit } = entry;
+    if (!first || first.segment !== entry.segment ||
+        entry.distance - first.distance > Math.max(first.tolerance, entry.tolerance)) {
+      first = entry;
+    } else {
+      entry.distance = first.distance;
+      hit.enter = { ...first.hit.enter };
+    }
+    hit.exit ??= { ...hit.enter };
+    hit.edges.sort((a, b) => a - b);
+  }
+  entries.sort((a, b) => byTravel(a, b) || a.hit.shapeIndex - b.hit.shapeIndex);
+  return entries.map(entry => entry.hit);
 }
 
 /**
@@ -177,11 +234,12 @@ function visits(shape, shapeIndex, path, radius) {
  * coordinates from the top left (rectangle) or top vertex (diamond).
  *
  * One preview per continuous visit, ordered by entry then input shape index.
+ * Ties on one segment share the earliest entry within roundoff.
  * Position is the segment index plus its fraction after collapsing consecutive
- * repeated points. Edges are unique sorted indices. The interior flag records
- * a center strictly inside a filled shape at some point during that visit.
- * Entry and exit coordinates are eraser centers. Tangency counts within
- * eight times Number.EPSILON scaled by scene coordinates, reach and length.
+ * repeated points. Edges are unique sorted indices. The interior flag requires
+ * the center to pass strictly inside a filled shape beyond the roundoff band.
+ * Entry and exit coordinates are eraser centers. Tangency counts within that
+ * band of eight times Number.EPSILON scaled by scene coordinates, reach and length.
  * These observations make no editing or deletion decision.
  *
  * Use at most 256 shapes, 1–2048 samples and 65,536 raw segment/edge pairs.
@@ -208,7 +266,6 @@ export function observeEraserShapeContacts(shapes, samples, radius) {
     const last = path.at(-1);
     if (!last || last.x !== sample.x || last.y !== sample.y) path.push(sample);
   }
-  const contacts = shapes.flatMap((shape, index) => visits(shape, index, path, radius));
-  contacts.sort((a, b) => a.enter.position - b.enter.position || a.shapeIndex - b.shapeIndex);
-  return { supported: true, contacts };
+  const entries = shapes.flatMap((shape, index) => visits(shape, index, path, radius));
+  return { supported: true, contacts: orderedContacts(entries) };
 }

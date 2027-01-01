@@ -7,6 +7,7 @@ const rectangle = {
   type: 'rectangle', x: -8, y: -6, width: 16, height: 12, strokeWidth: 2,
 };
 const diamond = { ...rectangle, type: 'diamond' };
+const square = { ...rectangle, x: 0, y: 0, width: 20, height: 20 };
 
 function sweep(shapes, samples, radius = 1) {
   const result = observeEraserShapeContacts(shapes, samples, radius);
@@ -127,6 +128,119 @@ test('repeated samples and shared endpoints preserve one visit until contact bre
   near(hits[1].exit.position, 4);
 });
 
+test('a step shorter than the tolerance preserves contact at both samples', () => {
+  const path = [0, -2 + Number.EPSILON, -2, -1].map(x => point(x, 10));
+  const step = path.slice(1, 3);
+  for (const samples of [path, path.toReversed(), step, step.toReversed()]) {
+    assert.deepEqual(sweep([square], samples), [{
+      shapeIndex: 0, edges: [3], interior: false,
+      enter: { position: 0, ...samples[0] },
+      exit: { position: samples.length - 1, ...samples.at(-1) },
+    }]);
+  }
+});
+
+test('stopping on a filled diamond edge never counts as entering the interior', () => {
+  const shape = { ...diamond, x: 0, y: 0, width: 60, height: 60, filled: true };
+  // On the upper right edge x - y = 30. Only x - y < 30 is inside.
+  const outside = point(58, 27);
+  const edge = point(36, 6);
+  for (const [path, interior] of [
+    [[outside, edge], false],
+    [[edge, point(54, 24)], false],
+    [[edge], false],
+    [[outside, point(36, 6 + 1e-8)], true],
+  ]) {
+    for (const samples of [path, path.toReversed()]) {
+      const hits = sweep([shape], samples);
+      assert.deepEqual(hits.map(hit => [hit.edges, hit.interior]), [[[0], interior]]);
+    }
+  }
+});
+
+test('a shallow crossing stays connected from the boundary to a strictly inside endpoint', () => {
+  for (const source of [rectangle, diamond]) {
+    for (const angle of [0, 0.41, -0.73]) {
+      const shape = {
+        ...source, x: -7, y: -47, width: 60, height: 60, rotationRadians: angle,
+        strokeWidth: 0, filled: true,
+      };
+      // The final clearance exceeds roundoff even when half of it does not.
+      const onEdge = x => source.type === 'diamond' ? x - 30 : -30;
+      const edge = place(27, onEdge(27), angle);
+      const inside = place(6, onEdge(6) + 2e-13, angle);
+      for (const samples of [[edge, inside], [inside, edge]]) {
+        const hits = sweep([shape], samples, 0);
+        assert.deepEqual(hits.map(hit => [hit.enter.position, hit.exit.position,
+          hit.edges, hit.interior]), [[0, 1, [0], true]]);
+      }
+    }
+  }
+});
+
+test('a long sweep preserves the final sample even when a crossing rounds to its endpoint', () => {
+  const shape = { ...square, filled: true };
+  const far = point(-1_000_000, 10);
+  // The tolerance on this sweep is about 1.78e-9.
+  for (const [x, interior] of [[0, false], [1.8e-9, true]]) {
+    const end = point(x, 10);
+    const forward = sweep([shape], [far, end]);
+    const reverse = sweep([shape], [end, far]);
+    for (const hits of [forward, reverse]) {
+      assert.deepEqual(hits.map(hit => hit.interior), [interior]);
+    }
+    assert.deepEqual(forward[0].exit, { position: 1, ...end });
+    assert.deepEqual(reverse[0].enter, { position: 0, ...end });
+  }
+});
+
+test('coincident entries use input order with or without a sample at the crossing', () => {
+  const shapes = [square, { ...square, height: 40 }];
+  const start = point(-4, 4);
+  const end = point(4, 10);
+  for (const [from, to, entry] of [
+    [start, end, point(-2, 5.5)], [end, start, point(2, 8.5)],
+  ]) {
+    for (const path of [[from, to], [from, entry, to]]) {
+      const hits = sweep(shapes, path);
+      assert.deepEqual(hits.map(hit => hit.shapeIndex), [0, 1]);
+      assert.deepEqual(hits[0].enter, hits[1].enter);
+      assert.notEqual(hits[0].enter, hits[1].enter);
+      near(hits[0].enter.position, path.length === 2 ? 0.25 : 1);
+      near(hits[0].enter.x, entry.x);
+      near(hits[0].enter.y, entry.y);
+    }
+  }
+});
+
+test('entries separated by more than roundoff stay in travel order', () => {
+  const shapes = [{ ...square, x: 2e-13 }, { ...square, height: 40 }];
+  const path = [point(-4, 4), point(4, 10)];
+  for (const [samples, order] of [[path, [1, 0]], [path.toReversed(), [0, 1]]]) {
+    const hits = sweep(shapes, samples);
+    assert.deepEqual(hits.map(hit => hit.shapeIndex), order);
+    assert.ok(hits[0].enter.position < hits[1].enter.position);
+  }
+  // Adding the segment index can round the distinct fractions to one number.
+  const lead = Array.from({ length: 512 }, (_, i) => point(-5, i % 2));
+  const hits = sweep(shapes, [...lead, ...path]);
+  assert.deepEqual(hits.map(hit => hit.shapeIndex), [1, 0]);
+  assert.ok(hits[0].enter.x < hits[1].enter.x);
+});
+
+test('nearby point contacts cannot chain into a tie beyond the first entry tolerance', () => {
+  // Each step along the sweep is 2.5e-14. The tolerance is about 3.6e-14.
+  const shapes = [4e-14, 2e-14, 0].map(x => ({ ...square, x, strokeWidth: 0 }));
+  const hits = sweep(shapes, [point(-4, 4), point(4, 10)], 0);
+  assert.deepEqual(hits.map(hit => hit.shapeIndex), [1, 2, 0]);
+  assert.deepEqual(hits[0].enter, hits[1].enter);
+  assert.ok(hits[1].enter.position < hits[2].enter.position);
+  for (const hit of hits) {
+    assert.deepEqual(hit.enter, hit.exit);
+    assert.notEqual(hit.enter, hit.exit);
+  }
+});
+
 test('reversal reverses visits and swaps entry and exit points', () => {
   const shapes = [diamond, { ...rectangle, x: 15, filled: true }];
   const path = [point(-20, -3), point(11, -3), point(40, 1)];
@@ -243,6 +357,7 @@ test('stationary, parallel and corner tangencies survive a full turn in one-degr
     ]) {
       const hits = sweep([shape], path, 4);
       assert.equal(hits.length, 1);
+      assert.equal(hits[0].enter.position, hits[0].exit.position);
       near(hits[0].enter.position, position);
       near(hits[0].exit.position, position);
     }
