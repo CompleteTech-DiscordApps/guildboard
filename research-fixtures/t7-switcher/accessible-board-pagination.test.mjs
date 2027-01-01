@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { pageSwitcher } from "./accessible-board-pagination.mjs";
+import { applyPageFocus, pageSwitcher } from "./accessible-board-pagination.mjs";
 import { createSwitcher, loseReadAccess, openSwitcher, replaceBoardList } from "./model.mjs";
 
 const boards = (...ids) => ids.map((id) => ({ id, name: `Private title ${id}` }));
@@ -16,37 +16,56 @@ const stateFor = (ids, focusedBoardId = ids[0], guildId = "g1") => ({
   focusedBoardId,
 });
 
-function expectTarget(result, id, scrollTop) {
-  assert.equal(result.targetBoardId, id);
-  assert.equal(result.state.focusedBoardId, id);
-  assert.equal(result.scrollTop, scrollTop);
+function expectPage(state, direction, measurements, { reason, targetBoardId = null, scrollTop }) {
+  Object.freeze(state);
+  const result = pageSwitcher(state, direction, measurements);
+  assert.doesNotMatch(JSON.stringify(result), /Private title/);
+  assert.equal("state" in result, false);
+  assert.equal("options" in result, false);
+  assert.deepEqual(result, { reason, moved: targetBoardId !== null, targetBoardId, scrollTop });
+
+  const next = applyPageFocus(state, direction, measurements);
+  if (targetBoardId === null) {
+    assert.equal(next, state);
+  } else {
+    assert.deepEqual(next, { ...state, focusedBoardId: targetBoardId });
+    assert.ok(Object.isFrozen(next));
+  }
 }
 
 test("page down lands on a partially visible edge option instead of skipping it", () => {
-  const state = stateFor(["a", "wrapped", "c"], "a");
-  const result = pageSwitcher(state, 1, layout("g1", ["a", "wrapped", "c"], [[0, 40], [40, 125], [125, 165]]));
-  expectTarget(result, "wrapped", 25);
-  assert.equal(result.state.currentBoardId, null);
-  assert.equal(result.state.pendingBoardId, null);
+  const ids = ["a", "wrapped", "c"];
+  const measurements = layout("g1", ids, [[0, 40], [40, 125], [125, 165]]);
+  expectPage(stateFor(ids), 1, measurements, { reason: "moved", targetBoardId: "wrapped", scrollTop: 25 });
 });
 
 test("page up lands on the partially visible leading option", () => {
-  const state = stateFor(["a", "b", "tall", "d"], "d");
-  const result = pageSwitcher(state, -1, layout("g1", ["a", "b", "tall", "d"], [[0, 40], [40, 75], [75, 145], [145, 185]], 45));
-  expectTarget(result, "b", 40);
+  const ids = ["a", "b", "tall", "d"];
+  const measurements = layout("g1", ids, [[0, 40], [40, 75], [75, 145], [145, 185]], 45);
+  expectPage(stateFor(ids, "d"), -1, measurements, { reason: "moved", targetBoardId: "b", scrollTop: 40 });
 });
 
 test("an unusually tall target is aligned to the paging direction", () => {
-  const state = stateFor(["a", "tall", "c"], "a");
-  const result = pageSwitcher(state, 1, layout("g1", ["a", "tall", "c"], [[0, 40], [40, 240], [240, 280]]));
-  expectTarget(result, "tall", 40);
+  const ids = ["a", "tall", "c"];
+  const bounds = [[0, 40], [40, 240], [240, 280]];
+  expectPage(stateFor(ids), 1, layout("g1", ids, bounds), { reason: "moved", targetBoardId: "tall", scrollTop: 40 });
+  expectPage(stateFor(ids, "c"), -1, layout("g1", ids, bounds, 180), {
+    reason: "moved", targetBoardId: "tall", scrollTop: 140,
+  });
 });
 
 test("page boundaries clamp to the last or first available option", () => {
   const ids = ["a", "b", "c", "d"];
   const bounds = [[0, 35], [35, 70], [70, 110], [110, 145]];
-  expectTarget(pageSwitcher(stateFor(ids, "c"), 1, layout("g1", ids, bounds)), "d", 45);
-  expectTarget(pageSwitcher(stateFor(ids, "b"), -1, layout("g1", ids, bounds, 45)), "a", 0);
+  expectPage(stateFor(ids, "c"), 1, layout("g1", ids, bounds), { reason: "moved", targetBoardId: "d", scrollTop: 45 });
+  expectPage(stateFor(ids, "b"), -1, layout("g1", ids, bounds, 45), { reason: "moved", targetBoardId: "a", scrollTop: 0 });
+});
+
+test("paging past either end keeps the offset and omits titles from the report", () => {
+  const ids = ["a", "b"];
+  const measurements = layout("g1", ids, [[0, 60], [60, 120]], 10);
+  expectPage(stateFor(ids, "a"), -1, measurements, { reason: "page-boundary", scrollTop: 10 });
+  expectPage(stateFor(ids, "b"), 1, measurements, { reason: "page-boundary", scrollTop: 10 });
 });
 
 test("measurement snapshots must match a refreshed list order", () => {
@@ -54,61 +73,87 @@ test("measurement snapshots must match a refreshed list order", () => {
     guildId: "g1",
     boards: boards("c", "b", "a"),
   });
-  const result = pageSwitcher(state, 1, layout("g1", ["a", "b", "c"], [[0, 30], [30, 60], [60, 90]]));
-  assert.equal(result.moved, false);
-  assert.equal(result.reason, "stale-measurements");
-  assert.equal(result.targetBoardId, null);
-  assert.equal(result.state, state);
+  const measurements = layout("g1", ["a", "b", "c"], [[0, 30], [30, 60], [60, 90]]);
+  expectPage(state, 1, measurements, { reason: "stale-measurements", scrollTop: 0 });
 });
 
 test("guild replacement rejects measurements from the previous guild, even for matching IDs", () => {
   const state = replaceBoardList(stateFor(["a", "b"]), { guildId: "g2", boards: boards("a", "b") });
-  const result = pageSwitcher(state, 1, layout("g1", ["a", "b"], [[0, 40], [40, 80]]));
-  assert.equal(result.moved, false);
-  assert.equal(result.reason, "stale-measurements");
-  assert.equal(result.targetBoardId, null);
+  const measurements = layout("g1", ["a", "b"], [[0, 40], [40, 80]]);
+  expectPage(state, 1, measurements, { reason: "stale-measurements", scrollTop: 0 });
 });
 
 test("read withdrawal returns no target or title-bearing measurement data", () => {
-  const state = loseReadAccess(stateFor(["secret-a", "secret-b"]));
-  const result = pageSwitcher(state, 1, layout("g1", ["secret-a", "secret-b"], [[0, 40], [40, 80]]));
-  assert.equal(result.reason, "read-unavailable");
-  assert.equal(result.targetBoardId, null);
-  assert.equal(result.state, state);
-  assert.equal("options" in result, false);
-  assert.equal(JSON.stringify(result).includes("Private title"), false);
+  const ids = ["secret-a", "secret-b"];
+  const state = stateFor(ids);
+  const measurements = layout("g1", ids, [[0, 40], [40, 80]], 10);
+  expectPage(loseReadAccess(state), 1, measurements, { reason: "read-unavailable", scrollTop: null });
+  expectPage({ ...state, readAvailable: false }, 1, measurements, { reason: "read-unavailable", scrollTop: null });
 });
 
 test("missing or malformed measurements are explicit no-ops", () => {
   const state = stateFor(["a", "b", "c"]);
-  const missing = pageSwitcher(state, 1, layout("g1", ["a", "b"], [[0, 40], [40, 80]]));
-  assert.equal(missing.reason, "missing-measurements");
-  assert.equal(missing.state, state);
+  const missing = layout("g1", ["a", "b"], [[0, 40], [40, 80]]);
+  const malformed = layout("g1", ["a", "b", "c"], [[0, 40], [40, 20], [60, 90]]);
+  expectPage(state, 1, undefined, { reason: "missing-measurements", scrollTop: null });
+  expectPage(state, 1, missing, { reason: "missing-measurements", scrollTop: 0 });
+  expectPage(state, 1, malformed, { reason: "invalid-measurements", scrollTop: 0 });
+});
 
-  const malformed = pageSwitcher(state, 1, layout("g1", ["a", "b", "c"], [[0, 40], [40, 20], [60, 90]]));
-  assert.equal(malformed.reason, "invalid-measurements");
-  assert.equal(malformed.state, state);
+test("malformed scroll offsets cannot be echoed even on early returns", () => {
+  const ids = ["a", "b"];
+  const state = stateFor(ids);
+  for (const offset of [{ name: "Private title" }, "10", NaN, Infinity, -Infinity]) {
+    const measurements = layout("g1", ids, [[0, 40], [40, 80]], offset);
+    expectPage(state, 1, measurements, { reason: "missing-measurements", scrollTop: null });
+    expectPage({ ...state, isOpen: false }, 1, measurements, { reason: "closed", scrollTop: null });
+    expectPage(state, 0, measurements, { reason: "invalid-direction", scrollTop: null });
+  }
+});
+
+test("a matching object in place of a board ID cannot enter the report", () => {
+  const invalidId = { name: "Private title" };
+  const state = stateFor(["a", "b"]);
+  state.boards = [state.boards[0], { id: invalidId }];
+  const measurements = layout("g1", ["a", invalidId], [[0, 40], [40, 80]]);
+  expectPage(state, 1, measurements, { reason: "invalid-measurements", scrollTop: 0 });
+});
+
+test("reversed bounds cannot make Page Down scroll up", () => {
+  const ids = ["a", "b"];
+  const measurements = layout("g1", ids, [[100, 200], [0, 100]], 100);
+  expectPage(stateFor(ids), 1, measurements, { reason: "invalid-measurements", scrollTop: 100 });
+});
+
+test("overlapping rows invalidate the entire snapshot even beyond a clipped target", () => {
+  const ids = ["a", "b", "c"];
+  const measurements = layout("g1", ids, [[0, 40], [40, 120], [119, 160]]);
+  expectPage(stateFor(ids), 1, measurements, { reason: "invalid-measurements", scrollTop: 0 });
+  expectPage(stateFor(ids, "c"), -1, measurements, { reason: "invalid-measurements", scrollTop: 0 });
+});
+
+test("gaps between rows allow paging in both directions", () => {
+  const ids = ["a", "b"];
+  const bounds = [[0, 40], [80, 140]];
+  expectPage(stateFor(ids), 1, layout("g1", ids, bounds), { reason: "moved", targetBoardId: "b", scrollTop: 40 });
+  expectPage(stateFor(ids, "b"), -1, layout("g1", ids, bounds, 40), { reason: "moved", targetBoardId: "a", scrollTop: 0 });
 });
 
 test("closed, invalid-direction and unmeasured-focus requests do not change selection", () => {
   const ids = ["a", "b"];
   const measurements = layout("g1", ids, [[0, 40], [40, 80]]);
   const closed = { ...stateFor(ids), isOpen: false };
-  assert.equal(pageSwitcher(closed, 1, measurements).reason, "closed");
-  assert.equal(pageSwitcher(stateFor(ids), 0, measurements).reason, "invalid-direction");
-  const unfocused = { ...stateFor(ids), focusedBoardId: "outside" };
-  assert.equal(pageSwitcher(unfocused, 1, measurements).reason, "focus-unmeasured");
-  assert.equal(pageSwitcher(stateFor(ids), 1, measurements).state.pendingBoardId, null);
+  expectPage(closed, 1, measurements, { reason: "closed", scrollTop: 0 });
+  expectPage(stateFor(ids), 0, measurements, { reason: "invalid-direction", scrollTop: 0 });
+  expectPage(stateFor(ids, "outside"), 1, measurements, { reason: "focus-unmeasured", scrollTop: 0 });
+  expectPage(stateFor(ids), 1, measurements, { reason: "moved", targetBoardId: "b", scrollTop: 0 });
 });
 
 test("paging changes focus only and preserves current and pending selection", () => {
-  const original = {
-    ...stateFor(["a", "b", "c", "d"], "a"),
-    currentBoardId: "c",
-    pendingBoardId: "d",
-  };
-  const result = pageSwitcher(original, 1, layout("g1", ["a", "b", "c", "d"], [[0, 40], [40, 80], [80, 120], [120, 160]]));
-  assert.equal(result.state.focusedBoardId, "c");
-  assert.equal(result.state.currentBoardId, "c");
-  assert.equal(result.state.pendingBoardId, "d");
+  const ids = ["a", "b", "c", "d"];
+  const measurements = layout("g1", ids, [[0, 40], [40, 80], [80, 120], [120, 160]]);
+  for (const currentBoardId of ["b", "c"]) {
+    const original = { ...stateFor(ids), currentBoardId, pendingBoardId: "d" };
+    expectPage(original, 1, measurements, { reason: "moved", targetBoardId: "c", scrollTop: 20 });
+  }
 });

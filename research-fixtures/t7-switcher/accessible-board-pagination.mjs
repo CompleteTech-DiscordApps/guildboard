@@ -1,18 +1,17 @@
 /**
- * Move switcher focus by roughly one measured list viewport.
- * Measurements use content coordinates and must describe the complete visible
- * board list in its current order. The function never reads or returns titles.
+ * Report a focus target roughly one measured list viewport away.
+ * Measure every visible board in list order using non-overlapping rows in
+ * content coordinates. This function never reads or returns board titles.
  */
 export function pageSwitcher(state, direction, layout) {
-  const result = (reason, targetBoardId = null, nextState = state, scrollTop = layout?.scrollTop ?? null) => ({
-    moved: nextState !== state,
+  const result = (reason, targetBoardId = null, scrollTop = layout?.scrollTop) => ({
+    moved: reason === "moved",
     reason,
-    state: nextState,
     targetBoardId,
-    scrollTop,
+    scrollTop: Number.isFinite(scrollTop) ? scrollTop : null,
   });
 
-  if (!state?.readAvailable) return result("read-unavailable", null, state, null);
+  if (!state?.readAvailable) return result("read-unavailable", null, null);
   if (!state.isOpen) return result("closed");
   if (direction !== -1 && direction !== 1) return result("invalid-direction");
   if (!layout || !Array.isArray(layout.options) || !Number.isFinite(layout.scrollTop)
@@ -27,7 +26,9 @@ export function pageSwitcher(state, direction, layout) {
   for (let index = 0; index < state.boards.length; index += 1) {
     const option = layout.options[index];
     if (!option || option.id !== state.boards[index].id) return result("stale-measurements");
-    if (!Number.isFinite(option.top) || !Number.isFinite(option.bottom) || option.bottom <= option.top) {
+    if (typeof option.id !== "string" || option.id.length === 0
+        || !Number.isFinite(option.top) || !Number.isFinite(option.bottom) || option.bottom <= option.top
+        || (index > 0 && option.top < layout.options[index - 1].bottom)) {
       return result("invalid-measurements");
     }
   }
@@ -70,6 +71,11 @@ export function pageSwitcher(state, direction, layout) {
     scrollTop = target.bottom - layout.viewportHeight;
   }
 
-  const nextState = Object.freeze({ ...state, focusedBoardId: state.boards[targetIndex].id });
-  return result("moved", state.boards[targetIndex].id, nextState, scrollTop);
+  return result("moved", state.boards[targetIndex].id, scrollTop);
+}
+
+// Apply only a move checked against this model and its current measurements.
+export function applyPageFocus(state, direction, layout) {
+  const { moved, targetBoardId } = pageSwitcher(state, direction, layout);
+  return moved ? Object.freeze({ ...state, focusedBoardId: targetBoardId }) : state;
 }
