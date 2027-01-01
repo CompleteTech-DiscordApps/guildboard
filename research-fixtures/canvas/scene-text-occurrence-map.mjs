@@ -63,13 +63,14 @@ export function previewTextOccurrenceMap(draft, query, replacement, maxDraftLeng
   }
   nextText += text.slice(cursor);
 
+  const selection = {
+    start: mapEndpoint(start, matches, replacement.length),
+    end: mapEndpoint(end, matches, replacement.length),
+  };
   return {
     ok: true,
-    draft: { ...draft, text: nextText },
+    draft: { ...draft, text: nextText, selectionStart: selection.start, selectionEnd: selection.end },
     matches,
-    selection: {
-      start: mapEndpoint(start, matches, replacement.length),
-      end: mapEndpoint(end, matches, replacement.length),
-    },
+    selection,
   };
 }

@@ -27,7 +27,7 @@ test("matches adjacent occurrences without gaps", () => {
 
   assert.equal(result.ok, true);
   assert.deepEqual(result.matches, [[0, 2], [2, 4]]);
-  assert.equal(result.draft.text, "xx");
+  assert.deepEqual(result.draft, draft("xx", 1, 2));
   assert.deepEqual(result.selection, { start: 1, end: 2 });
 });
 
@@ -72,7 +72,7 @@ test("does not search replacement text inserted during the preview", () => {
 
   assert.equal(result.ok, true);
   assert.deepEqual(result.matches, [[0, 1], [2, 3]]);
-  assert.equal(result.draft.text, "aa aa");
+  assert.deepEqual(result.draft, draft("aa aa", 0, 5));
   assert.deepEqual(result.selection, { start: 0, end: 5 });
 });
 
@@ -80,7 +80,7 @@ test("maps a reversed selection endpoint by endpoint and preserves its direction
   const result = previewTextOccurrenceMap(draft("one two one", 11, 4), "one", "1", 20);
 
   assert.equal(result.ok, true);
-  assert.equal(result.draft.text, "1 two 1");
+  assert.deepEqual(result.draft, draft("1 two 1", 7, 2));
   assert.deepEqual(result.selection, { start: 7, end: 2 });
 });
 
