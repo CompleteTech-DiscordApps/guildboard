@@ -78,6 +78,26 @@ class PressureEpisodeTests(unittest.TestCase):
             episode(0, 4, left=True), episode(6, 9, right=True),
         ])
 
+    def test_high_reset_splits_run_and_preserves_aggregate_duration(self):
+        rows = [
+            sample("cpu", 0, 90, process="old"),
+            sample("cpu", 5, 90, process="new"),
+            sample("memory", 0, 90, process="old"),
+            sample("memory", 5, 90, process="new"),
+        ]
+        result = self.report(rows, end=10)
+        self.assertEqual(result["api"]["episodes"], [
+            episode(0, 5, left=True), episode(5, 10, right=True),
+        ])
+        self.assertEqual(result["api"]["longest"], episode(0, 5, left=True))
+        self.assertEqual(result["api"]["known_high_duration"], 10)
+        joint = compute_joint_pressure_exposure(rows, 0, 10, RATIOS, 20)
+        aggregate = sum(
+            ticks for (_component, above, _at, _unknown), ticks in joint.items()
+            if all(resource in above for resource in ("cpu", "memory"))
+        )
+        self.assertEqual(result["api"]["known_high_duration"], aggregate)
+
     def test_equal_high_totals_can_have_different_longest_runs(self):
         long_run = self.report([
             sample("cpu", 0, 90), sample("cpu", 4, 10),

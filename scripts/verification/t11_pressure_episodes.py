@@ -66,11 +66,20 @@ def compute_joint_pressure_episodes(
         observations.sort(key=lambda item: item[0])
 
     boundaries = {start, end}
+    reset_boundaries: dict[str, set[int]] = defaultdict(set)
     for resource in selected:
         for component in components:
-            for timestamp, _used, _available, _process_id in histories.get((resource, component), ()):
+            observations = histories.get((resource, component), ())
+            previous_process = None
+            has_previous = False
+            for timestamp, _used, _available, process_id in observations:
                 if start < timestamp < end:
                     boundaries.add(timestamp)
+                if has_previous and process_id != previous_process:
+                    if start < timestamp < end:
+                        reset_boundaries[component].add(timestamp)
+                previous_process = process_id
+                has_previous = True
                 expiry = timestamp + max_sample_age
                 if start < expiry < end:
                     boundaries.add(expiry)
@@ -84,6 +93,15 @@ def compute_joint_pressure_episodes(
         episodes: list[dict[str, object]] = []
         active_start: int | None = None
         for left, right in zip(points, points[1:]):
+            if left in reset_boundaries.get(component, ()) and active_start is not None:
+                episodes.append({
+                    "start": active_start,
+                    "end": left,
+                    "duration": left - active_start,
+                    "left_censored": active_start == start,
+                    "right_censored": False,
+                })
+                active_start = None
             known_high = True
             for resource in selected:
                 observations = rows_by_resource[resource]
