@@ -62,6 +62,22 @@ test('translation moves the center and corners without changing dimensions or an
   close(moved.angle, base.angle);
 });
 
+test('acute triangle area ties retain their smallest angle across translations', () => {
+  const points = [[0, 0], [10, 0], [3, 8]];
+  const base = selectionEnclosure(cloud(points));
+  assert.deepEqual([base.angle, base.width, base.height], [0, 10, 8]);
+  for (const [dx, dy] of [[5000, 1667], [-20000, 6000], [999990, -999990], [-999990, 999990]]) {
+    const movedPoints = points.map(([x, y]) => [x + dx, y + dy]);
+    const moved = selectionEnclosure(cloud(movedPoints));
+    close(moved.angle, base.angle);
+    close(moved.width, base.width);
+    close(moved.height, base.height);
+    close(moved.center.x, base.center.x + dx);
+    close(moved.center.y, base.center.y + dy);
+    for (const p of movedPoints) assert.ok(contains(moved, p));
+  }
+});
+
 test('small clouds agree with a brute-force all-pairs orientation reference', () => {
   let seed = 0x735a2d;
   const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed / 0x100000000) * 20 - 10; };

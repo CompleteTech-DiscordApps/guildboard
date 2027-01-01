@@ -88,13 +88,16 @@ function cross(origin, a, b) {
 function projectRectangle(points, angle) {
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
+  const origin = points[0];
   let minU = Infinity;
   let maxU = -Infinity;
   let minV = Infinity;
   let maxV = -Infinity;
   for (const point of points) {
-    const u = finite(finite(point.x * cos, 'projection overflow') + finite(point.y * sin, 'projection overflow'), 'projection overflow');
-    const v = finite(finite(-point.x * sin, 'projection overflow') + finite(point.y * cos, 'projection overflow'), 'projection overflow');
+    const x = finite(point.x - origin.x, 'projection difference overflow');
+    const y = finite(point.y - origin.y, 'projection difference overflow');
+    const u = finite(finite(x * cos, 'projection overflow') + finite(y * sin, 'projection overflow'), 'projection overflow');
+    const v = finite(finite(-x * sin, 'projection overflow') + finite(y * cos, 'projection overflow'), 'projection overflow');
     minU = Math.min(minU, u);
     maxU = Math.max(maxU, u);
     minV = Math.min(minV, v);
@@ -106,8 +109,8 @@ function projectRectangle(points, angle) {
   const centerU = minU / 2 + maxU / 2;
   const centerV = minV / 2 + maxV / 2;
   const center = {
-    x: finite(centerU * cos - centerV * sin, 'rectangle center overflow'),
-    y: finite(centerU * sin + centerV * cos, 'rectangle center overflow'),
+    x: finite(origin.x + (centerU * cos - centerV * sin), 'rectangle center overflow'),
+    y: finite(origin.y + (centerU * sin + centerV * cos), 'rectangle center overflow'),
   };
   const halfWidth = width / 2;
   const halfHeight = height / 2;
