@@ -103,6 +103,17 @@ class RestoreStageOverlapTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outside"):
             summarize(2, 10, CLOCK, (stage("database", 3, 11),))
 
+    def test_partial_interrupted_timestamps_are_checked_against_both_bounds(self):
+        cases = (
+            (2, 10, Interval("database", 11, None, CLOCK, "interrupted")),
+            (2, 10, Interval("database", None, 1, CLOCK, "interrupted")),
+            (2, None, Interval("database", None, 1, CLOCK, "interrupted")),
+        )
+        for trial_start, trial_finish, interval in cases:
+            with self.subTest(trial=(trial_start, trial_finish), interval=interval):
+                with self.assertRaisesRegex(ValueError, "outside"):
+                    summarize(trial_start, trial_finish, CLOCK, (interval,))
+
     def test_bad_or_duplicate_stage_data_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "unsupported"):
             summarize(0, 10, CLOCK, (stage("unknown", 1, 2),))

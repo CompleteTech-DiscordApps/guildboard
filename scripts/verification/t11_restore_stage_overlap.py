@@ -99,10 +99,13 @@ def summarize(start_ms: int, finish_ms: int | None, clock_id: str,
         _validate_interval(interval)
         if interval.clock_id != clock_id:
             raise ValueError("incompatible stage clock domains")
-        if interval.start_ms is not None and interval.start_ms < start_ms:
-            raise ValueError("stage timestamp outside trial")
-        if finish_ms is not None and interval.end_ms is not None and interval.end_ms > finish_ms:
-            raise ValueError("stage timestamp outside trial")
+        for timestamp in (interval.start_ms, interval.end_ms):
+            if timestamp is None:
+                continue
+            if timestamp < start_ms:
+                raise ValueError("stage timestamp outside trial")
+            if finish_ms is not None and timestamp > finish_ms:
+                raise ValueError("stage timestamp outside trial")
 
     stage_ms = {name: 0 for name in STAGES}
     unique_ms = {name: 0 for name in STAGES}
