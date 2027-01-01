@@ -48,6 +48,40 @@ test("collapsed and filtered entries do not enter the supplied visible subset", 
   assert.equal(result.announcement, "");
 });
 
+for (const type of ["all", "invert"]) {
+  test(`${type} keeps hidden readable selections and changes only visible items`, () => {
+    const result = run(state("shown", ["filtered", "collapsed"], "filtered"), objects(
+      ["filtered", false, true, false], ["shown"], ["collapsed", true, true, false],
+    ), type);
+    assert.equal(result.status, "updated");
+    assert.deepEqual(result.state, state("shown", ["filtered", "shown", "collapsed"], "filtered"));
+    assert.deepEqual(result.items, [{ id: "shown", eligible: true, selected: true }]);
+    assert.equal(result.selectedCount, 3);
+    assert.equal(result.announcement, "3 objects selected");
+  });
+}
+
+test("an empty visible subset preserves hidden selection without announcing a change", () => {
+  const result = run(state("hidden", ["hidden"]), objects(["hidden", true, true, false]), "invert");
+  assert.deepEqual(result.state, state("hidden", ["hidden"]));
+  assert.deepEqual(result.items, []);
+  assert.equal(result.selectedCount, 1);
+  assert.equal(result.announcement, "");
+});
+
+for (const [status, type, scope] of [["stale", "all", "old"], ["invalid", "delete", "current"]]) {
+  test(`${status} actions keep hidden selections unless read access was lost`, () => {
+    const result = run(state("shown", ["hidden", "revoked"], "hidden"), objects(
+      ["hidden", false, true, false], ["revoked", true, false, false], ["shown"],
+    ), type, scope, "current");
+    assert.equal(result.status, status);
+    assert.deepEqual(result.state, state("shown", ["hidden"], "hidden"));
+    assert.deepEqual(result.items, [{ id: "shown", eligible: true, selected: false }]);
+    assert.equal(result.selectedCount, 1);
+    assert.equal(result.announcement, "");
+  });
+}
+
 test("reversed visible order controls item projection without changing selection identity", () => {
   const result = run(state("b", ["a"], "a"), objects(["c"], ["b"], ["a"]), "all");
   assert.deepEqual(result.state, state("b", ["c", "b", "a"], "a"));

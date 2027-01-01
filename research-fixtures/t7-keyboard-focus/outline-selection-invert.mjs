@@ -1,7 +1,8 @@
 /**
  * Preview select-all or inversion over a caller-supplied visible semantic
- * outline subset. `readable` describes the current authorized projection;
- * `eligible` marks the action's subset and never implies authorization.
+ * outline subset. Filtering or collapsing a readable object preserves its
+ * selection. Only visible, readable objects appear in `items`, and only
+ * those marked `eligible` participate in the action.
  * Focus and anchor are reconciled independently from selection.
  *
  * A scope is an opaque snapshot key supplied by the caller. A refresh or
@@ -36,67 +37,46 @@ export function previewOutlineSelection(current, objects, action, view) {
     ids.add(object.id);
   }
 
-  const readable = new Set(objects
-    .filter((object) => object.readable !== false && object.visible !== false)
-    .map(({ id }) => id));
-  const eligible = new Set(objects
-    .filter((object) => object.readable !== false && object.visible !== false && object.eligible === true)
+  const readable = objects.filter((object) => object.readable !== false);
+  const readableIds = new Set(readable.map(({ id }) => id));
+  const visible = readable.filter((object) => object.visible !== false);
+  const eligible = new Set(visible
+    .filter((object) => object.eligible === true)
     .map(({ id }) => id));
   const originalSelected = [...new Set(current.selectedIds.filter((id) => typeof id === "string"))];
-  const selected = new Set(originalSelected.filter((id) => readable.has(id)));
-  let focusId = typeof current.focusId === "string" && readable.has(current.focusId) ? current.focusId : null;
-  let anchorId = typeof current.anchorId === "string" && readable.has(current.anchorId) ? current.anchorId : null;
+  const selected = new Set(originalSelected.filter((id) => readableIds.has(id)));
+  const focusId = readableIds.has(current.focusId) ? current.focusId : null;
+  const anchorId = readableIds.has(current.anchorId) ? current.anchorId : null;
 
   const scopeMatches = view !== null && typeof view === "object" &&
     action !== null && typeof action === "object" && Object.hasOwn(action, "scope") &&
     Object.hasOwn(view, "scope") && Object.is(action.scope, view.scope);
-  const validAction = scopeMatches && ["all", "invert"].includes(action.type);
-  if (!validAction) {
-    const selectedIds = objects.filter(({ id }) => selected.has(id)).map(({ id }) => id);
-    const state = {
-      focusId,
-      selectedIds,
-      anchorId: selectedIds.length > 0 ? anchorId : null,
-    };
-    return {
-      status: scopeMatches ? "invalid" : "stale",
-      state,
-      items: objects.filter(({ id }) => readable.has(id)).map(({ id }) => ({
-        id,
-        eligible: eligible.has(id),
-        selected: selected.has(id),
-      })),
-      selectedCount: selectedIds.length,
-      announcement: "",
-    };
-  }
-
-  if (action.type === "all") {
-    for (const id of eligible) selected.add(id);
-  } else {
+  const type = scopeMatches ? action.type : null;
+  const validAction = type === "all" || type === "invert";
+  if (validAction) {
     for (const id of eligible) {
-      if (selected.has(id)) selected.delete(id);
+      if (type === "invert" && selected.has(id)) selected.delete(id);
       else selected.add(id);
     }
   }
 
-  const selectedIds = objects.filter(({ id }) => readable.has(id) && selected.has(id)).map(({ id }) => id);
+  const selectedIds = readable.filter(({ id }) => selected.has(id)).map(({ id }) => id);
   const changed = originalSelected.length !== selectedIds.length ||
     originalSelected.some((id) => !selected.has(id));
   return {
-    status: "updated",
+    status: validAction ? "updated" : scopeMatches ? "invalid" : "stale",
     state: {
       focusId,
       selectedIds,
       anchorId: selectedIds.length > 0 ? anchorId : null,
     },
-    items: objects.filter(({ id }) => readable.has(id)).map(({ id }) => ({
+    items: visible.map(({ id }) => ({
       id,
       eligible: eligible.has(id),
       selected: selected.has(id),
     })),
     selectedCount: selectedIds.length,
-    announcement: changed
+    announcement: validAction && changed
       ? `${selectedIds.length} ${selectedIds.length === 1 ? "object" : "objects"} selected`
       : "",
   };
