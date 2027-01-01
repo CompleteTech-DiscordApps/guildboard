@@ -7,6 +7,22 @@ const rightAngle = stroke([0, 0], [1, 0], [1, 1]);
 
 const measure = (original, retained) => measureFreehandDirectionError(original, retained);
 
+test('angular error takes the short path across both reversal boundaries', () => {
+  const path = stroke([-1, 0.01], [-1, -0.01], [0, 0], [-1, 0]);
+  for (const sign of [1, -1]) {
+    const corner = measure(path.map(({x, y}) => ({x, y: sign * y})), [0, 2, 3]).retainedCorners[0];
+    assert.ok(Math.abs(corner.signedError - sign * 2 * Math.atan(0.01)) < 1e-12);
+  }
+});
+
+test('retained indices remain retained when a subsequence collapses a return', () => {
+  const path = stroke([0, 0], [1, 0], [1, 1], [0, 0], [1, 0.9]);
+  const result = measure(path, [0, 3, 4]);
+  assert.equal(result.largestOmittedTurn.sourceIndex, 2);
+  const duplicates = stroke([0, 0], [1, 0], [1, 0], [1, 1]);
+  assert.equal(measure(duplicates, [0, 2, 3]).largestOmittedTurn, null);
+});
+
 test('retained right-angle corners compare equal and straight sections stay defined', () => {
   const result = measure(rightAngle, [0, 1, 2]);
   assert.equal(result.status, 'defined');

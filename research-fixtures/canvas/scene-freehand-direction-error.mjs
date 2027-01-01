@@ -31,13 +31,16 @@ function collapseCoincident(samples) {
   return {points, sourceToPoint};
 }
 
-function signedTurn(before, vertex, after) {
-  const incoming = Math.atan2(vertex.y - before.y, vertex.x - before.x);
-  const outgoing = Math.atan2(after.y - vertex.y, after.x - vertex.x);
-  let angle = outgoing - incoming;
+function normalizeAngle(angle) {
   if (angle > Math.PI) angle -= 2 * Math.PI;
   if (angle <= -Math.PI) angle += 2 * Math.PI;
   return angle;
+}
+
+function signedTurn(before, vertex, after) {
+  const incoming = Math.atan2(vertex.y - before.y, vertex.x - before.x);
+  const outgoing = Math.atan2(after.y - vertex.y, after.x - vertex.x);
+  return normalizeAngle(outgoing - incoming);
 }
 
 function turnRecords(points) {
@@ -88,11 +91,11 @@ export function measureFreehandDirectionError(original, retainedIndices) {
       sourceIndex,
       originalAngle: sourceTurn?.signedAngle ?? null,
       reducedAngle: turn.signedAngle,
-      signedError: sourceTurn ? turn.signedAngle - sourceTurn.signedAngle : null,
+      signedError: sourceTurn ? normalizeAngle(turn.signedAngle - sourceTurn.signedAngle) : null,
     });
   }
 
-  const retainedPointIndices = new Set(retainedPath.points.map(point => originalPath.sourceToPoint[point.sourceIndex]));
+  const retainedPointIndices = new Set(retainedIndices.map(index => originalPath.sourceToPoint[index]));
   let largestOmittedTurn = null;
   for (const turn of originalTurns) {
     if (retainedPointIndices.has(turn.pointIndex)) continue;
