@@ -7,7 +7,8 @@ test("staggered page freezes preserve due time and report late delivery separate
   const clock = createTestClock({ initialTime: 100 });
   const { pageA, pageB, observer } = createPageResumeTimers(clock);
   const deliveries = [];
-  const record = (owner) => (timing) => deliveries.push([owner, timing.dueTime, timing.deliveredAt]);
+  const record = (owner) => (timing) =>
+    deliveries.push([owner, timing.dueTime, timing.deliveredAt]);
 
   pageA.setTimeout(record("A"), 5);
   pageB.setTimeout(record("B"), 8);
@@ -19,7 +20,10 @@ test("staggered page freezes preserve due time and report late delivery separate
 
   assert.deepEqual(deliveries, [["observer", 107, 107]]);
   pageA.resume();
-  assert.deepEqual(deliveries, [["observer", 107, 107], ["A", 105, 112]]);
+  assert.deepEqual(deliveries, [
+    ["observer", 107, 107],
+    ["A", 105, 112],
+  ]);
   pageA.resume();
   pageB.resume();
   assert.deepEqual(deliveries, [
@@ -35,15 +39,24 @@ test("disposing one frozen page does not affect the other page or observer", () 
   const deliveries = [];
   harness.pageA.suspend();
   harness.pageA.setTimeout(() => assert.fail("disposed page callback ran"), 1);
-  harness.pageB.setTimeout(({ dueTime, deliveredAt }) => deliveries.push(["B", dueTime, deliveredAt]), 2);
-  harness.observer.setTimeout(({ dueTime, deliveredAt }) => deliveries.push(["O", dueTime, deliveredAt]), 3);
+  harness.pageB.setTimeout(
+    ({ dueTime, deliveredAt }) => deliveries.push(["B", dueTime, deliveredAt]),
+    2,
+  );
+  harness.observer.setTimeout(
+    ({ dueTime, deliveredAt }) => deliveries.push(["O", dueTime, deliveredAt]),
+    3,
+  );
 
   clock.advanceBy(1);
   harness.pageA.dispose();
   clock.advanceBy(2);
   harness.pageA.resume();
 
-  assert.deepEqual(deliveries, [["B", 2, 2], ["O", 3, 3]]);
+  assert.deepEqual(deliveries, [
+    ["B", 2, 2],
+    ["O", 3, 3],
+  ]);
   assert.equal(harness.pageA.pendingCount(), 0);
   assert.equal(harness.pageB.pendingCount(), 0);
   assert.equal(harness.observer.pendingCount(), 0);
