@@ -64,6 +64,7 @@ export function createKeyboardGestureDriver({ traceLimit = 32 } = {}) {
 
     if (event.type === "blur") {
       held.clear();
+      composing = false;
       contextId = null;
       focusedId = null;
       controls = [];

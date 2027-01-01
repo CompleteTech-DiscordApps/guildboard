@@ -43,6 +43,19 @@ test("blur releases held keys when keyup is missing and a fresh press works", ()
   assert.equal(keydown(driver, "Enter", activation).status, "activated");
 });
 
+test("blur clears unfinished IME composition so activation and navigation work after refocus", () => {
+  const driver = setup();
+  const focus = { type: "focus-change", contextId: "outline", focusedId: "a", controls: controls(["a"], ["b"]) };
+  driver.observe(focus);
+  driver.observe({ type: "composition", active: true });
+  driver.observe({ type: "blur" });
+  assert.equal(driver.getState().composing, false);
+
+  driver.observe(focus);
+  assert.deepEqual(keydown(driver, "Enter", activation), { status: "activated", focusedId: "a", action: { type: "activate", targetId: "a" } });
+  assert.deepEqual(keydown(driver, "ArrowDown", navigation("next")), { status: "moved", focusedId: "b" });
+});
+
 test("simultaneous keys keep independent held sequences", () => {
   const driver = setup();
   driver.observe({ type: "focus-change", contextId: "outline", focusedId: "a", controls: controls(["a"], ["b"], ["c"]) });
