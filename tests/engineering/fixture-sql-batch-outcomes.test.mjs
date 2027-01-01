@@ -13,7 +13,9 @@ function batch(failureIndex, rollback = "observed") {
   const prepared = statements.map(({ sql, params }, index) => ({
     sql,
     params,
-    ...(index === failureIndex ? { error: new Error("private-bind-secret failed") } : { result: { ok: true } }),
+    ...(index === failureIndex
+      ? { error: new Error("private-bind-secret failed") }
+      : { result: { ok: true } }),
   }));
   return runFixtureSqlBatchOutcomes({ statements, prepared, rollback });
 }
@@ -75,6 +77,59 @@ test("independent batches may reuse labels without sharing outcomes", async () =
   assert.deepEqual(failure.observed, []);
   assert.equal(failure.failedAt, "same");
   assert.equal(failure.rollbackObserved, true);
+});
+
+test("rejects prepared and static script mismatches without recording a statement failure", async () => {
+  const cases = [
+    {
+      statements: [{ label: "prepared", kind: "prepared", sql: "expected", params: ["private"] }],
+      prepared: [{ sql: "actual", params: ["private"], result: true }],
+      code: "SCRIPT_MISMATCH",
+    },
+    {
+      statements: [{ label: "static", kind: "static", sql: "expected" }],
+      static: [{ sql: "actual", result: true }],
+      code: "SCRIPT_MISMATCH",
+    },
+  ];
+
+  for (const fixture of cases) {
+    await assert.rejects(
+      runFixtureSqlBatchOutcomes(fixture),
+      (error) => error.code === fixture.code && !error.message.includes("private"),
+    );
+  }
+});
+
+test("rejects missing prepared and static script steps instead of reporting injected failures", async () => {
+  const statements = [
+    { label: "prepared", kind: "prepared", sql: "prepared call" },
+    { label: "static", kind: "static", sql: "static call" },
+  ];
+
+  for (const statement of statements) {
+    await assert.rejects(
+      runFixtureSqlBatchOutcomes({ statements: [statement] }),
+      (error) => error.code === "UNEXPECTED_CALL",
+    );
+  }
+});
+
+test("records a scripted executor error when its step matched", async () => {
+  const result = await runFixtureSqlBatchOutcomes({
+    statements: [{ label: "first", kind: "prepared", sql: "expected" }],
+    prepared: [
+      {
+        sql: "expected",
+        error: Object.assign(new Error("scripted failure"), { code: "SCRIPT_MISMATCH" }),
+      },
+    ],
+  });
+
+  assert.deepEqual(result.attempted, ["first"]);
+  assert.deepEqual(result.observed, []);
+  assert.equal(result.failedAt, "first");
+  assert.equal(result.rollbackObserved, true);
 });
 
 test("rejects unbounded or malformed batches before execution", async () => {

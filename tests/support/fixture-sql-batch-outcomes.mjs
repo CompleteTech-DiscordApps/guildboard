@@ -23,7 +23,11 @@ function validateStatements(statements) {
       throw new TypeError("Invalid fixture statement kind");
     }
     if (typeof statement.sql !== "string") throw new TypeError("Invalid fixture statement");
-    if (statement.kind === "prepared" && statement.params !== undefined && !Array.isArray(statement.params)) {
+    if (
+      statement.kind === "prepared" &&
+      statement.params !== undefined &&
+      !Array.isArray(statement.params)
+    ) {
       throw new TypeError("Invalid fixture statement parameters");
     }
     return Object.freeze({
@@ -55,6 +59,7 @@ export async function runFixtureSqlBatchOutcomes({
 
   for (const statement of batch) {
     attempted.push(statement.label);
+    const remainingBefore = executor.remaining()[statement.kind];
     try {
       if (statement.kind === "prepared") {
         await executor.execute(statement.sql, statement.params);
@@ -62,7 +67,8 @@ export async function runFixtureSqlBatchOutcomes({
         await executor.executeStatic(statement.sql);
       }
       observed.push(statement.label);
-    } catch {
+    } catch (error) {
+      if (executor.remaining()[statement.kind] === remainingBefore) throw error;
       failedAt = statement.label;
       break;
     }
