@@ -49,6 +49,8 @@ test("replay equal-time callbacks with recorded seed 42", async (t) => {
       await Promise.resolve();
       assert.equal(clock.advanceBy(5), 1);
     }
+    clock.setTimeout(() => {}, 1000);
+    assert.equal(clock.pendingCount(), 1);
     return trace;
   }
 
@@ -57,9 +59,11 @@ test("replay equal-time callbacks with recorded seed 42", async (t) => {
   await t.test("synchronous advancement", async (sub) => {
     syncTrace = await scenario(sub, (clock) => clock.advanceBy(20), true);
   });
+  assert.equal(clocks[0].pendingCount(), 0, "subtest cleanup clears its pending timer");
   await t.test("asynchronous advancement", async (sub) => {
     asyncTrace = await scenario(sub, (clock) => clock.advanceByAsync(20));
   });
+  assert.equal(clocks[1].pendingCount(), 0, "subtest cleanup clears its pending timer");
   const id = syncTrace[0].id;
   assert.equal(asyncTrace[0].id, id);
   assert.deepEqual(syncTrace, [
@@ -72,7 +76,6 @@ test("replay equal-time callbacks with recorded seed 42", async (t) => {
     { event: "first", at: 10 }, { event: "continuation", at: 10 },
     { event: "peer", at: 10 }, { event: "continuation-timer", at: 15 },
   ]);
-  assert.deepEqual(clocks.map((clock) => clock.pendingCount()), [0, 0]);
   console.log(JSON.stringify({ sync: syncTrace, async: asyncTrace }));
 });
 ```
@@ -82,8 +85,8 @@ In the synchronous trace both timer callbacks run at simulated time 10.
 its timer is due at 25. In the asynchronous trace, the continuation runs at
 10 and adds a timer due at 15. The already due peer still runs first at 10.
 The cancelled action never appears. `createTestSupport(sub, ...)` registers
-cleanup with the subtest lifecycle, and the final pending-count assertion
-confirms that both clocks were cleared.
+cleanup with each subtest lifecycle. Each subtest leaves one timer pending on
+purpose; the parent checks that the timer is cleared after that subtest ends.
 
 The UUID is repeatable from seed `42`. Rerun with the same seed to reproduce
 the IDs and ordering. The [support README](../../tests/support/README.md)

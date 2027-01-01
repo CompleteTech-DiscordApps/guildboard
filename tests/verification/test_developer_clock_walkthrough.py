@@ -7,12 +7,34 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / "docs/verification/developer-clock-walkthrough.md"
 MARKER = "<!-- developer-clock -->"
 NODE24 = Path.home() / "tools/node_modules/.bin/node"
+
+
+def node24(candidates):
+    seen = set()
+    for candidate in candidates:
+        if candidate is None:
+            continue
+        candidate = Path(candidate)
+        key = str(candidate)
+        if key in seen or not candidate.is_file():
+            continue
+        seen.add(key)
+        try:
+            version = subprocess.run(
+                [key, "--version"], check=True, capture_output=True, text=True, timeout=10
+            ).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if re.fullmatch(r"v24\.\d+\.\d+", version):
+            return candidate, version
+    return None, None
 
 
 def example(markdown):
@@ -53,17 +75,25 @@ class DeveloperClockWalkthroughTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 example(invalid)
 
+    def test_node24_search_continues_after_old_preferred_executable(self):
+        preferred = Path("/synthetic/preferred-node")
+        path_node = Path("/synthetic/path-node")
+        responses = iter(("v18.20.0", "v24.24.0"))
+        with patch.object(Path, "is_file", return_value=True), patch(
+            "subprocess.run",
+            side_effect=lambda *args, **kwargs: type(
+                "Result", (), {"stdout": next(responses)}
+            )(),
+        ) as run:
+            selected, version = node24((preferred, path_node))
+        self.assertEqual((selected, version), (path_node, "v24.24.0"))
+        self.assertEqual(run.call_count, 2)
+
     def test_replay_with_installed_node_24(self):
-        node = NODE24 if NODE24.is_file() else None
-        if node is None and shutil.which("node"):
-            node = Path(shutil.which("node"))
+        path_node = shutil.which("node")
+        node, version = node24((NODE24, path_node))
         if node is None:
-            self.skipTest("Node 24 is unavailable; local reference checks still ran")
-        version = subprocess.run(
-            [str(node), "--version"], check=True, capture_output=True, text=True, timeout=10
-        ).stdout.strip()
-        if not re.fullmatch(r"v24\.\d+\.\d+", version):
-            self.skipTest(f"Node 24 is unavailable (found {version})")
+            self.skipTest("Node 24 is unavailable in the preferred or PATH locations")
 
         with tempfile.TemporaryDirectory() as directory:
             temp = Path(directory)
@@ -76,7 +106,7 @@ class DeveloperClockWalkthroughTests(unittest.TestCase):
             target = suite / "developer-clock-walkthrough.test.mjs"
             target.write_text(self.source, encoding="utf-8")
             result = subprocess.run(
-                [str(node), "--test", str(target)], cwd=temp, env={},
+                [str(node), "--test-reporter=spec", str(target)], cwd=temp, env={},
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30,
             )
             self.assertEqual(result.returncode, 0, result.stdout)
