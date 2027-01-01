@@ -72,8 +72,8 @@ export function createQuotaReleaseFixture({ profile, evaluateResourceAdmission, 
         global,
         guild,
         principal,
-        board: target.boardRef === null ? null : board,
-        socket: target.socketRef === null ? null : socket,
+        board: profile.limits.board === null ? null : board,
+        socket: profile.limits.socket === null ? null : socket,
       },
     };
   }

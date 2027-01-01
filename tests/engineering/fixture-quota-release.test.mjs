@@ -100,6 +100,31 @@ test("a foreign guild contributes to global usage and a denial allocates no hand
   fixture.teardown();
 });
 
+test("unmetered board and socket scopes stay null for named request scopes", () => {
+  const unmeteredProfile = {
+    ...profile,
+    limits: { ...profile.limits, board: null, socket: null },
+  };
+  const fixture = createQuotaReleaseFixture({
+    profile: unmeteredProfile,
+    evaluateResourceAdmission,
+  });
+  const request = demand(scope("guild-a", "board-a", "socket-a"), 8);
+
+  const admitted = fixture.admit(request);
+
+  assert.equal(admitted.admission.ok, true);
+  assert.deepEqual(fixture.accountingFor(request).used, {
+    global: 8,
+    guild: 8,
+    principal: 8,
+    board: null,
+    socket: null,
+  });
+  assert.ok(admitted.handle);
+  fixture.teardown();
+});
+
 test("release after a denial is recalculated from the live inventory", () => {
   const seed = demand(scope("guild-a", "board-a", "socket-a"), 7);
   const fixture = createQuotaReleaseFixture({
