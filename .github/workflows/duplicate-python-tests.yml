@@ -1,0 +1,36 @@
+name: Duplicate Python test definitions
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/duplicate-python-tests.yml'
+      - 'scripts/verification/check_duplicate_tests.py'
+      - 'tests/verification/test_duplicate_tests.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/duplicate-python-tests.yml'
+      - 'scripts/verification/check_duplicate_tests.py'
+      - 'tests/verification/test_duplicate_tests.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  duplicate-python-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test duplicate Python test checker
+        run: python -B -m unittest discover -s tests/verification -p test_duplicate_tests.py -v
+      - name: Scan repository Python test sources
+        run: python -B scripts/verification/check_duplicate_tests.py
