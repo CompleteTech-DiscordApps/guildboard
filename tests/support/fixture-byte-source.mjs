@@ -1,6 +1,23 @@
 const MAX_BYTES = 1_048_576;
 const MAX_STEPS = 4_096;
 
+class FixtureByteStream extends ReadableStream {
+  getReader(options) {
+    const reader = super.getReader(options);
+    if (reader instanceof ReadableStreamDefaultReader) {
+      // After a multibyte BYOB read the stream can return a queued subview.
+      // Keep the consumed prefix out of the default reader's backing buffer.
+      const read = reader.read;
+      reader.read = async function () {
+        const result = await read.call(this);
+        if (result.value?.byteOffset) result.value = result.value.slice();
+        return result;
+      };
+    }
+    return reader;
+  }
+}
+
 function copySteps(steps) {
   if (!Array.isArray(steps)) throw new TypeError("Expected a byte source script");
   const length = steps.length;
@@ -35,7 +52,8 @@ function copySteps(steps) {
  * once, even if several pulls drain it. A "pause" waits for releasePendingPull()
  * or reader cancellation. End with "error" or "close", or let the script run
  * out to close on the next pull. The byte counter measures bytes supplied to
- * the stream, including partial BYOB elements.
+ * the stream, including partial BYOB elements. Use stream.getReader() for
+ * default reads with an exact-size backing buffer after a BYOB read.
  */
 export function createFixtureByteSource(steps = []) {
   const script = copySteps(steps);
@@ -62,7 +80,7 @@ export function createFixtureByteSource(steps = []) {
     releasePendingPull();
   }
 
-  const stream = new ReadableStream({
+  const stream = new FixtureByteStream({
     type: "bytes",
     async pull(controller) {
       state.pulls++;
@@ -90,8 +108,9 @@ export function createFixtureByteSource(steps = []) {
         let count = step.byteLength;
         if (request) {
           count = Math.min(count, request.view.byteLength);
-          request.view.set(step.subarray(0, count));
-          request.respond(count);
+          // A released reader can leave its BYOB request behind. Let the stream
+          // deliver a private copy to the current reader without detaching the suffix.
+          controller.enqueue(step.slice(0, count));
           remainder = count < step.byteLength ? step.subarray(count) : undefined;
         } else {
           // enqueue transfers the buffer. Keep any previously read prefix private.

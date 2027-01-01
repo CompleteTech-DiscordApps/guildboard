@@ -88,6 +88,56 @@ test("switching to a default reader exposes only the unread suffix", async () =>
   assert.equal((await second.read()).done, true);
 });
 
+test("a partial multibyte element stays private until the default reader takes over", async () => {
+  const source = createFixtureByteSource([bytes(1, 2, 3)]);
+  const byob = source.stream.getReader({ mode: "byob" });
+  const target = new Uint16Array(2);
+  const { value } = await byob.read(target);
+  assert.equal(value.length, 1);
+  assert.deepEqual(new Uint8Array(value.buffer), bytes(1, 2, 0, 0));
+  byob.releaseLock();
+
+  const reader = source.stream.getReader();
+  const suffix = await reader.read();
+  assert.deepEqual(suffix, { value: bytes(3), done: false });
+  assert.equal(suffix.value.buffer.byteLength, 1);
+  assert.equal((await reader.read()).done, true);
+});
+
+for (const terminal of ["close", "error"]) {
+  test(`a default reader takes over a paused BYOB read before ${terminal}`, async () => {
+    const source = createFixtureByteSource(["pause", bytes(7), terminal]);
+    const byob = source.stream.getReader({ mode: "byob" });
+    const pending = byob.read(new Uint8Array(2));
+    await setImmediate();
+    assert.equal(source.observe().pending, 1);
+    byob.releaseLock();
+    await assert.rejects(pending, TypeError);
+
+    const reader = source.stream.getReader();
+    const read = reader.read();
+    assert.equal(source.releasePendingPull(), true);
+    // The first read must settle without a second read to drain the queue.
+    assert.deepEqual(await Promise.race([read, setImmediate("still pending")]), {
+      value: bytes(7),
+      done: false,
+    });
+    assert.equal(source.observe().terminal, undefined);
+
+    if (terminal === "close") {
+      assert.deepEqual(await reader.read(), { value: undefined, done: true });
+      await reader.closed;
+    } else {
+      const failure = /Scripted byte source failure/;
+      await Promise.all([
+        assert.rejects(reader.read(), failure),
+        assert.rejects(reader.closed, failure),
+      ]);
+    }
+    assert.deepEqual(source.observe(), { pulls: 2, steps: 3, bytes: 1, pending: 0, terminal });
+  });
+}
+
 test("an empty source settles queued BYOB reads and closes once", async () => {
   const source = createFixtureByteSource([]);
   const reader = source.stream.getReader({ mode: "byob" });
