@@ -82,42 +82,42 @@ export class FixtureSqlCursor {
 
   async #readOne() {
     if (this.#closed || this.#disposeRequested) return { done: true, value: undefined };
-    try {
-      if (this.#buffer.length === 0) {
-        if (this.#offset >= this.#rows.length) {
-          await this.#close();
-          return { done: true, value: undefined };
-        }
-        const start = this.#offset;
-        const end = Math.min(start + this.#pageSize, this.#rows.length);
+    if (this.#buffer.length === 0) {
+      if (this.#offset >= this.#rows.length) {
+        await this.#close();
+        return { done: true, value: undefined };
+      }
+      const start = this.#offset;
+      const end = Math.min(start + this.#pageSize, this.#rows.length);
+      try {
         await this.#onFetchPage?.({
           page: this.#page,
           offset: start,
           limit: end - start,
           signal: this.#abortController.signal,
         });
-        if (this.#disposeRequested) {
+      } catch (fetchError) {
+        try {
           await this.#close();
-          return { done: true, value: undefined };
+        } catch (closeError) {
+          throw new AggregateError([fetchError, closeError], "Fixture cursor fetch and close failed", {
+            cause: fetchError,
+          });
         }
-        this.#buffer = this.#rows.slice(start, end).map(cloneRow);
-        this.#offset = end;
-        this.#page += 1;
+        throw fetchError;
       }
-
-      const value = this.#buffer.shift();
-      this.#consumedRows += 1;
-      return { done: false, value };
-    } catch (fetchError) {
-      try {
+      if (this.#disposeRequested) {
         await this.#close();
-      } catch (closeError) {
-        throw new AggregateError([fetchError, closeError], "Fixture cursor fetch and close failed", {
-          cause: fetchError,
-        });
+        return { done: true, value: undefined };
       }
-      throw fetchError;
+      this.#buffer = this.#rows.slice(start, end).map(cloneRow);
+      this.#offset = end;
+      this.#page += 1;
     }
+
+    const value = this.#buffer.shift();
+    this.#consumedRows += 1;
+    return { done: false, value };
   }
 
   async return() {
@@ -131,8 +131,8 @@ export class FixtureSqlCursor {
         // The active read reports its own failure; return still settles cleanup.
       }
     }
-    await this.#close();
     this.#buffer = [];
+    await this.#close();
     return { done: true, value: undefined };
   }
 

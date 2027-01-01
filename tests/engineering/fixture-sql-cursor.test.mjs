@@ -62,11 +62,48 @@ test("consumer exceptions propagate after iterator cleanup", async () => {
   const failure = new Error("consumer stopped");
 
   await assert.rejects(async () => {
-    for await (const _row of cursor) throw failure;
+    for await (const row of cursor) {
+      assert.equal(row, 1);
+      throw failure;
+    }
   }, (error) => error === failure);
   assert.equal(cursor.consumedRows, 1);
   assert.equal(closes, 1);
   assert.equal(cursor.closed, true);
+});
+
+test("exhaustion preserves a lone close failure without aggregating it twice", async () => {
+  const closeFailure = new Error("close failed");
+  let closes = 0;
+  const cursor = createFixtureSqlCursor({
+    rows: [],
+    onClose: () => { closes += 1; throw closeFailure; },
+  });
+
+  await assert.rejects(cursor.next(), (error) => error === closeFailure);
+  assert.equal(cursor.closed, true);
+  assert.equal(closes, 1);
+  await assert.rejects(cursor.dispose(), (error) => error === closeFailure);
+  assert.equal(closes, 1);
+});
+
+test("early return discards prefetched rows even when close fails", async () => {
+  const closeFailure = new Error("close failed");
+  let closes = 0;
+  const cursor = createFixtureSqlCursor({
+    rows: ["a", "b", "c"],
+    pageSize: 3,
+    onClose: () => { closes += 1; throw closeFailure; },
+  });
+  assert.deepEqual(await cursor.next(), { done: false, value: "a" });
+
+  await assert.rejects(cursor.return(), (error) => error === closeFailure);
+  assert.equal(cursor.closed, true);
+  assert.equal(cursor.prefetchedRows, 0);
+  assert.equal(closes, 1);
+  await assert.rejects(cursor.dispose(), (error) => error === closeFailure);
+  assert.equal(cursor.prefetchedRows, 0);
+  assert.equal(closes, 1);
 });
 
 test("fetch failure stays primary when close also fails", async () => {
