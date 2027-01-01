@@ -44,41 +44,76 @@ function captureBoxes(boxes) {
   return members;
 }
 
-// A common scale fits every member exactly when it lies in every member's interval.
+// Every finite binary64 value is an integer multiple of 2^-1074. Scale in
+// two halves to avoid overflow: a non-integer has magnitude below 2^52.
+function ticks(value) {
+  if (Number.isInteger(value)) return BigInt(value) << 1074n;
+  const halfway = value * 2 ** 537;
+  if (Number.isInteger(halfway)) return BigInt(halfway) << 537n;
+  return BigInt(halfway * 2 ** 537);
+}
+
+// Round a fraction of ticks once, to 53 significant bits (or whole ticks
+// for subnormals). At a midpoint choose the even significand.
+function roundTicks(n, d = 1n) {
+  if (n < 0n) return -roundTicks(-n, d);
+  const shift = Math.max(0, (n / d).toString(2).length - 53);
+  const step = d << BigInt(shift);
+  let significand = n / step;
+  const twiceRemainder = 2n * (n % step);
+  if (twiceRemainder > step || (twiceRemainder === step && significand % 2n === 1n)) {
+    significand++;
+  }
+  return Number(significand) * 2 ** (shift - 1074);
+}
+
+function ratio(bound, size) {
+  const scale = bound / size;
+  if (!positive(scale)) throw new RangeError('unrepresentable scale bounds');
+  return { scale, n: ticks(bound), d: ticks(size) };
+}
+
+// Distinct ratios can round to the same scale. Use their original values
+// for the intersection, ties, request and transform.
+function compare(a, b) {
+  return a.n * b.d - b.n * a.d;
+}
+
 function scaleInterval(members, size, lower, upper) {
   const ranges = members.map(box => {
     if (!positive(box[lower]) || !positive(box[upper]) || box[lower] > box[upper]) {
       throw new RangeError(`invalid ${size} bounds`);
     }
-    const min = box[lower] / box[size];
-    const max = box[upper] / box[size];
-    if (!positive(min) || !positive(max)) throw new RangeError('unrepresentable scale bounds');
-    return { id: box.id, min, max };
+    return { id: box.id, min: ratio(box[lower], box[size]), max: ratio(box[upper], box[size]) };
   });
-  const min = Math.max(...ranges.map(range => range.min));
-  const max = Math.min(...ranges.map(range => range.max));
-  const minIds = ranges.filter(range => range.min === min).map(range => range.id);
-  const maxIds = ranges.filter(range => range.max === max).map(range => range.id);
+  const min = ranges.map(r => r.min).reduce((a, b) => compare(a, b) > 0n ? a : b);
+  const max = ranges.map(r => r.max).reduce((a, b) => compare(a, b) < 0n ? a : b);
+  const minIds = ranges.filter(r => compare(r.min, min) === 0n).map(r => r.id);
+  const maxIds = ranges.filter(r => compare(r.max, max) === 0n).map(r => r.id);
   return { min, max, minIds, maxIds };
 }
 
+function describeInterval({ min, max, minIds, maxIds }) {
+  return { min: min.scale, max: max.scale, minIds: [...minIds], maxIds: [...maxIds] };
+}
+
 function clamp(request, { min, max, minIds, maxIds }) {
-  if (request < min) return { scale: min, ids: [...minIds] };
-  if (request > max) return { scale: max, ids: [...maxIds] };
-  return { scale: request, ids: [] };
+  const target = ratio(request, 1);
+  if (compare(target, min) < 0n) return { ...min, ids: [...minIds] };
+  if (compare(target, max) > 0n) return { ...max, ids: [...maxIds] };
+  return { ...target, ids: [] };
 }
 
-function scaledSize(size, min, max, scale) {
-  // Preserve supplied endpoints even when the ratio rounds (e.g. 29 / 100 * 100).
-  if (scale === min / size) return min;
-  if (scale === max / size) return max;
-  return size * scale;
+function fixedEdge(members, start, size, far) {
+  if (!far) return ticks(Math.min(...members.map(box => box[start])));
+  // Rounding the sums first can turn an interior edge into a pivot.
+  return members.map(box => ticks(box[start]) + ticks(box[size])).reduce((a, b) => a > b ? a : b);
 }
 
-function scaledStart(start, size, pivot, scale, newSize) {
-  if (scale === 1) return start;
-  if (start + size === pivot) return pivot - newSize;
-  return pivot + (start - pivot) * scale;
+// Transform every start from the same exact pivot. Sizes scale about zero.
+function scaled(value, { n, d }, pivot = 0n) {
+  if (n === d) return value;
+  return roundTicks(pivot * d + (ticks(value) - pivot) * n, d);
 }
 
 /**
@@ -86,6 +121,9 @@ function scaledStart(start, size, pivot, scale, newSize) {
  * Each preview takes two independent, positive scale factors relative to this
  * capture. A valid box may start outside its supplied target size bounds.
  * Intervals name all tied endpoints. clampedBy lists only the IDs that forced a clamp.
+ * The returned numbers are rounded. Distinct limits can display the same
+ * scale, and adding a rounded size to a rounded start can lose precision
+ * when reconstructing the fixed edge.
  */
 export function captureSelectionPivotScaling(boxes, fixedCorner) {
   if (!CORNERS.includes(fixedCorner)) throw new TypeError('invalid fixed corner');
@@ -94,14 +132,10 @@ export function captureSelectionPivotScaling(boxes, fixedCorner) {
     x: scaleInterval(members, 'width', 'minWidth', 'maxWidth'),
     y: scaleInterval(members, 'height', 'minHeight', 'maxHeight'),
   };
-  const conflicts = ['x', 'y'].filter(axis => intervals[axis].min > intervals[axis].max);
+  const conflicts = ['x', 'y'].filter(axis => compare(intervals[axis].min, intervals[axis].max) > 0n);
   const pivot = {
-    x: fixedCorner.endsWith('left')
-      ? Math.min(...members.map(box => box.x))
-      : Math.max(...members.map(box => box.x + box.width)),
-    y: fixedCorner.startsWith('top')
-      ? Math.min(...members.map(box => box.y))
-      : Math.max(...members.map(box => box.y + box.height)),
+    x: fixedEdge(members, 'x', 'width', fixedCorner.endsWith('right')),
+    y: fixedEdge(members, 'y', 'height', fixedCorner.startsWith('bottom')),
   };
 
   function preview(scaleX, scaleY) {
@@ -113,14 +147,12 @@ export function captureSelectionPivotScaling(boxes, fixedCorner) {
     const x = clamp(scaleX, intervals.x);
     const y = clamp(scaleY, intervals.y);
     const resized = members.map(box => {
-      const width = scaledSize(box.width, box.minWidth, box.maxWidth, x.scale);
-      const height = scaledSize(box.height, box.minHeight, box.maxHeight, y.scale);
       const result = {
         id: box.id,
-        x: scaledStart(box.x, box.width, pivot.x, x.scale, width),
-        y: scaledStart(box.y, box.height, pivot.y, y.scale, height),
-        width,
-        height,
+        x: scaled(box.x, x, pivot.x),
+        y: scaled(box.y, y, pivot.y),
+        width: scaled(box.width, x),
+        height: scaled(box.height, y),
       };
       checkGeometry(result);
       return result;
@@ -133,5 +165,9 @@ export function captureSelectionPivotScaling(boxes, fixedCorner) {
     };
   }
 
-  return { pivot: { ...pivot }, intervals: structuredClone(intervals), preview };
+  return {
+    pivot: { x: roundTicks(pivot.x), y: roundTicks(pivot.y) },
+    intervals: { x: describeInterval(intervals.x), y: describeInterval(intervals.y) },
+    preview,
+  };
 }

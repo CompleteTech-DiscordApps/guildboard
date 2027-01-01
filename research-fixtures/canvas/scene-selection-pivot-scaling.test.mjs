@@ -196,6 +196,86 @@ test('a fractional endpoint preserves the exact supplied dimension', () => {
   assert.equal(result.boxes[0].x, 31);
 });
 
+test('distinguishes a rounded gap from a shared endpoint even at extreme sizes', () => {
+  // Ordinary cross products would underflow or overflow in the last two cases.
+  for (const unit of [1, 2 ** -700, 2 ** 700]) {
+    const a = { ...left, x: 0, width: 100 * unit, minWidth: 29 * unit, maxWidth: 100 * unit };
+    const b = { ...right, x: 0, width: a.width, minWidth: unit, maxWidth: a.width * 0.29 };
+    assert.ok(b.maxWidth < a.minWidth);
+    assert.equal(b.maxWidth / b.width, a.minWidth / a.width);
+    const gap = captureSelectionPivotScaling([a, b], 'top-left');
+    assert.deepEqual(gap.preview(0.29, 1), {
+      ok: false, reason: 'incompatible-bounds', axes: ['x'],
+    });
+
+    const shared = captureSelectionPivotScaling([a, { ...b, maxWidth: a.minWidth }], 'top-left');
+    assert.deepEqual(shared.preview(1, 1).boxes.map(box => box.width), [a.minWidth, a.minWidth]);
+  }
+});
+
+test('only exact ties limit the scale and all members use the same ratio', () => {
+  const below = 100 * 0.29;
+  const a = {
+    id: 'a', x: 0, y: 0, width: 100, height: 100,
+    minWidth: 1, maxWidth: 29, minHeight: 29, maxHeight: 100,
+  };
+  const b = { ...a, id: 'b', x: 100, y: 100, maxWidth: below, minHeight: below };
+  const c = { ...a, id: 'c', width: 200, height: 200, maxWidth: 2 * below, minHeight: 58 };
+  const capture = captureSelectionPivotScaling([a, b, c], 'top-left');
+  assert.deepEqual(capture.intervals.x.maxIds, ['b', 'c']);
+  assert.deepEqual(capture.intervals.y.minIds, ['a', 'c']);
+  const result = capture.preview(1, 0.1);
+  assert.deepEqual(result.clampedBy, { x: ['b', 'c'], y: ['a', 'c'] });
+  assert.deepEqual(result.boxes.map(box => box.width), [below, below, 2 * below]);
+  assert.deepEqual(result.boxes.map(box => box.height), [29, 29, 58]);
+  assert.equal(result.boxes[1].x, below);
+  assert.equal(result.boxes[1].y, 29);
+});
+
+test('chooses the requested side of a narrow interval whose endpoints round alike', () => {
+  const box = { ...left, width: 100, minWidth: 100 * 0.29, maxWidth: 29 };
+  const capture = captureSelectionPivotScaling([box], 'top-left');
+  assert.equal(capture.preview(1, 1).boxes[0].width, box.maxWidth);
+  assert.equal(capture.preview(0.1, 1).boxes[0].width, box.minWidth);
+  assert.deepEqual(capture.preview(0.29, 1).clampedBy.x, []);
+});
+
+test('a subnormal clamp rounds each final size once even when the reported scale is unchanged', () => {
+  const unit = Number.MIN_VALUE;
+  const a = { ...left, x: 0, width: 2, minWidth: 2 * unit, maxWidth: 3 * unit };
+  const b = { ...a, id: 'b', width: 1, minWidth: unit };
+  const c = { ...a, id: 'c', width: 3, minWidth: 3 * unit, maxWidth: 6 * unit };
+  const capture = captureSelectionPivotScaling([a, b, c], 'top-left');
+  const result = capture.preview(2 * unit, 1);
+  // The exact maximum is 1.5 units. The other widths round from 1.5 and 4.5 to even.
+  assert.equal(result.scale.x, 2 * unit);
+  assert.deepEqual(result.clampedBy.x, ['left']);
+  assert.deepEqual(result.boxes.map(box => box.width), [3 * unit, 2 * unit, 4 * unit]);
+});
+
+test('equal starts stay aligned when distinct right and bottom edges round alike', () => {
+  const start = 524288;
+  const small = 3 * 2 ** -35;
+  for (const large of [2 ** -33, 5 * 2 ** -35]) {
+    assert.equal(start + small, start + large);
+    const a = {
+      id: 'a', x: start, y: start, width: large, height: large,
+      minWidth: 96, minHeight: 96, maxWidth: 256, maxHeight: 256,
+    };
+    const b = { ...a, id: 'b', width: small, height: small };
+    const expected = start + large - large * 2 ** 40;
+    for (const corner of ['top-right', 'bottom-left', 'bottom-right']) {
+      const capture = captureSelectionPivotScaling([b, a], corner);
+      const result = capture.preview(1, 1);
+      assert.deepEqual(result.scale, { x: 2 ** 40, y: 2 ** 40 });
+      for (const box of result.boxes) {
+        assert.equal(box.x, corner === 'bottom-left' ? start : expected);
+        assert.equal(box.y, corner === 'top-right' ? start : expected);
+      }
+    }
+  }
+});
+
 test('overflow in the last member aborts the entire preview', () => {
   const far = { ...right, x: 1e308, width: 1e307, minWidth: 1e306, maxWidth: 3e307 };
   const capture = captureSelectionPivotScaling([left, far], 'top-left');
