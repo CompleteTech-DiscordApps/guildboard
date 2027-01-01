@@ -17,7 +17,7 @@ function normalizeSamples(samples, name, maxBatchPoints) {
     throw new RangeError(`${name} exceeds maxBatchPoints`);
   }
   let previousTimestamp = -Infinity;
-  return samples.map(sample => {
+  return Array.from(samples, sample => {
     if (sample === null || typeof sample !== 'object' || Array.isArray(sample)) {
       throw new TypeError('stylus samples must be objects');
     }

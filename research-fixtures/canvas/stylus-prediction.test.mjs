@@ -90,6 +90,9 @@ test('rejects malformed batches atomically and leaves the prior preview intact',
   begin(buffer);
   update(buffer, [point(1, 1)], [point(2, 2)]);
   const before = read(buffer);
+  const sparseMiddle = [point(2, 2), , point(2, 3)];
+  const sparseFirst = [, point(2, 2)];
+  const sparseLast = [point(2, 2), ,];
   for (const samples of [
     [],
     [point(NaN, 1)],
@@ -98,8 +101,15 @@ test('rejects malformed batches atomically and leaves the prior preview intact',
     [point(2, 2, NaN)],
     [point(3, 3), point(2, 2)],
     [null],
+    sparseMiddle,
+    sparseFirst,
+    sparseLast,
   ]) {
     assert.throws(() => update(buffer, samples));
+    assert.deepEqual(read(buffer), before);
+  }
+  for (const predictedSamples of [sparseMiddle, sparseFirst, sparseLast]) {
+    assert.throws(() => update(buffer, [point(2, 3)], predictedSamples));
     assert.deepEqual(read(buffer), before);
   }
   assert.deepEqual(update(buffer, [point(2, 3)], [point(1, 4)]), {
