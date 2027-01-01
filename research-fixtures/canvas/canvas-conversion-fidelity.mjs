@@ -20,7 +20,7 @@ function identityShape(element) {
   });
 }
 
-function inventory(elements, files, idToSourceIndex = new Map()) {
+function inventory(elements, files, idToSourceIndex = new Map(), fileOrdinalById = new Map()) {
   const elementIndexById = new Map();
   elements.forEach((element, index) => {
     if (typeof element?.id === 'string' && !elementIndexById.has(element.id)) {
@@ -50,6 +50,7 @@ function inventory(elements, files, idToSourceIndex = new Map()) {
       imageFileReferences.push({
         elementIndex,
         present: Object.hasOwn(files, element.fileId),
+        fileOrdinal: fileOrdinalById.get(element.fileId) ?? null,
       });
     }
   });
@@ -111,10 +112,18 @@ export function observeCanvasConversion(converter, elements, files = {}) {
     }
     sourceIndexById.set(element.id, index);
   });
-  const before = inventory(originalSnapshot, files, sourceIndexById);
+  const fileOrdinalById = new Map();
+  const addFileOrdinal = element => {
+    if (element?.fileId != null && !fileOrdinalById.has(element.fileId)) {
+      fileOrdinalById.set(element.fileId, fileOrdinalById.size);
+    }
+  };
+  originalSnapshot.forEach(addFileOrdinal);
+  const before = inventory(originalSnapshot, files, sourceIndexById, fileOrdinalById);
 
   const converted = preserveElementIds(converter, elements);
   assert.ok(Array.isArray(converted), 'converter must return an element array');
+  converted.forEach(addFileOrdinal);
   const outputCounts = idCounts(converted);
   const outputToSource = new Map();
   converted.forEach((element, index) => {
@@ -123,7 +132,7 @@ export function observeCanvasConversion(converter, elements, files = {}) {
       outputToSource.set(element.id, sourceIndexById.get(element.id));
     }
   });
-  const after = inventory(converted, files, outputToSource);
+  const after = inventory(converted, files, outputToSource, fileOrdinalById);
 
   const missingIds = [];
   originalSnapshot.forEach((element, sourceIndex) => {
@@ -138,10 +147,21 @@ export function observeCanvasConversion(converter, elements, files = {}) {
     }
   });
 
+  const preservedSourceIndexes = new Set();
+  const preservedOutputIndexes = new Set();
+  converted.forEach((element, outputIndex) => {
+    if (typeof element?.id === 'string' && sourceCounts.get(element.id) === 1 &&
+        outputCounts.get(element.id) === 1) {
+      preservedSourceIndexes.add(sourceIndexById.get(element.id));
+      preservedOutputIndexes.add(outputIndex);
+    }
+  });
+
   // Pair regenerated identities only when the non-identity field shape is unique
   // on both sides. No element values or IDs are copied into the result.
   const sourceShapes = new Map();
   originalSnapshot.forEach((element, index) => {
+    if (preservedSourceIndexes.has(index)) return;
     const shape = identityShape(element);
     const matches = sourceShapes.get(shape) ?? [];
     matches.push(index);
@@ -149,6 +169,7 @@ export function observeCanvasConversion(converter, elements, files = {}) {
   });
   const outputShapes = new Map();
   converted.forEach((element, index) => {
+    if (preservedOutputIndexes.has(index)) return;
     const shape = identityShape(element);
     const matches = outputShapes.get(shape) ?? [];
     matches.push(index);
@@ -167,8 +188,9 @@ export function observeCanvasConversion(converter, elements, files = {}) {
   }
 
   const inputMutated = !isDeepStrictEqual(elements, originalSnapshot);
-  const reordered = before.order.length === after.order.length &&
-    before.order.some((sourceIndex, outputIndex) => sourceIndex !== after.order[outputIndex]);
+  const establishedOrder = after.order.filter(sourceIndex => sourceIndex !== null);
+  const reordered = establishedOrder.some((sourceIndex, index) =>
+    index > 0 && sourceIndex < establishedOrder[index - 1]);
 
   return {
     counts: {input: originalSnapshot.length, output: converted.length},

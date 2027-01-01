@@ -27,7 +27,9 @@ test('clean conversion inventories order, groups, note container and file refere
   assert.deepEqual(result.before.order, [0, 1, 2]);
   assert.deepEqual(result.before.groupMemberships, [[0], [0], [1]]);
   assert.deepEqual(result.before.noteContainers, [{elementIndex: 1, targetIndex: 0}]);
-  assert.deepEqual(result.before.imageFileReferences, [{elementIndex: 2, present: true}]);
+  assert.deepEqual(result.before.imageFileReferences, [
+    {elementIndex: 2, present: true, fileOrdinal: 0},
+  ]);
   assert.deepEqual(result.after, result.before);
   assert.equal(result.orderChanged, false);
 });
@@ -82,6 +84,7 @@ test('regenerated identities are detected while consistently remapped references
   ]);
   assert.deepEqual(result.brokenReferences.after, []);
   assert.equal(result.inputMutated, false);
+  assert.equal(result.orderChanged, false);
 });
 
 test('in-place nested group mutation is detected without retaining element content', () => {
@@ -138,4 +141,49 @@ test('diagnostics are deterministic and contain no scene payload or raw identifi
   for (const value of ['synthetic note', 'note-box', 'note-text', 'picture', 'asset-a']) {
     assert.equal(serialized.includes(value), false);
   }
+});
+
+test('file reference ordinals expose reassignment between existing assets', () => {
+  const input = [
+    {id: 'image-a', type: 'image', fileId: 'asset-a'},
+    {id: 'image-b', type: 'image', fileId: 'asset-b'},
+  ];
+  const files = {'asset-a': {}, 'asset-b': {}};
+  const result = observeCanvasConversion(elements => elements.map((element, index) => ({
+    ...element, fileId: index === 0 ? 'asset-b' : 'asset-a',
+  })), input, files);
+
+  assert.deepEqual(result.before.imageFileReferences, [
+    {elementIndex: 0, present: true, fileOrdinal: 0},
+    {elementIndex: 1, present: true, fileOrdinal: 1},
+  ]);
+  assert.deepEqual(result.after.imageFileReferences, [
+    {elementIndex: 0, present: true, fileOrdinal: 1},
+    {elementIndex: 1, present: true, fileOrdinal: 0},
+  ]);
+  assert.equal(JSON.stringify(result).includes('asset-a'), false);
+});
+
+test('unknown identity mappings do not claim an observed reorder', () => {
+  const result = observeCanvasConversion(elements => elements.map(element => ({
+    ...element, id: `${element.id}-fresh`,
+  })), [{id: 'old', type: 'rectangle'}]);
+
+  assert.deepEqual(result.after.order, [null]);
+  assert.equal(result.orderChanged, false);
+});
+
+test('preserved IDs are excluded from shape based reassignment pairing', () => {
+  const input = [
+    {id: 'a', type: 'rectangle'},
+    {id: 'b', type: 'rectangle', x: 1},
+  ];
+  const result = observeCanvasConversion(elements => [
+    {...elements[0], x: 1},
+    {id: elements[1].id, type: elements[1].type},
+  ], input);
+
+  assert.deepEqual(result.missingIds, []);
+  assert.deepEqual(result.unexpectedIds, []);
+  assert.deepEqual(result.reassignedIdentities, []);
 });
