@@ -59,28 +59,35 @@ export function createFixtureAbortTree(clock, options = undefined) {
   }
 
   const activeScopes = new Set();
-  const attempts = new Set();
   let stopped = false;
 
-  function settle(scope, reason = undefined) {
-    if (scope.settled) return false;
-    scope.settled = true;
-    if (scope.deadlineHandle !== undefined) {
-      clock.clearTimeout(scope.deadlineHandle);
-      scope.deadlineHandle = undefined;
+  function settleScopes(scopes, reason) {
+    // Reserve the whole outcome before the clock or synchronous abort listeners can reenter.
+    for (const scope of scopes) {
+      activeScopes.delete(scope);
+      scope.parent = undefined;
+      scope.children.clear();
     }
-    if (scope.parent && scope.parentAbortListener) {
-      scope.parent.controller.signal.removeEventListener("abort", scope.parentAbortListener);
-      scope.parent.children.delete(scope);
-      scope.parentAbortListener = undefined;
-    } else {
-      attempts.delete(scope);
+    for (const scope of scopes) {
+      if (scope.deadlineHandle !== undefined) {
+        clock.clearTimeout(scope.deadlineHandle);
+        scope.deadlineHandle = undefined;
+      }
     }
-    activeScopes.delete(scope);
+    if (reason !== undefined) {
+      for (const scope of scopes) scope.controller.abort(reason);
+    }
+  }
 
-    if (reason !== undefined) scope.controller.abort(reason);
-    for (const child of [...scope.children]) settle(child, reason);
-    scope.children.clear();
+  function settle(scope, reason = undefined) {
+    if (!activeScopes.has(scope)) return false;
+    scope.parent?.children.delete(scope);
+
+    const subtree = [scope];
+    for (const current of subtree) {
+      for (const child of current.children) subtree.push(child);
+    }
+    settleScopes(subtree, reason);
     return true;
   }
 
@@ -93,13 +100,11 @@ export function createFixtureAbortTree(clock, options = undefined) {
       parent,
       children: new Set(),
       deadlineHandle: undefined,
-      parentAbortListener: undefined,
-      settled: false,
     };
     const api = {
       signal: scope.controller.signal,
       child(childOptions = undefined) {
-        if (scope.settled) throw new Error("Scope is settled");
+        if (!activeScopes.has(scope)) throw new Error("Scope is settled");
         return createScope(scope, readDeadline(childOptions));
       },
       complete() {
@@ -111,13 +116,7 @@ export function createFixtureAbortTree(clock, options = undefined) {
     };
     scope.api = Object.freeze(api);
     activeScopes.add(scope);
-    if (parent) {
-      parent.children.add(scope);
-      scope.parentAbortListener = () => settle(scope, parent.controller.signal.reason);
-      parent.controller.signal.addEventListener("abort", scope.parentAbortListener, { once: true });
-    } else {
-      attempts.add(scope);
-    }
+    parent?.children.add(scope);
 
     try {
       if (deadlineMs !== undefined) {
@@ -138,7 +137,7 @@ export function createFixtureAbortTree(clock, options = undefined) {
     shutdown() {
       if (stopped) return false;
       stopped = true;
-      for (const attempt of [...attempts]) settle(attempt, "parent-shutdown");
+      settleScopes([...activeScopes], "parent-shutdown");
       return true;
     },
     snapshot() {
