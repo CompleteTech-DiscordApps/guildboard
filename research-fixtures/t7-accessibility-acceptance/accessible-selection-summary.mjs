@@ -62,11 +62,13 @@ export function summarizeAccessibleSelection({ selection, inventory } = {}) {
   if (!Array.isArray(inventory)) throw new TypeError("inventory must be an array");
 
   const visibleById = new Map();
+  const seenIds = new Set();
   for (const item of selection.items) {
     requireObject(item, "Projected item");
-    if (typeof item.id !== "string" || item.id.length === 0 || visibleById.has(item.id)) {
+    if (typeof item.id !== "string" || item.id.length === 0 || seenIds.has(item.id)) {
       throw new TypeError("Projected item IDs must be nonempty and unique");
     }
+    seenIds.add(item.id);
     if (typeof item.visible !== "boolean" || typeof item.selected !== "boolean") {
       throw new TypeError("Projected visibility and selected state must be booleans");
     }

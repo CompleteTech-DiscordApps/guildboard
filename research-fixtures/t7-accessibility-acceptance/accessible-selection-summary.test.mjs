@@ -97,8 +97,13 @@ test("handles an empty selection and empty inventory", () => {
 
 test("rejects malformed projections and duplicate projection identities", () => {
   assert.throws(() => summarizeAccessibleSelection({ selection: null, inventory: [] }), /selection/);
-  assert.throws(() => summarizeAccessibleSelection({ selection: projection({
-    selectedIds: ["a"], items: [{ id: "a", visible: true, selected: true }, { id: "a", visible: true, selected: true }],
-  }), inventory: [] }), /unique/);
+  for (const items of [
+    [{ id: "a", visible: false, selected: false }, { id: "a", visible: true, selected: true }],
+    [{ id: "a", visible: true, selected: true }, { id: "a", visible: false, selected: false }],
+    [{ id: "a", visible: false, selected: false }, { id: "a", visible: false, selected: true }],
+    [{ id: "a", visible: true, selected: true }, { id: "a", visible: true, selected: false }],
+  ]) {
+    assert.throws(() => summarizeAccessibleSelection({ selection: projection({ items }), inventory: [] }), /unique/);
+  }
   assert.throws(() => summarizeAccessibleSelection({ selection: projection(), inventory: {} }), /inventory/);
 });
