@@ -94,6 +94,15 @@ class TailConcentrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "at least one microsecond"):
             summarize([], interval=0.0000001)
 
+    def test_interval_count_over_documented_limit_is_rejected_before_bucketing(self):
+        with self.assertRaisesRegex(ValueError, "interval count exceeds maximum of 10000"):
+            summarize([], end=60, interval=0.000001)
+
+    def test_reported_interval_width_matches_effective_microsecond_width(self):
+        result = summarize([], end=0.000005, interval=0.0000014)
+        self.assertEqual(result["interval_seconds"], 0.000001)
+        self.assertEqual(len(result["intervals"]), 5)
+
     def test_reversed_input_order_produces_identical_result(self):
         rows = [Observation(at(i), metrics_ms={"ack": value}) for i, value in
                 ((0, 90), (1, 20), (2, None), (3, 100))]

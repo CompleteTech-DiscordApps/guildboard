@@ -15,6 +15,10 @@ except ImportError:  # direct execution with scripts/verification on sys.path
     from t12_load_statistics import Observation, summarize_run
 
 
+# Keep the synthetic diagnostic bounded even when the requested width is tiny.
+MAX_INTERVAL_COUNT = 10_000
+
+
 def summarize_tail_concentration(
     observations: list[Observation] | tuple[Observation, ...],
     *,
@@ -32,6 +36,8 @@ def summarize_tail_concentration(
     boundary. An offer exactly at ``run_ended_at`` belongs to the final
     interval, including when the run duration is an exact multiple of the
     interval width. A late completion remains attributed to its offer time.
+    Requests needing more than 10,000 intervals are rejected to bound memory.
+    The reported interval width is the effective microsecond-resolution width.
     Missing means that the metric is absent or explicitly ``None``.
     """
     if not isinstance(metric, str) or not metric:
@@ -70,6 +76,10 @@ def summarize_tail_concentration(
         raise ValueError("interval_seconds must be at least one microsecond")
     complete_intervals, remainder = divmod(duration, width_delta)
     interval_count = max(1, complete_intervals + bool(remainder))
+    if interval_count > MAX_INTERVAL_COUNT:
+        raise ValueError(
+            f"interval count exceeds maximum of {MAX_INTERVAL_COUNT}"
+        )
     buckets = [
         {
             "index": index,
@@ -127,7 +137,7 @@ def summarize_tail_concentration(
     return {
         "metric": metric,
         "threshold_ms": float(threshold_ms),
-        "interval_seconds": width,
+        "interval_seconds": width_delta.total_seconds(),
         "run_counts": {
             key: run[key]
             for key in ("offered", "started", "completed", "not_started", "outstanding")
