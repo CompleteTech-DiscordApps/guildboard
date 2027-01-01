@@ -19,9 +19,19 @@ function readable(view) {
     counter(view.policyGeneration) && counter(view.revision);
 }
 
+// A projection may supply restrictions through prototype getters. Only an
+// absent field is optional. A getter that fails cannot confirm access.
+function matchesIfPresent(row, key, expected) {
+  try {
+    return !(key in row) || row[key] === expected;
+  } catch {
+    return false;
+  }
+}
+
 function eligible(row) {
-  return positiveFlags.every((key) => !Object.hasOwn(row, key) || row[key] === true) &&
-    negativeFlags.every((key) => !Object.hasOwn(row, key) || row[key] === false);
+  return positiveFlags.every((key) => matchesIfPresent(row, key, true)) &&
+    negativeFlags.every((key) => matchesIfPresent(row, key, false));
 }
 
 // Use current outline positions even when two objects have identical labels
@@ -35,7 +45,7 @@ function describe({ row, position }, ids) {
   return `${name} (item ${position})`;
 }
 
-function findPair(view, referenceId) {
+function findPair(view, referenceId, scope) {
   const { outline, focusId } = view;
   if (!Array.isArray(outline) || outline.length > 10_000 || !validId(focusId)) return null;
 
@@ -45,7 +55,7 @@ function findPair(view, referenceId) {
   for (const row of outline) {
     if (!record(row) || !validId(row.id) || seen.has(row.id)) return null;
     seen.add(row.id);
-    if (scopeKeys.some((key) => Object.hasOwn(row, key) && row[key] !== view[key])) return null;
+    if (!scopeKeys.every((key, i) => matchesIfPresent(row, key, scope[i]))) return null;
     if (!eligible(row)) continue;
     position++;
     if (row.id === referenceId) reference = { row, position };
@@ -65,32 +75,50 @@ function validBounds({ x, y, width, height }) {
   return validSpan(x, width) && validSpan(y, height);
 }
 
-// Distance from the later start to the earlier span's end. Add the smaller
-// term last so a large shared origin cannot round a small gap to contact.
-function remaining(start, size, later) {
-  return Math.abs(later) < size ? (start + size) - later : size - (later - start);
+// Every finite binary64 input is a multiple of 2^-1074. One extra place
+// covers half-spans. A fixed decimal scale divisible by 2^1075 keeps the
+// two rectangles exact through cancellation and rounding for speech.
+const decimalPlaces = 1075n;
+const unit = 10n ** decimalPlaces;
+const hundredth = unit / 100n;
+
+function exact(value) {
+  const [whole, fraction = ""] = Math.abs(value).toString(2).split(".");
+  const numerator = BigInt(`0b${whole}${fraction}`);
+  const scaled = numerator * (unit >> BigInt(fraction.length));
+  return value < 0 ? -scaled : scaled;
+}
+
+function boardUnits(value) {
+  return Number(`${value}e-${decimalPlaces}`);
+}
+
+function rounded(magnitude) {
+  const count = (magnitude + hundredth / 2n) / hundredth;
+  return `${count / 100n}.${String(count % 100n).padStart(2, "0")}`;
 }
 
 function axis(a, aSize, b, bSize) {
-  // Subtract starts first to avoid rounding both centres at a large origin.
-  const offset = (b - a) + (bSize - aSize) / 2;
-  // A nested interval can overlap only by its own length.
-  const intersection = a <= b
-    ? Math.min(bSize, remaining(a, aSize, b))
-    : Math.min(aSize, remaining(b, bSize, a));
-  if (!Number.isFinite(offset) || !Number.isFinite(intersection)) return null;
-  const relation = intersection < 0 ? "gap" : intersection > 0 ? "overlap" : "touching";
-  return { offset, relation, distance: Math.abs(intersection) };
+  const [startA, sizeA, startB, sizeB] = [a, aSize, b, bSize].map(exact);
+  const endA = startA + sizeA;
+  const endB = startB + sizeB;
+  const offset = startB - startA + (sizeB - sizeA) / 2n;
+  const intersection = (endA < endB ? endA : endB) - (startA > startB ? startA : startB);
+  const relation = intersection < 0n ? "gap" : intersection > 0n ? "overlap" : "touching";
+  const distance = intersection < 0n ? -intersection : intersection;
+  const values = { offset: boardUnits(offset), relation, distance: boardUnits(distance) };
+  if (!Number.isFinite(values.offset) || !Number.isFinite(values.distance)) return null;
+  return { offset, values, description: describeAxis(offset, relation, distance) };
 }
 
-function describeAxis({ offset, relation, distance }) {
-  const magnitude = Math.abs(offset);
-  const signed = offset === 0 ? "0.00" : magnitude < 0.01
-    ? `${offset < 0 ? "negative" : "positive"}, under 0.01`
-    : (offset < 0 ? "-" : "+") + magnitude.toFixed(2);
-  const edges = distance === 0 ? "touching" : distance < 0.01
+function describeAxis(offset, relation, distance) {
+  const magnitude = offset < 0n ? -offset : offset;
+  const signed = offset === 0n ? "0.00" : magnitude < hundredth
+    ? `${offset < 0n ? "negative" : "positive"}, under 0.01`
+    : (offset < 0n ? "-" : "+") + rounded(magnitude);
+  const edges = distance === 0n ? "touching" : distance < hundredth
     ? `near touch (apparent ${relation} under 0.01)`
-    : `${relation} ${distance.toFixed(2)}`;
+    : `${relation} ${rounded(distance)}`;
   return `offset ${signed}, ${edges}`;
 }
 
@@ -102,8 +130,8 @@ function compare({ reference, focus, ids }) {
   if (!x || !y) return null;
 
   const directions = [];
-  if (x.offset) directions.push(x.offset < 0 ? "left" : "right");
-  if (y.offset) directions.push(y.offset < 0 ? "above" : "below");
+  if (x.offset) directions.push(x.offset < 0n ? "left" : "right");
+  if (y.offset) directions.push(y.offset < 0n ? "above" : "below");
   const direction = directions.join(" and ") || "centres coincide";
   let position = `The focused centre is ${x.offset ? "to the " : ""}${direction}.`;
   if (!directions.length) {
@@ -115,9 +143,9 @@ function compare({ reference, focus, ids }) {
     `Reference ${describe(reference, ids)}. Focus ${describe(focus, ids)}.`,
     position,
     "Centre offsets and distances in board units, rounded to the nearest 0.01, ties away from zero.",
-    `X ${describeAxis(x)}. Y ${describeAxis(y)}.`,
+    `X ${x.description}. Y ${y.description}.`,
   ].join(" ");
-  return { status: "measured", direction, x, y, announcement };
+  return { status: "measured", direction, x: x.values, y: y.values, announcement };
 }
 
 /**
@@ -129,7 +157,8 @@ function compare({ reference, focus, ids }) {
  * guildId, boardId, lineageId, actorUserId, policyGeneration, revision,
  * authorized, focusId and an ordered outline of {id,label?,x,y,width,height}.
  * Only the caller can attest read access. Bounds are in board units, +X right
- * and +Y down. Numeric results are unrounded, from reference to focus.
+ * and +Y down. Direction and speech use the exact supplied bounds. Numeric
+ * results are the nearest Numbers to the differences from reference to focus.
  */
 export class OutlineMeasurementSession {
   #pin = null;
@@ -160,7 +189,7 @@ export class OutlineMeasurementSession {
     } else if (!pinning) return unavailable;
 
     const id = pinning ? view.focusId : previous.id;
-    const pair = findPair(view, id);
+    const pair = findPair(view, id, scope);
     if (!pair || !validBounds(pair.reference.row) || !validBounds(pair.focus.row)) return unavailable;
     const result = id === view.focusId
       ? { status: "pinned", announcement: `Pinned ${describe(pair.reference, pair.ids)}. Focus another object to compare.` }

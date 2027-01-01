@@ -103,6 +103,82 @@ test("translating both boxes far from the origin preserves small edge distances"
   }
 });
 
+test("tiny gaps and overlaps survive cancellation against a long span in either order", () => {
+  const a = box("a", -1e-12, 1e-12, 100000, 100000);
+  const b = box("b", 100000, 100000, 1, 1);
+  for (const result of [compare(a, b), compare(b, a)]) {
+    assert.equal(result.x.relation, "gap");
+    assert.equal(result.y.relation, "overlap");
+    assert.equal(result.x.distance, 1e-12);
+    assert.equal(result.y.distance, 1e-12);
+    assert.match(result.announcement, /gap under 0\.01.*overlap under 0\.01/);
+  }
+});
+
+test("edge distances preserve a rounding tie and a gap of one hundredth in either order", () => {
+  const a = box("a", -0.97, -0.01, 0.97, 100000);
+  const b = box("b", 1.125, 100000, 1, 1);
+  for (const result of [compare(a, b), compare(b, a)]) {
+    assert.equal(result.x.distance, 1.125);
+    assert.equal(result.y.distance, 0.01);
+    assert.match(result.announcement, /gap 1\.13.*gap 0\.01/);
+  }
+});
+
+test("nested spans keep a tiny centre offset and its direction in either order", () => {
+  const outer = box("outer", -50000, 0, 100000);
+  const inner = box("inner", -0.499999999999, 0, 1);
+  const forward = compare(outer, inner);
+  const reverse = compare(inner, outer);
+  assert.equal(forward.direction, "right");
+  assert.equal(reverse.direction, "left");
+  assert.equal(forward.x.offset, inner.x + 0.5);
+  assert.equal(reverse.x.offset, -forward.x.offset);
+  assert.match(forward.announcement, /X offset positive, under 0\.01/);
+  assert.match(reverse.announcement, /X offset negative, under 0\.01/);
+});
+
+test("unequal nested spans round exact centre ties away from zero in either order", () => {
+  const inner = box("inner", -0.15, 0, 0.3);
+  const outer = box("outer", -3.875, 0, 10);
+  const forward = compare(inner, outer);
+  const reverse = compare(outer, inner);
+  assert.equal(forward.x.offset, 1.125);
+  assert.equal(reverse.x.offset, -1.125);
+  assert.match(forward.announcement, /X offset \+1\.13, overlap 0\.30/);
+  assert.match(reverse.announcement, /X offset -1\.13, overlap 0\.30/);
+});
+
+test("speech distinguishes values just below a tie or a hundredth even when Numbers round up", () => {
+  const a = box("a", 2 ** -60, 2 ** -61, 1, 1);
+  const b = box("b", 2.125, 0.01, 1, 1);
+  for (const result of [compare(a, b), compare(b, a)]) {
+    assert.equal(result.x.distance, 1.125);
+    assert.equal(Math.abs(result.y.offset), 0.01);
+    assert.match(result.announcement, /X offset [+-]2\.12, gap 1\.12.*Y offset \w+, under 0\.01/);
+  }
+});
+
+test("halving the smallest span difference still gives a direction for speech", () => {
+  const a = box("a", 0, 0, Number.MIN_VALUE);
+  const b = box("b", 0, 0, 2 * Number.MIN_VALUE);
+  const forward = compare(a, b);
+  const reverse = compare(b, a);
+  assert.equal(forward.direction, "right");
+  assert.equal(reverse.direction, "left");
+  assert.match(forward.announcement, /X offset positive, under 0\.01/);
+  assert.match(reverse.announcement, /X offset negative, under 0\.01/);
+});
+
+test("finite centre offsets survive an overflowing difference between starts", () => {
+  const span = 2 ** 1023;
+  const a = box("a", -span, 0, span);
+  const b = box("b", span, 0, span / 2);
+  const expected = { offset: 1.75 * span, relation: "gap", distance: span };
+  assert.deepEqual(compare(a, b).x, expected);
+  assert.deepEqual(compare(b, a).x, { ...expected, offset: -expected.offset });
+});
+
 test("report small separations and signed offsets before rounding can hide their signs", () => {
   for (const [x, relation] of [[0.001, "gap"], [-0.001, "overlap"]]) {
     const result = compare(left, box("near", x, -0.001));
@@ -176,6 +252,47 @@ test("uncertain row access withdraws either endpoint before reading its content"
     assert.deepEqual(session.pin(view(left, { outline: [restricted] })), unavailable);
     assertWithdrawn({ outline: [restricted, right] });
     assertWithdrawn({ outline: [left, { ...right, ...change }] });
+  }
+});
+
+test("a computed read denial withdraws the reference before reading its label or bounds", () => {
+  let allowed = true;
+  const reads = [];
+  class Row {
+    get readable() { return allowed; }
+    get label() { reads.push("label"); return "Alpha"; }
+    get x() { reads.push("x"); return left.x; }
+  }
+  const row = Object.assign(new Row(), { id: left.id, y: 0, width: 10, height: 10 });
+  const outline = [row, right];
+  const session = new OutlineMeasurementSession();
+  assert.match(session.pin(view(row, { outline })).announcement, /Pinned Alpha/);
+  reads.length = 0;
+  allowed = false;
+  assert.deepEqual(session.measure(view(right, { outline, revision: "10" })), unavailable);
+  assert.deepEqual(reads, []);
+  allowed = true;
+  assert.equal(session.measure(view(right, { outline, revision: "11" })).status, "idle");
+});
+
+test("inherited restrictions and uncertain flags apply to either endpoint and to item positions", () => {
+  for (const flags of [
+    { hidden: true }, { available: undefined }, { get visible() { throw new Error(); } },
+  ]) {
+    const restricted = Object.assign(Object.create(flags), middle);
+    assertWithdrawn({ outline: [left, restricted], focusId: middle.id });
+    const session = new OutlineMeasurementSession();
+    assert.deepEqual(session.pin(view(restricted, { outline: [restricted] })), unavailable);
+    const rows = [restricted, left, right];
+    assert.match(session.pin(view(left, { outline: rows })).announcement, /item 1/);
+    assert.match(session.measure(view(right, { outline: rows })).announcement, /item 1.*item 2/);
+  }
+});
+
+test("inherited scope mismatches also discard the pin", () => {
+  for (const scope of [{ get boardId() { return "other"; } }, { policyGeneration: "1" }]) {
+    assertWithdrawn({ outline: [Object.assign(Object.create(scope), left), right] });
+    assertWithdrawn({ outline: [left, Object.assign(Object.create(scope), right)] });
   }
 });
 
