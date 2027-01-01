@@ -1,5 +1,9 @@
 export interface FixtureSqlResultDrainOptions {
-  /** Ordered result sets; each row is copied and frozen when the fixture is created. */
+  /**
+   * Ordered result sets with frozen rows. Each connection snapshots primitives,
+   * Buffer and Uint8Array bytes, and nested arrays and plain objects with data
+   * properties. Unsupported cells and accessors throw TypeError at construction.
+   */
   readonly resultSets: readonly (readonly (readonly unknown[])[])[];
   /** One-based transition attempt that fails before entering the next result set. */
   readonly failAdvanceAt?: number;

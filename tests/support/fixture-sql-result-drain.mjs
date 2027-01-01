@@ -2,6 +2,41 @@ const MAX_RESULT_SETS = 32;
 const MAX_ROWS_PER_SET = 256;
 const MAX_CELLS_PER_ROW = 64;
 
+function copyResultValue(value, copies) {
+  if (typeof value === "function") throw new TypeError("Unsupported fixture result cell");
+  if (value === null || typeof value !== "object") return value;
+  if (copies.has(value)) return copies.get(value);
+
+  const prototype = Object.getPrototypeOf(value);
+  if (
+    ArrayBuffer.isView(value) &&
+    (prototype === Buffer.prototype || prototype === Uint8Array.prototype)
+  ) {
+    // Give even a small pooled Buffer its own backing storage.
+    const bytes = new Uint8Array(value);
+    const copy = Buffer.isBuffer(value) ? Buffer.from(bytes.buffer) : bytes;
+    copies.set(value, copy);
+    return copy;
+  }
+
+  const isArray = Array.isArray(value);
+  const isPlain = isArray
+    ? prototype === Array.prototype
+    : prototype === Object.prototype || prototype === null;
+  if (!isPlain) throw new TypeError("Unsupported fixture result cell");
+
+  // Register before descending so shared references and cycles stay local to this connection.
+  const copy = isArray ? [] : Object.create(prototype);
+  copies.set(value, copy);
+  for (const key of Reflect.ownKeys(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!Object.hasOwn(descriptor, "value")) throw new TypeError("Unsupported fixture result cell");
+    descriptor.value = copyResultValue(descriptor.value, copies);
+    Object.defineProperty(copy, key, descriptor);
+  }
+  return copy;
+}
+
 function validateResultSets(resultSets) {
   if (
     !Array.isArray(resultSets) ||
@@ -10,6 +45,7 @@ function validateResultSets(resultSets) {
   ) {
     throw new TypeError("Fixture needs 1 to 32 result sets");
   }
+  const copies = new WeakMap();
   // Validate every index, since a skipped row would look like end of results.
   return Array.from({ length: resultSets.length }, (_, setIndex) => {
     const rows = resultSets[setIndex];
@@ -22,7 +58,7 @@ function validateResultSets(resultSets) {
         if (!Array.isArray(row) || row.length > MAX_CELLS_PER_ROW) {
           throw new TypeError("Invalid fixture result row");
         }
-        return Object.freeze([...row]);
+        return Object.freeze(copyResultValue(row, copies));
       }),
     );
   });
