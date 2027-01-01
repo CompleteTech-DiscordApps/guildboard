@@ -23,6 +23,14 @@ async function readCurrent(client, driver) {
   return result;
 }
 
+function viewsAfterShrink() {
+  const buffer = new ArrayBuffer(4, { maxByteLength: 8 });
+  const fixed = new Uint8Array(buffer, 2, 2);
+  const tracking = new Uint8Array(buffer, 2);
+  buffer.resize(2);
+  return { outOfBounds: fixed, empty: tracking };
+}
+
 test("two reads on one client can finish in reverse order across a selection change", async () => {
   const { createClient, driver } = createClipboardLatency();
   const client = createClient();
@@ -225,6 +233,40 @@ test("invalid inputs preserve the queue and the clipboard port's configured limi
   driver.resolve(paste.handle);
   await write;
   assert.deepEqual(await read, bytes(1, 2));
+});
+
+test("writes reject out-of-bounds views before queuing but accept empty views", async () => {
+  const { createClient, driver } = createClipboardLatency();
+  const client = createClient();
+  const { outOfBounds, empty } = viewsAfterShrink();
+  assert.throws(() => client.write(TEXT, outOfBounds), TypeError);
+  assert.deepEqual(driver.pending(), []);
+
+  const write = client.write(TEXT, empty);
+  assert.equal(driver.resolve(driver.pending()[0].handle), true);
+  await write;
+  assert.deepEqual(await readCurrent(client, driver), bytes());
+});
+
+test("out-of-bounds read bytes preserve the pending handle and previous value", async () => {
+  const { createClient, driver } = createClipboardLatency();
+  const client = createClient();
+  const { outOfBounds, empty } = viewsAfterShrink();
+  const seed = client.write(TEXT, bytes(9));
+  driver.resolve(driver.pending()[0].handle);
+  await seed;
+
+  const read = client.read(TEXT);
+  const [pending] = driver.pending();
+  assert.throws(() => driver.resolve(pending.handle, outOfBounds), TypeError);
+  assert.deepEqual(driver.pending(), [pending]);
+  assert.equal(driver.resolve(pending.handle), true);
+  assert.deepEqual(await read, bytes(9));
+  assert.deepEqual(await readCurrent(client, driver), bytes(9));
+
+  const next = client.read(TEXT);
+  assert.equal(driver.resolve(driver.pending()[0].handle, empty), true);
+  assert.deepEqual(await next, bytes());
 });
 
 test("snapshots use the supplied byte range even if iteration would transform it", async () => {

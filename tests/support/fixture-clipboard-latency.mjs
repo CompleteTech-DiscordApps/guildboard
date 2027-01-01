@@ -5,6 +5,8 @@ import { ClipboardPortError, createClipboardPort } from "./clipboard-port.mjs";
 // can then use Uint8Array.from without invoking a caller's custom iterator.
 function byteView(data) {
   if (!isUint8Array(data)) throw new TypeError("Clipboard data must be a Uint8Array");
+  // Validate before reading the range. An out-of-bounds view reports zero offset and length.
+  Uint8Array.prototype.values.call(data);
   const field = (key) => Reflect.get(Uint8Array.prototype, key, data);
   return new Uint8Array(field("buffer"), field("byteOffset"), field("byteLength"));
 }
