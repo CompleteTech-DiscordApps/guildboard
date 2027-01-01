@@ -16,17 +16,25 @@ function positiveBounds(value, label) {
     || !Number.isFinite(x + width) || !Number.isFinite(y + height)) {
     throw new TypeError(`${label} must have finite positive dimensions`);
   }
-  return { left: x, top: y, right: x + width, bottom: y + height };
+  return { left: x, top: y, right: x + width, bottom: y + height, width, height };
 }
 
-function regionAt(x, y, view) {
-  const column = Math.min(2, Math.floor(((x - view.left) / (view.right - view.left)) * 3));
-  const row = Math.min(2, Math.floor(((y - view.top) / (view.bottom - view.top)) * 3));
-  return REGIONS[row * 3 + column];
+function gridEdges(origin, size) {
+  const step = size / 3;
+  return [origin, origin + step, origin + 2 * step, origin + size];
 }
 
-function overlaps(a, b, c, d, left, top, right, bottom) {
-  return Math.min(c, right) > Math.max(a, left) && Math.min(d, bottom) > Math.max(b, top);
+function cellIndex(position, edges) {
+  return position < edges[1] ? 0 : position < edges[2] ? 1 : 2;
+}
+
+function midpoint(start, end) {
+  const sum = start + end;
+  return Number.isFinite(sum) ? sum / 2 : start / 2 + end / 2;
+}
+
+function overlaps(start, end, cellStart, cellEnd) {
+  return Math.min(end, cellEnd) > Math.max(start, cellStart);
 }
 
 function withdrawn() {
@@ -51,7 +59,7 @@ function withdrawn() {
  * cell containing its clipped center, while spanning separately lists every
  * cell it overlaps. Internal grid-line ties go right or below; outer maximum
  * edges belong to the last column/row. Selected-region items sort by clipped
- * center from top to bottom, then left to right, then ID in code-point order.
+ * center from top to bottom, then left to right, then ID in UTF-16 code unit order.
  */
 export function summarizeAccessibleGrid({ viewport, objects, region, readAccess } = {}) {
   if (readAccess !== true) return withdrawn();
@@ -61,6 +69,9 @@ export function summarizeAccessibleGrid({ viewport, objects, region, readAccess 
     throw new TypeError("region must be a labelled grid region");
   }
 
+  // Share the same rounded edges between center assignment and neighboring cells.
+  const xEdges = gridEdges(view.left, view.width);
+  const yEdges = gridEdges(view.top, view.height);
   const counts = Object.fromEntries(REGIONS.map(({ id }) => [id, 0]));
   const seen = new Set();
   const placements = [];
@@ -78,20 +89,17 @@ export function summarizeAccessibleGrid({ viewport, objects, region, readAccess 
     const bottom = Math.min(box.bottom, view.bottom);
     if (right <= left || bottom <= top) continue;
 
-    const center = { x: (left + right) / 2, y: (top + bottom) / 2 };
-    const home = regionAt(center.x, center.y, view);
+    const center = { x: midpoint(left, right), y: midpoint(top, bottom) };
+    const home = REGIONS[cellIndex(center.y, yEdges) * 3 + cellIndex(center.x, xEdges)];
     counts[home.id]++;
-    const cellWidth = (view.right - view.left) / 3;
-    const cellHeight = (view.bottom - view.top) / 3;
     const covered = [];
-    for (const cell of REGIONS) {
-      const column = REGIONS.indexOf(cell) % 3;
-      const row = Math.floor(REGIONS.indexOf(cell) / 3);
-      const cellLeft = view.left + column * cellWidth;
-      const cellTop = view.top + row * cellHeight;
-      const cellRight = column === 2 ? view.right : cellLeft + cellWidth;
-      const cellBottom = row === 2 ? view.bottom : cellTop + cellHeight;
-      if (overlaps(left, top, right, bottom, cellLeft, cellTop, cellRight, cellBottom)) covered.push(cell.id);
+    for (const [index, cell] of REGIONS.entries()) {
+      const column = index % 3;
+      const row = Math.floor(index / 3);
+      if (overlaps(left, right, xEdges[column], xEdges[column + 1])
+        && overlaps(top, bottom, yEdges[row], yEdges[row + 1])) {
+        covered.push(cell.id);
+      }
     }
     const label = typeof raw.label === "string" && raw.label.trim() ? raw.label : "Object";
     placements.push({ id: raw.id, label, center, home: home.id, covered });
@@ -101,7 +109,7 @@ export function summarizeAccessibleGrid({ viewport, objects, region, readAccess 
   const total = placements.length;
   const countSummary = total === 0
     ? `No readable objects are visible. ${regionCounts.map(({ label, count }) => `${label}: ${count}`).join("; ")}.`
-    : `${total} readable ${total === 1 ? "object" : "objects"} are visible. ${regionCounts.map(({ label, count }) => `${label}: ${count}`).join("; ")}.`;
+    : `${total} readable ${total === 1 ? "object is" : "objects are"} visible. ${regionCounts.map(({ label, count }) => `${label}: ${count}`).join("; ")}.`;
   const selected = regionCounts.find(({ id }) => id === region) ?? null;
   const selectedObjects = region === undefined ? [] : placements
     .filter(({ home }) => home === region)
@@ -111,8 +119,8 @@ export function summarizeAccessibleGrid({ viewport, objects, region, readAccess 
   const spanning = placements.filter(({ covered }) => covered.length > 1)
     .map(({ id, label, covered }) => ({ id, label, regions: covered }));
   const selectedText = selected === null ? "" : selectedObjects.length === 0
-    ? ` No readable objects are in ${selected.label}.`
-    : ` In ${selected.label}, objects are ordered top to bottom, then left to right; objects at the same position use stable ID order: ${selectedObjects.map(({ label }) => label).join("; ")}.`;
+    ? ` No readable objects are centered in ${selected.label}.`
+    : ` Objects centered in ${selected.label} are ordered top to bottom, then left to right. Objects at the same position use stable ID order. ${selectedObjects.map(({ label }) => label).join("; ")}.`;
   const spanningText = spanning.length === 0 ? "" : ` ${spanning.length} ${spanning.length === 1 ? "object spans" : "objects span"} multiple regions; each is counted once by its clipped center.`;
 
   return {

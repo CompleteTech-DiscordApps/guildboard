@@ -65,12 +65,29 @@ test("reports every spanned cell without counting a large object more than once"
   assert.equal(result.regions.reduce((sum, cell) => sum + cell.count, 0), 1);
   assert.equal(result.spanning.length, 1);
   assert.equal(result.spanning[0].id, "wide");
+  assert.match(result.summary, /objects centered in Center/i);
   assert.match(result.summary, /counted once by its clipped center/i);
   assert.deepEqual(result.spanning[0].regions, [
     "top-left", "top-center", "top-right",
     "middle-left", "center", "middle-right",
     "bottom-left", "bottom-center", "bottom-right",
   ]);
+});
+
+test("distinguishes a covered region from one containing an object center", () => {
+  const result = summarizeAccessibleGrid({
+    viewport: viewport(),
+    region: "top-left",
+    objects: [item("full", 0, 0, 90, 90)],
+  });
+
+  assert.equal(result.selectedRegion.count, 0);
+  assert.deepEqual(result.objects, []);
+  assert.equal(count(result, "center"), 1);
+  assert.equal(result.regions.reduce((sum, cell) => sum + cell.count, 0), 1);
+  assert.ok(result.spanning[0].regions.includes("top-left"));
+  assert.match(result.summary, /No readable objects are centered in Top left\./);
+  assert.match(result.summary, /1 readable object is visible\./);
 });
 
 test("uses panned and zoomed viewport bounds with negative scene coordinates", () => {
@@ -131,6 +148,47 @@ test("uses the visible intersection center and assigns grid-line ties right and 
   assert.equal(count(result, "bottom-right"), 1);
   assert.deepEqual(result.objects.map((entry) => entry.id), ["partly-visible"]);
   assert.deepEqual(result.objects[0].center, { x: 10, y: 45 });
+});
+
+test("assigns ties on both translated grid lines to the right and below", () => {
+  const result = summarizeAccessibleGrid({
+    viewport: viewport(38.3, 38.3),
+    region: "center",
+    objects: [item("first", 67.3, 67.3, 2, 2), item("second", 97.3, 97.3, 2, 2)],
+  });
+
+  assert.equal(count(result, "top-left"), 0);
+  assert.equal(count(result, "center"), 1);
+  assert.equal(count(result, "bottom-right"), 1);
+  assert.deepEqual(result.objects.map(({ id }) => id), ["first"]);
+});
+
+test("starting at the second column or row boundary does not span the preceding cell", () => {
+  const cut = -100 + 2 * (100 / 3);
+  const horizontal = summarizeAccessibleGrid({
+    viewport: viewport(-100, 0, 100, 90),
+    objects: [item("right", cut, 1, 5, 2)],
+  });
+  const vertical = summarizeAccessibleGrid({
+    viewport: viewport(0, -100, 90, 100),
+    objects: [item("bottom", 1, cut, 2, 5)],
+  });
+
+  assert.equal(count(horizontal, "top-right"), 1);
+  assert.equal(count(vertical, "bottom-left"), 1);
+  assert.deepEqual(horizontal.spanning, []);
+  assert.deepEqual(vertical.spanning, []);
+});
+
+test("keeps clipped centers finite when the sum of two edges overflows", () => {
+  const result = summarizeAccessibleGrid({
+    viewport: viewport(1e308, -1e308, 6e307, 6e307),
+    region: "top-left",
+    objects: [item("large", 1e308, -1e308, 1e307, 1e307)],
+  });
+
+  assert.equal(count(result, "top-left"), 1);
+  assert.deepEqual(result.objects[0].center, { x: 1.05e308, y: -9.5e307 });
 });
 
 test("read withdrawal removes protected names and contents from the entire result", () => {
