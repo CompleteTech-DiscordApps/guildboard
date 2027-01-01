@@ -18,7 +18,8 @@ function isRecord(value) {
 function validateIdentity(identity, name) {
   if (!isRecord(identity) || typeof identity.board !== 'string' ||
       identity.board.length === 0 || identity.board.length > MAX_ID_LENGTH ||
-      !(typeof identity.load === 'string' || Number.isSafeInteger(identity.load))) {
+      !((typeof identity.load === 'string' && identity.load.length > 0 &&
+         identity.load.length <= MAX_ID_LENGTH) || Number.isSafeInteger(identity.load))) {
     throw new TypeError(`${name} must contain a bounded board and load identity`);
   }
 }

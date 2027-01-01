@@ -135,3 +135,17 @@ test('rejects unbounded, malformed and unordered observation traces', () => {
   assert.throws(() => auditViewerTransientEdits({current, frames: [frame(1, {role: 'guest'})]}), /role/);
   assert.throws(() => auditViewerTransientEdits({current, frames: [frame(2), frame(1)]}), /increasing/);
 });
+
+test('bounds string load identities in current and all frames', () => {
+  for (const load of ['x', 'x'.repeat(128)]) {
+    const identity = {board: current.board, load};
+    const preview = auditViewerTransientEdits({current: identity, frames: [frame(1, {load})]});
+    assert.equal(preview.current.load, load);
+    assert.equal(preview.frames[0].load, load);
+  }
+  for (const load of ['', 'x'.repeat(129)]) {
+    assert.throws(() => auditViewerTransientEdits({current: {...current, load}, frames: []}), /bounded board and load/);
+    assert.throws(() => auditViewerTransientEdits({current, frames: [frame(1, {load})]}), /bounded board and load/);
+    assert.throws(() => auditViewerTransientEdits({current, frames: [frame(1, {board: 'stale', load})]}), /bounded board and load/);
+  }
+});
