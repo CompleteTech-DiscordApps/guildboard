@@ -128,6 +128,40 @@ test("preserves duplicate labels as separate rows and escapes synthetic label te
   assert.equal(cells(rows(view)[1])[0].children.length, 0);
 });
 
+test("keeps a later numbered label distinct in row headers and the spoken summary", () => {
+  const view = fixture({
+    swatches: [
+      sample({ id: "a", label: "Object" }),
+      sample({ id: "b", label: "Object", opacity: 0.4 }),
+      sample({ id: "c", label: "Object (2)" }),
+    ],
+  });
+  assert.deepEqual(rows(view).map((row) => cells(row)[0].textContent), ["Object", "Object (3)", "Object (2)"]);
+  assert.equal(view.comparison.summary.textContent, [
+    "Reference: Object.",
+    "Object (3): opacity-only difference from the reference.",
+    "Object (2): same foreground, fill, and opacity as the reference.",
+  ].join(" "));
+});
+
+test("uses the first free suffix across readable labels and earlier generated names", () => {
+  const view = fixture({
+    swatches: [
+      sample({ id: "a", label: "Shape (2)" }),
+      sample({ id: "b", label: "Shape" }),
+      sample({ id: "c", label: "Shape (3)", readable: false }),
+      sample({ id: "d", label: " Shape " }),
+      sample({ id: "e", label: "Shape" }),
+      sample({ id: "f", label: "Shape (4)" }),
+      sample({ id: "g", label: "Shape (2)" }),
+      sample({ id: "h", label: "Shape (2) (2)" }),
+    ],
+  });
+  assert.deepEqual(rows(view).map((row) => cells(row)[0].textContent), [
+    "Shape (2)", "Shape", "Shape (3)", "Shape (5)", "Shape (4)", "Shape (2) (3)", "Shape (2) (2)",
+  ]);
+});
+
 test("omits inaccessible objects and clears all prior rows and text after access or scope loss", () => {
   const view = fixture({
     scope: "board-1",

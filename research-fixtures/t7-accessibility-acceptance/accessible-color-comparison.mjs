@@ -84,11 +84,21 @@ function difference(reference, current) {
 }
 
 function uniqueLabels(swatches) {
-  const counts = new Map();
-  return swatches.map((swatch) => {
-    const count = (counts.get(swatch.label) ?? 0) + 1;
-    counts.set(swatch.label, count);
-    return count === 1 ? swatch.label : `${swatch.label} (${count})`;
+  const reserved = new Set(swatches.map(({ label }) => label));
+  const seen = new Set();
+  return swatches.map(({ label }) => {
+    if (!seen.has(label)) {
+      seen.add(label);
+      return label;
+    }
+    let suffix = 2;
+    let candidate;
+    do {
+      candidate = `${label} (${suffix})`;
+      suffix += 1;
+    } while (reserved.has(candidate));
+    reserved.add(candidate);
+    return candidate;
   });
 }
 
