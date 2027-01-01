@@ -1,10 +1,17 @@
 """Exercise the restore launcher against temporary suites, without real backups."""
 
+from contextlib import ExitStack, redirect_stdout
+import io
+import os
 from pathlib import Path
+import runpy
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -136,6 +143,56 @@ class RestoreLauncherTests(unittest.TestCase):
         self.assertIn(f"INTERRUPTED {SUITES[0]} tests=1", output)
         self.assertIn("suites=7 passed=6 failed=0 incomplete=1", output)
 
+    def test_repeated_case_cannot_cover_an_unrun_failure(self):
+        self.replace(0, PASSING + """
+    def test_second(self):
+        self.fail()
+
+class RepeatFirst(unittest.TestSuite):
+    def run(self, result):
+        first, _ = self
+        first(result)
+        first(result)
+        return result
+
+def load_tests(loader, tests, pattern):
+    return RepeatFirst(loader.loadTestsFromTestCase(Mini))
+""")
+        output = self.launch()
+        self.assertIn(f"INTERRUPTED {SUITES[0]} tests=2 discovered=2 successes=2", output)
+        self.assertIn("suites=7 passed=6 failed=0 incomplete=1", output)
+
+    def test_success_must_belong_to_the_started_case(self):
+        self.replace(0, PASSING + """
+    def test_second(self):
+        pass
+
+    def run(self, result):
+        result.startTest(self)
+        if self._testMethodName == "test_isolated":
+            result.addSuccess(self)
+            result.addSuccess(self)
+        result.stopTest(self)
+""")
+        self.replace(1, PASSING + """
+    def run(self, result):
+        result.startTest(self)
+        result.addSuccess(Mini(self._testMethodName))
+        result.stopTest(self)
+""")
+        self.replace(2, PASSING + """
+    def run(self, result):
+        replacement = Mini(self._testMethodName)
+        result.startTest(replacement)
+        result.addSuccess(replacement)
+        result.stopTest(replacement)
+""")
+        output = self.launch()
+        self.assertIn(f"INTERRUPTED {SUITES[0]} tests=2 discovered=2 successes=2", output)
+        for name in SUITES[1:3]:
+            self.assertIn(f"INTERRUPTED {name} tests=1 discovered=1 successes=1", output)
+        self.assertIn("suites=7 passed=4 failed=0 incomplete=3", output)
+
     def test_expected_failures_and_unexpected_successes_cannot_pass(self):
         for index, body in enumerate(("self.fail()", "pass")):
             self.replace(index, PASSING + f"""
@@ -164,6 +221,85 @@ class RestoreLauncherTests(unittest.TestCase):
         self.assertIn(f"TIMEOUT {SUITES[1]} tests=unknown", output)
         self.assertIn(f"FAIL {SUITES[2]} tests=2", output)
         self.assertIn("suites=7 passed=4 failed=1 incomplete=2", output)
+
+    @unittest.skipUnless(os.name == "posix", "requires POSIX cancellation and waitpid")
+    def test_cancellation_during_launch_and_wait_reaps_only_the_owned_worker(self):
+        main = runpy.run_path(str(ROOT / LAUNCHER))["main"]
+        sentinel = self.root / "unrelated"
+        sentinel.write_bytes(b"keep")
+        self.replace(1, "from pathlib import Path\nPath('next').touch()\n")
+        popen = subprocess.Popen
+
+        # Protect the test runner and clean up even if the launcher regresses.
+        def unhandled(signum, frame):
+            self.fail(f"unhandled signal {signum}")
+
+        def reap(child):
+            if child.poll() is None:
+                child.kill()
+            child.wait(timeout=2)
+            child.stdout.close()
+
+        for phase, sig in (
+            ("launch", signal.SIGTERM), ("wait", signal.SIGTERM), ("wait", signal.SIGINT),
+            ("wait", signal.SIGHUP), ("wait", signal.SIGQUIT),
+        ):
+            with self.subTest(phase=phase, sig=sig), ExitStack() as cleanup:
+                self.replace(0, f"""
+import os, signal, time
+from pathlib import Path
+
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+if {phase == "wait"} and os.getppid() == {os.getpid()}:
+    os.kill({os.getpid()}, {int(sig)})
+time.sleep(5)
+Path("late").touch()
+""")
+                workers = []
+
+                def spawn(*args, **kwargs):
+                    child = popen(*args, **kwargs)
+                    cleanup.callback(reap, child)
+                    workers.append(child)
+                    if phase == "launch":
+                        signal.raise_signal(sig)
+                    return child
+
+                previous = signal.signal(sig, unhandled)
+                cleanup.callback(signal.signal, sig, previous)
+                output = io.StringIO()
+                with patch.object(subprocess, "Popen", spawn), redirect_stdout(output):
+                    start = time.monotonic()
+                    code = main(["--root", str(self.root)])
+                self.assertLess(time.monotonic() - start, 3)
+                self.assertNotEqual(code, 0)
+                self.assertIs(signal.getsignal(sig), unhandled)
+                self.assertIn(f"INTERRUPTED {SUITES[0]} tests=unknown", output.getvalue())
+                self.assertIn("suites=7 passed=0 failed=0 incomplete=7", output.getvalue())
+                self.assertEqual(len(workers), 1)
+                # Check before poll() or wait() could reap the worker for the launcher.
+                with self.assertRaises(ChildProcessError):
+                    os.waitpid(workers[0].pid, os.WNOHANG)
+                self.assertFalse((self.root / "late").exists())
+                self.assertFalse((self.root / "next").exists())
+                self.assertEqual(sentinel.read_bytes(), b"keep")
+
+    def test_uncertain_cleanup_stops_the_inventory(self):
+        main = runpy.run_path(str(ROOT / LAUNCHER))["main"]
+        output = io.StringIO()
+        with patch.object(subprocess, "Popen") as spawn, redirect_stdout(output):
+            worker = spawn.return_value
+            worker.__enter__.return_value = worker
+            worker.returncode = None
+            worker.communicate.side_effect = OSError("lost report pipe")
+            worker.wait.side_effect = subprocess.TimeoutExpired("worker", 1)
+            code = main(["--root", str(self.root)])
+        self.assertNotEqual(code, 0)
+        self.assertIn(f"CLEANUP_ERROR {SUITES[0]} tests=unknown", output.getvalue())
+        spawn.assert_called_once()
+        worker.kill.assert_called_once()
+        worker.wait.assert_called_once()
+        self.assertTrue(0 < worker.wait.call_args.kwargs["timeout"] <= 2)
 
     def test_invalid_deadlines_are_rejected_before_import(self):
         self.replace(0, "from pathlib import Path\nPath('started').touch()\n")

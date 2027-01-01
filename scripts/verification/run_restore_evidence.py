@@ -3,12 +3,16 @@
 
 import argparse
 from collections import Counter
+from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 import importlib.util
 import json
+import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
+import time
 import unittest
 
 
@@ -23,6 +27,11 @@ SUITES = (
     "test_t11_restore_repeatability.py",
 )
 MAX_SECONDS = 30
+POLL_SECONDS = 0.05
+REAP_SECONDS = 1
+CANCEL_SIGNALS = (signal.SIGINT, signal.SIGTERM)
+if os.name == "posix":
+    CANCEL_SIGNALS += (signal.SIGHUP, signal.SIGQUIT)
 
 
 @dataclass(frozen=True)
@@ -44,13 +53,41 @@ class Result:
                         if key != "status")
 
 
+def iter_cases(suite):
+    for item in suite:
+        if isinstance(item, unittest.BaseTestSuite):
+            yield from iter_cases(item)
+        else:
+            yield item
+
+
 class CountingResult(unittest.TestResult):
-    # testsRun counts starts, including skips and tests without a final outcome.
-    successes = 0
+    def __init__(self, cases):
+        super().__init__()
+        # Each discovered ID can start once, and only its original instance qualifies.
+        self._pending = {case.id(): case for case in cases}
+        self._current = None
+        self._matched = 0
+        self.successes = 0
+
+    def startTest(self, test):
+        super().startTest(test)
+        expected = self._pending.pop(test.id(), None)
+        self._current = test if expected is test else None
+
+    def stopTest(self, test):
+        self._current = None
+        super().stopTest(test)
 
     def addSuccess(self, test):
         super().addSuccess(test)
         self.successes += 1
+        if self._current is not None and test is self._current:
+            self._matched += 1
+            self._current = None
+
+    def complete(self, discovered):
+        return not self.shouldStop and self.testsRun == self.successes == self._matched == discovered
 
 
 def measure(name: str) -> Result:
@@ -67,7 +104,11 @@ def measure(name: str) -> Result:
         suite = loader.loadTestsFromModule(module)
         if loader.errors:
             return Result("LOAD_ERROR")
-        discovered = suite.countTestCases()
+        cases = list(iter_cases(suite))
+        discovered = len(cases)
+        if discovered != suite.countTestCases():
+            return Result("LOAD_ERROR")
+        result = CountingResult(cases)
     except unittest.SkipTest:
         return Result("SKIPPED", skipped=1)
     except Exception:
@@ -75,7 +116,6 @@ def measure(name: str) -> Result:
     if not discovered:
         return Result("EMPTY")
 
-    result = CountingResult()
     suite.run(result)
     if not result.wasSuccessful():
         status = "FAIL"
@@ -83,7 +123,7 @@ def measure(name: str) -> Result:
         status = "SKIPPED"
     elif result.expectedFailures:
         status = "EXPECTED_FAILURE"
-    elif result.shouldStop or result.testsRun != discovered or result.successes != discovered:
+    elif not result.complete(discovered):
         status = "INTERRUPTED"
     else:
         status = "PASS"
@@ -108,24 +148,62 @@ os.write(report, json.dumps(asdict(measure(sys.argv[2]))).encode())
 """
 
 
-def run_suite(root: Path, name: str, timeout: float) -> Result:
+class Cancellation:
+    requested = False
+
+    def request(self, signum, frame):
+        # Never raise between creating a worker and storing its handle, or during reap.
+        self.requested = True
+
+
+def wait_for_report(child: subprocess.Popen, timeout: float, cancellation: Cancellation) -> bytes | None:
+    """Use short waits so cancellation is observed without resetting the suite deadline."""
+    deadline = time.monotonic() + timeout
+    while not cancellation.requested:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            output, _ = child.communicate(timeout=min(remaining, POLL_SECONDS))
+            return output
+        except subprocess.TimeoutExpired:
+            continue
+    return None
+
+
+def run_suite(root: Path, name: str, timeout: float, cancellation: Cancellation) -> Result:
     path = root / "tests/verification" / name
     try:
         if not path.is_file() or path.resolve() != path:
             return Result("MISSING")
-        child = subprocess.run(
+        if cancellation.requested:
+            return Result("INTERRUPTED", tests=None)
+        child = subprocess.Popen(
             [sys.executable, "-I", "-B", "-c", _CHILD, str(HERE.parent), name],
             cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, timeout=timeout, check=False,
+            stderr=subprocess.DEVNULL,
         )
-    except subprocess.TimeoutExpired:
-        return Result("TIMEOUT", tests=None)
     except OSError:
         return Result("UNAVAILABLE", tests=None)
+    # Popen's context manager can wait indefinitely on exit. Bound cleanup
+    # explicitly, including for a fixture that ignores termination signals.
+    with child.stdout:
+        try:
+            output = wait_for_report(child, timeout, cancellation)
+        except OSError:
+            return Result("UNAVAILABLE", tests=None)
+        finally:
+            if child.returncode is None:
+                child.kill()
+                child.wait(timeout=REAP_SECONDS)
+    if cancellation.requested:
+        return Result("INTERRUPTED", tests=None)
+    if output is None:
+        return Result("TIMEOUT", tests=None)
     if child.returncode:
         return Result("INTERRUPTED", tests=None)
     try:
-        return Result(**json.loads(child.stdout))
+        return Result(**json.loads(output))
     except (ValueError, TypeError):
         # A zero process exit alone does not establish test completion.
         return Result("INTERRUPTED", tests=None)
@@ -143,15 +221,28 @@ def main(argv=None) -> int:
     root = args.root.resolve()
     print("T11 offline fixtures only. Recoverability remains unproven.")
     counts = Counter()
-    for name in SUITES:
-        result = run_suite(root, name, args.timeout)
-        counts[result.status] += 1
-        print(result.status, name, result.counts(), flush=True)
+    cancellation = Cancellation()
+    with ExitStack() as handlers:
+        for sig in CANCEL_SIGNALS:
+            previous = signal.signal(sig, cancellation.request)
+            handlers.callback(signal.signal, sig, previous)
+        for name in SUITES:
+            if cancellation.requested:
+                break
+            try:
+                result = run_suite(root, name, args.timeout, cancellation)
+            except (OSError, subprocess.TimeoutExpired):
+                # Do not start another worker if cleanup could not be confirmed.
+                result = Result("CLEANUP_ERROR", tests=None)
+            counts[result.status] += 1
+            print(result.status, name, result.counts(), flush=True)
+            if result.status == "CLEANUP_ERROR":
+                break
 
     passed, failed = counts["PASS"], counts["FAIL"]
     incomplete = len(SUITES) - passed - failed
     print(f"suites={len(SUITES)} passed={passed} failed={failed} incomplete={incomplete}")
-    return 0 if SUITES and passed == len(SUITES) else 1
+    return 0 if SUITES and passed == len(SUITES) and not cancellation.requested else 1
 
 
 if __name__ == "__main__":
