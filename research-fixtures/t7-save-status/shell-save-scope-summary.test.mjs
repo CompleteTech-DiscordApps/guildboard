@@ -68,9 +68,20 @@ test("marks relevant unfamiliar object IDs as incomplete and returns detached sa
   assert.equal(Object.isFrozen(result.counts), true);
 });
 
-test("does not present an empty match as a durable save", () => {
+test("reports an empty match as incomplete and not as a durable save", () => {
   const result = project([observation({ objectIds: ["other-known"] })]);
   assert.equal(result.available, true);
+  assert.equal(result.coverage, "incomplete");
+  assert.deepEqual(result.counts, { total: 0, waiting: 0, sentUnknown: 0, rejected: 0 });
+  assert.match(result.summary, /save status is unknown/);
+  assert.doesNotMatch(result.summary, /saved/i);
+});
+
+test("reports no observations as incomplete for a focused object", () => {
+  const result = project([]);
+  assert.equal(result.available, true);
+  assert.equal(result.coverage, "incomplete");
+  assert.deepEqual(result.items, []);
   assert.deepEqual(result.counts, { total: 0, waiting: 0, sentUnknown: 0, rejected: 0 });
   assert.match(result.summary, /save status is unknown/);
   assert.doesNotMatch(result.summary, /saved/i);
@@ -78,6 +89,7 @@ test("does not present an empty match as a durable save", () => {
 
 test("an empty focus set reports unknown scope and never reports saved", () => {
   const result = project([observation()], { focusObjectIds: [] });
+  assert.equal(result.available, true);
   assert.equal(result.coverage, "incomplete");
   assert.deepEqual(result.items, []);
   assert.match(result.summary, /No object is focused/);
@@ -85,11 +97,12 @@ test("an empty focus set reports unknown scope and never reports saved", () => {
   assert.doesNotMatch(result.summary, /saved/i);
 });
 
-test("stale lineage makes the projection unavailable", () => {
+test("stale lineage yields unknown status for the focused scope", () => {
   const result = project([observation()], {
     context: { ...context, lineageId: "lineage-new" },
   });
   assert.equal(result.available, true);
+  assert.equal(result.coverage, "incomplete");
   assert.deepEqual(result.items, []);
   assert.match(result.summary, /save status is unknown/);
 });

@@ -147,7 +147,7 @@ export function summarizeSaveScope(input) {
     sentUnknown: items.filter((item) => item.status === "sent_unknown").length,
     rejected: items.filter((item) => item.status === "rejected").length,
   });
-  const complete = matching.every((item) => !item.unfamiliarObject);
+  const complete = matching.length > 0 && matching.every((item) => !item.unfamiliarObject);
   const summary = items.length === 0
     ? "No outstanding edits observed for the focused objects; save status is unknown."
     : `Focused objects: ${counts.total} outstanding action${counts.total === 1 ? "" : "s"}; ${counts.waiting} waiting, ${counts.sentUnknown} outcome unknown, ${counts.rejected} rejected.${complete ? "" : " Coverage is incomplete because an action references an unfamiliar object."}`;
