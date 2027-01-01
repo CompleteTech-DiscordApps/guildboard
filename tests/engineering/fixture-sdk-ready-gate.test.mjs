@@ -91,6 +91,16 @@ test("cancellation before ready is invoked remains available to a later waiter",
   assert.equal(clock.pendingCount(), 0);
 });
 
+test("cancelling an unused gate does not create an unhandled rejection", async () => {
+  const clock = createTestClock();
+  const sdk = createFakeSdkReadyGate({ clock });
+  sdk.cancel();
+
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(sdk.status(), "cancelled");
+  assert.equal(clock.pendingCount(), 0);
+});
+
 test("cancellation clears a delayed settlement and rejects the waiter", async () => {
   const clock = createTestClock();
   const sdk = createFakeSdkReadyGate({ clock });
