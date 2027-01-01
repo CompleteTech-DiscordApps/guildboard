@@ -21,6 +21,34 @@ test('reports a rendered span that joins two contact intervals across a lift', (
   }]);
 });
 
+test('attributes an end sample reference to the closing contact interval', () => {
+  const data = samples([0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0]);
+  const result = run(data, obs(
+    { type: 'begin', pointerId: 'pen-a', sampleRef: 0 },
+    { type: 'end', pointerId: 'pen-a', sampleRef: 1 },
+    { type: 'begin', pointerId: 'pen-a', sampleRef: 2 },
+    { type: 'end', pointerId: 'pen-a', sampleRef: 3 },
+  ), [{ pointerId: 'pen-a', sampleRefs: [1, 2] }]);
+  assert.deepEqual(result.diagnostics, [{
+    code: 'crosses-lift', spanOrdinal: 0, contactIntervalOrdinals: [0, 1], sampleRefOrdinals: [1, 2],
+  }]);
+});
+
+test('preserves every contact interval attributed to a reused sample reference', () => {
+  const data = samples([0, 0, 0], [1, 0, 0], [2, 0, 0]);
+  const result = run(data, obs(
+    { type: 'begin', pointerId: 'pen-a', sampleRef: 0 },
+    { type: 'move', pointerId: 'pen-a', sampleRef: 1 },
+    { type: 'end', pointerId: 'pen-a' },
+    { type: 'begin', pointerId: 'pen-a', sampleRef: 1 },
+    { type: 'move', pointerId: 'pen-a', sampleRef: 2 },
+    { type: 'end', pointerId: 'pen-a' },
+  ), [{ pointerId: 'pen-a', sampleRefs: [1, 2] }]);
+  assert.deepEqual(result.diagnostics, [{
+    code: 'crosses-lift', spanOrdinal: 0, contactIntervalOrdinals: [0, 1], sampleRefOrdinals: [1, 2],
+  }]);
+});
+
 test('zero pressure remains contact and pressure does not classify a span', () => {
   const data = samples([0, 0, 0], [1, 0, 0]);
   const result = run(data, obs(

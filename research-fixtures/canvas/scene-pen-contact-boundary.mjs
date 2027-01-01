@@ -52,6 +52,13 @@ export function auditPenContactBoundary(input) {
   const diagnostics = [];
   let nextIntervalOrdinal = 0;
 
+  const recordContactInterval = (sampleRef, pointerId, intervalOrdinal) => {
+    if (!intervals.has(sampleRef)) intervals.set(sampleRef, new Map());
+    const pointerIntervals = intervals.get(sampleRef);
+    if (!pointerIntervals.has(pointerId)) pointerIntervals.set(pointerId, new Set());
+    pointerIntervals.get(pointerId).add(intervalOrdinal);
+  };
+
   observations.forEach((observation, observationOrdinal) => {
     const { type, pointerId, sampleRef } = observation;
     if (type === 'begin') {
@@ -61,8 +68,7 @@ export function auditPenContactBoundary(input) {
       const intervalOrdinal = nextIntervalOrdinal++;
       active.set(pointerId, { intervalOrdinal, beginObservationOrdinal: observationOrdinal });
       cancelled.delete(pointerId);
-      if (!intervals.has(sampleRef)) intervals.set(sampleRef, new Map());
-      intervals.get(sampleRef).set(pointerId, intervalOrdinal);
+      recordContactInterval(sampleRef, pointerId, intervalOrdinal);
       return;
     }
     if (type === 'move') {
@@ -74,8 +80,7 @@ export function auditPenContactBoundary(input) {
           afterCancelRefs.get(pointerId).add(sampleRef);
         }
       } else {
-        if (!intervals.has(sampleRef)) intervals.set(sampleRef, new Map());
-        intervals.get(sampleRef).set(pointerId, activeContact.intervalOrdinal);
+        recordContactInterval(sampleRef, pointerId, activeContact.intervalOrdinal);
       }
       return;
     }
@@ -89,9 +94,13 @@ export function auditPenContactBoundary(input) {
       return;
     }
     if (type === 'end' || type === 'cancel') {
-      if (!active.has(pointerId)) {
+      const activeContact = active.get(pointerId);
+      if (activeContact === undefined) {
         diagnostics.push({ code: `${type}-without-contact`, observationOrdinal });
       } else {
+        if (type === 'end' && sampleRef !== undefined) {
+          recordContactInterval(sampleRef, pointerId, activeContact.intervalOrdinal);
+        }
         active.delete(pointerId);
       }
       if (type === 'cancel') cancelled.add(pointerId);
@@ -108,8 +117,9 @@ export function auditPenContactBoundary(input) {
     const hover = [];
     const afterCancel = [];
     for (const sampleRef of span.sampleRefs) {
-      const intervalOrdinal = intervals.get(sampleRef)?.get(span.pointerId);
-      if (intervalOrdinal !== undefined) contactIntervals.add(intervalOrdinal);
+      for (const intervalOrdinal of intervals.get(sampleRef)?.get(span.pointerId) ?? []) {
+        contactIntervals.add(intervalOrdinal);
+      }
       if (hoverRefs.get(span.pointerId)?.has(sampleRef)) hover.push(sampleRef);
       if (afterCancelRefs.get(span.pointerId)?.has(sampleRef)) afterCancel.push(sampleRef);
     }
