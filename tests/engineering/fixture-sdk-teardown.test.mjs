@@ -68,7 +68,7 @@ test("two fixture instances isolate listeners and pending removals", async () =>
   const second = createFakeSdkTeardown();
   const calls = [];
   const a = first.on(event, (payload) => calls.push(`a:${payload.value}`));
-  const b = second.on(event, (payload) => calls.push(`b:${payload.value}`));
+  second.on(event, (payload) => calls.push(`b:${payload.value}`));
   const removing = first.requestRemoval(a);
 
   first.emit(event, { value: "one" });
