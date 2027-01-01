@@ -92,3 +92,39 @@ test('malformed traces, pressures, and excessive sample counts are bounded', () 
     status: 'incomplete', reason: 'sample-limit',
   });
 });
+
+test('repeated-coordinate runs retain missing and differing pressure evidence', () => {
+  const flat = [point(0, 1), point(10, 1)];
+  for (const [original, candidate, trace] of [
+    [[point(0, 0), { x: 0, y: 0 }, point(0, 1), point(10, 1)], flat, 'original'],
+    [flat, [point(0, 1), { x: 0, y: 0 }, point(0, 1), point(10, 1)], 'candidate'],
+  ]) {
+    const result = measure(original, candidate);
+    assert.equal(result.status, 'incomplete');
+    assert.ok(result.lackingEvidence.some(e => e.trace === trace && e.start === 0 && e.end === 0));
+    if (trace === 'original') assert.deepEqual(result.ambiguousChanges, [{
+      trace, location: 0, sampleIndices: [0, 2], pressures: [0, 1],
+    }]);
+  }
+  const middle = measure([point(0, 1), point(5, 1), { x: 5, y: 0 }, point(5, 1), point(10, 1)], flat);
+  assert.equal(middle.status, 'incomplete');
+  assert.ok(middle.lackingEvidence.some(e => e.start === 0.5 && e.end === 0.5));
+});
+
+test('positive lengths lost to floating-point normalization are incomplete', () => {
+  const trace = [point(1_000_000, 0), point(0, 0), point(1e-12, 1), point(2e-12, 0)];
+  const flat = [point(1_000_000, 0), point(2e-12, 0)];
+  for (const [a, b] of [[trace, flat], [flat, trace]]) {
+    assert.deepEqual(measure(a, b), { status: 'incomplete', reason: 'arc-length-resolution' });
+  }
+});
+
+test('adjacent representable breakpoints retain interval evidence', () => {
+  const near = 0.5000000000000001;
+  const result = measure(
+    [point(0, 0), point(0.5, 0), { x: near, y: 0 }, point(1, 0)],
+    [point(0, 0), point(1, 0)],
+  );
+  assert.equal(result.status, 'incomplete');
+  assert.deepEqual(result.lackingEvidence, [{ start: 0.5, end: near }, { start: near, end: 1 }]);
+});

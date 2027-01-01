@@ -28,29 +28,41 @@ function normalize(samples) {
   let distance = 0;
   const segments = [];
   const ambiguousChanges = [];
+  const missingAtRuns = [];
   for (let i = 0; i < lengths.length; i++) {
     const start = distance / (total || 1);
     distance += lengths[i];
     const end = distance / (total || 1);
     const left = points[i];
     const right = points[i + 1];
-    if (lengths[i] === 0) {
-      if (left.hasPressure && right.hasPressure && left.pressure !== right.pressure) {
-        ambiguousChanges.push({ location: 0, sampleIndices: [i, i + 1], pressures: [left.pressure, right.pressure] });
-      }
-      continue;
-    }
+    if (lengths[i] === 0) continue;
+    if (!(end > start)) return 'arc-length-resolution';
     segments.push({ start, end, p0: left.pressure, p1: right.pressure,
       known: left.hasPressure && right.hasPressure, sampleIndex: i });
   }
-  if (total > 0) {
-    for (const change of ambiguousChanges) {
-      const index = change.sampleIndices[0];
-      change.location = lengths.slice(0, index).reduce((sum, length) => sum + length, 0) / total;
+  distance = 0;
+  for (let start = 0; start < points.length;) {
+    let end = start;
+    while (end < lengths.length && lengths[end] === 0) end++;
+    if (end > start) {
+      const location = distance / (total || 1);
+      let firstKnown = -1;
+      let different = -1;
+      let missing = false;
+      for (let i = start; i <= end; i++) {
+        if (!points[i].hasPressure) missing = true;
+        else if (firstKnown === -1) firstKnown = i;
+        else if (different === -1 && points[i].pressure !== points[firstKnown].pressure) different = i;
+      }
+      if (missing) missingAtRuns.push({ start: location, end: location, reason: 'repeated-coordinate-pressure-missing' });
+      if (different !== -1) ambiguousChanges.push({ location, sampleIndices: [firstKnown, different],
+        pressures: [points[firstKnown].pressure, points[different].pressure] });
     }
+    if (end < lengths.length) distance += lengths[end];
+    start = end + 1;
   }
   const constantStationaryPressure = total === 0 && points.every(point => point.hasPressure && point.pressure === points[0].pressure);
-  return { total, points, segments, ambiguousChanges,
+  return { total, points, segments, ambiguousChanges, missingAtRuns,
     stationaryPressure: constantStationaryPressure ? points[0].pressure : undefined,
     stationaryKnown: constantStationaryPressure };
 }
@@ -74,7 +86,9 @@ function hasAmbiguity(path, location) {
  * difference linear on each interval, so its largest absolute value is at an
  * interval endpoint. Explicit zero is pressure evidence; an absent property
  * is not. Pressure changes between repeated coordinates have no geometric
- * location and are reported as ambiguous. This bounded fixture does not
+ * location and are reported as ambiguous. Missing pressure in a repeated
+ * coordinate run is reported at that location. Unrepresentable positive
+ * arc-length intervals make the comparison incomplete. This bounded fixture does not
  * define an application or persisted stroke format.
  */
 export function measureStrokePressureLoss(original, candidate) {
@@ -82,12 +96,18 @@ export function measureStrokePressureLoss(original, candidate) {
   const b = normalize(candidate);
   if (a === 'sample-limit' || b === 'sample-limit') return { status: 'incomplete', reason: 'sample-limit' };
   if (!a || !b) return { status: 'invalid', reason: 'invalid-input' };
+  if (a === 'arc-length-resolution' || b === 'arc-length-resolution') {
+    return { status: 'incomplete', reason: 'arc-length-resolution' };
+  }
 
   const ambiguousChanges = [
     ...a.ambiguousChanges.map(change => ({ trace: 'original', ...change })),
     ...b.ambiguousChanges.map(change => ({ trace: 'candidate', ...change })),
   ];
-  const lackingEvidence = [];
+  const lackingEvidence = [
+    ...a.missingAtRuns.map(item => ({ trace: 'original', ...item })),
+    ...b.missingAtRuns.map(item => ({ trace: 'candidate', ...item })),
+  ];
   const locations = [...new Set([
     0, 1,
     ...a.segments.flatMap(segment => [segment.start, segment.end]),
@@ -122,9 +142,8 @@ export function measureStrokePressureLoss(original, candidate) {
       const start = locations[i - 1];
       const end = locations[i];
       if (start === end) continue;
-      const middle = (start + end) / 2;
-      const sa = segmentAt(a, middle);
-      const sb = segmentAt(b, middle);
+      const sa = a.segments.find(segment => segment.start <= start && segment.end >= end);
+      const sb = b.segments.find(segment => segment.start <= start && segment.end >= end);
       if (!sa?.known || !sb?.known) {
         lackingEvidence.push({ start, end });
         continue;
