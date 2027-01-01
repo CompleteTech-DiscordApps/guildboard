@@ -11,11 +11,16 @@ names in the guide; record any actual candidate behavior separately.
 
 This exercise covers a reader's drawing request, not a moderator's request.
 Under the merged [ADR 0110 request and grant rules](../adr/0110-roles-permissions-onboarding.md#d5-temporary-grants-and-request-to-draw),
-`request.submit` is for a reader without moderator authority. A moderator who
-wants drawing access must receive a direct grant from another moderator; they
-cannot submit a request to draw. The requester cannot approve their own
-request. This exercise does not decide how role mappings take precedence,
-identify an escalation contact, or establish what an interface exposes.
+`request.submit` is for a reader without moderator authority; a moderator cannot
+submit a request to draw. A moderator who needs a temporary grant must receive
+a direct grant from another authorized moderator in `moderated` mode. Grants
+are issued and used only in that mode. A moderator with both mapped board
+moderation and edit capabilities can edit in `moderated` mode without a grant.
+In `open` mode, a member with mapped edit capability can edit and grants are
+inactive. Other policy checks still apply. See [ADR 0202 Matrix A](../adr/0202-modes-and-presentation.md#matrix-a-content-write-permission-across-modes-roles-grants-lockdowns-and-presentation)
+for the mode rules. The requester cannot approve their own request. This
+exercise does not decide how role mappings take precedence, identify an
+escalation contact, or establish what an interface exposes.
 
 Use synthetic references throughout. A display name is not enough to establish
 who made a request: two people can share one. An authorized reviewer must
@@ -48,8 +53,8 @@ These values are invented fixtures, not platform identifiers or observations.
 Before a branch, the facilitator supplies the current synthetic facts. Do not
 assume that either reviewer has authority on both boards. The requester may
 ask to draw as a reader, but cannot approve or grant themselves permission. A
-moderator seeking drawing access follows the direct-grant rule above and is
-outside these request branches.
+moderator who needs a grant follows the direct-grant rule above and is outside
+these request branches.
 
 ## Two-person branches
 

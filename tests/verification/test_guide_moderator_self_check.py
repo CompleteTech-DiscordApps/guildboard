@@ -59,8 +59,15 @@ class ModeratorSelfCheck(unittest.TestCase):
     def test_requester_eligibility_matches_moderated_submission_contract(self):
         self.assertIn('requester (reader without moderator authority)', self.normalized)
         self.assertIn('`request.submit` is for a reader without moderator authority', self.normalized)
-        self.assertIn('a moderator who wants drawing access must receive a direct grant from another moderator', self.normalized)
-        self.assertIn('a moderator seeking drawing access follows the direct-grant rule above', self.normalized)
+        self.assertIn('a moderator cannot submit a request to draw', self.normalized)
+        self.assertIn('grants are issued and used only in that mode', self.normalized)
+        self.assertIn('a moderator who needs a temporary grant must receive a direct grant from another authorized moderator in `moderated` mode', self.normalized)
+        self.assertIn('a moderator with both mapped board moderation and edit capabilities can edit in `moderated` mode without a grant', self.normalized)
+        self.assertIn('in `open` mode, a member with mapped edit capability can edit and grants are inactive', self.normalized)
+        self.assertIn('other policy checks still apply', self.normalized)
+        self.assertIn('a moderator who needs a grant follows the direct-grant rule above', self.normalized)
+        self.assertNotIn('a moderator who wants drawing access must receive a direct grant', self.normalized)
+        self.assertNotIn('a moderator seeking drawing access follows the direct-grant rule', self.normalized)
         self.assertNotIn('requester/moderator', self.normalized)
         self.assertNotIn('ask to draw as a moderator', self.normalized)
 
