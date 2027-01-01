@@ -1,0 +1,52 @@
+name: Python bytes and text compatibility
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/python-bytes-ci.yml'
+      - 'scripts/verification/python_bytes_ci.py'
+      - 'tests/verification/test_python_bytes_ci.py'
+      - 'scripts/verification/t12_delivery_fixture.py'
+      - 'scripts/verification/t12_snapshot_observations.py'
+      - 'scripts/verification/t12_snapshot_pages.py'
+      - 'scripts/verification/t12_receipt_codec.py'
+      - 'scripts/verification/t12_receipt_size.py'
+      - 'tests/verification/test_t12_delivery_fixture.py'
+      - 'tests/verification/test_t12_snapshot_pages.py'
+      - 'tests/verification/test_t12_receipt_references.py'
+      - 'tests/verification/test_t12_receipt_size.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/python-bytes-ci.yml'
+      - 'scripts/verification/python_bytes_ci.py'
+      - 'tests/verification/test_python_bytes_ci.py'
+      - 'scripts/verification/t12_delivery_fixture.py'
+      - 'scripts/verification/t12_snapshot_observations.py'
+      - 'scripts/verification/t12_snapshot_pages.py'
+      - 'scripts/verification/t12_receipt_codec.py'
+      - 'scripts/verification/t12_receipt_size.py'
+      - 'tests/verification/test_t12_delivery_fixture.py'
+      - 'tests/verification/test_t12_snapshot_pages.py'
+      - 'tests/verification/test_t12_receipt_references.py'
+      - 'tests/verification/test_t12_receipt_size.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  python-bytes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test the bytes lane launcher
+        run: python -I -B -m unittest discover -s tests/verification -p test_python_bytes_ci.py -v
+      - name: Run focused T12 suites with strict bytes warnings
+        run: python -I -B scripts/verification/python_bytes_ci.py
