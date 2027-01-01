@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { test } from "node:test";
 import { ClipboardPortError } from "../support/clipboard-port.mjs";
-import { createClipboardLatency } from "../support/fixture-clipboard-latency.mjs";
+import * as clipboard from "../support/fixture-clipboard-latency.mjs";
 
+const { createClipboardLatency } = clipboard;
 const TEXT = "text/plain";
 const bytes = (...values) => Uint8Array.of(...values);
 
@@ -30,6 +32,39 @@ function viewsAfterShrink() {
   buffer.resize(2);
   return { outOfBounds: fixed, empty: tracking };
 }
+
+test("only the factory is a value export and ClipboardHandle remains a type", () => {
+  assert.deepEqual(Object.keys(clipboard), ["createClipboardLatency"]);
+
+  // Check a consumer in memory against the declaration resolved from the real .mjs import.
+  const ts = createRequire(import.meta.url)("typescript");
+  const options = {
+    module: ts.ModuleKind.NodeNext,
+    target: ts.ScriptTarget.ES2022,
+    lib: ["lib.es2022.d.ts"],
+    types: [],
+    strict: true,
+    noUncheckedIndexedAccess: true,
+    verbatimModuleSyntax: true,
+    noEmit: true,
+  };
+  const consumer = "clipboard-consumer.mts";
+  const source = `
+    import * as fixture from "../support/fixture-clipboard-latency.mjs";
+    const values: Record<keyof typeof fixture, true> = { createClipboardLatency: true };
+    const { createClient, driver } = fixture.createClipboardLatency();
+    const read: Promise<Uint8Array> = createClient().read("text/plain");
+    const handle: fixture.ClipboardHandle = driver.pending()[0]!.handle;
+    driver.resolve(handle, new Uint8Array());
+    // @ts-expect-error Only handles issued by the fixture are valid.
+    driver.resolve(Symbol());
+  `;
+  const host = ts.createCompilerHost(options);
+  host.getCurrentDirectory = () => import.meta.dirname;
+  host.readFile = (file) => (file === consumer ? source : ts.sys.readFile(file));
+  const program = ts.createProgram([consumer], options, host);
+  assert.equal(ts.formatDiagnostics(ts.getPreEmitDiagnostics(program), host), "");
+});
 
 test("two reads on one client can finish in reverse order across a selection change", async () => {
   const { createClient, driver } = createClipboardLatency();

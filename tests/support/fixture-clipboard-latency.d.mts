@@ -47,3 +47,6 @@ export declare function createClipboardLatency(options?: {
   readonly maxBytes?: number;
   readonly itemTypes?: readonly string[];
 }): ClipboardLatency;
+
+// An explicit export list keeps the ambient clipboardHandleBrand private.
+export {};
