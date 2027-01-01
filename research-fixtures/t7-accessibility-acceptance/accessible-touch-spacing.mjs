@@ -5,7 +5,7 @@
  * criterion. Its clearance circle is centered on the rectangle and has radius
  * criterion / 2. For each pair, an undersized control's circle
  * is tested against a measured neighbor's rectangle; two undersized controls
- * are tested circle-to-circle. Tangency counts as a conflict. Clipped and
+ * are also tested circle-to-circle. Tangency counts as a conflict. Clipped and
  * invalid rectangles are incomplete and do not participate in geometry checks.
  * Exception claims are returned as claims only; this function does not decide
  * whether an exception is valid. The geometry does not establish conformance or
@@ -65,6 +65,16 @@ export function assessTouchSpacing({ controls, criterionPx }) {
         const dy = left.center.y - right.center.y;
         if (Math.hypot(dx, dy) <= left.radius + right.radius) {
           conflicts.push({ kind: "clearance-circles", refs: [left.ref, right.ref] });
+        }
+
+        for (const [small, neighbor] of [[left, right], [right, left]]) {
+          const nearestX = Math.max(neighbor.rect.x,
+            Math.min(small.center.x, neighbor.rect.x + neighbor.rect.width));
+          const nearestY = Math.max(neighbor.rect.y,
+            Math.min(small.center.y, neighbor.rect.y + neighbor.rect.height));
+          if (Math.hypot(small.center.x - nearestX, small.center.y - nearestY) <= small.radius) {
+            conflicts.push({ kind: "clearance-circle-target", refs: [small.ref, neighbor.ref] });
+          }
         }
         continue;
       }

@@ -50,6 +50,33 @@ test("compares two undersized targets by their clearance circles, including tang
   assert.deepEqual(conflicts(result), ["clearance-circles:first,second"]);
 });
 
+test("checks each undersized target's clearance circle against the other target rectangle", () => {
+  const reportedGeometry = assessTouchSpacing({
+    criterionPx: 44,
+    controls: [
+      control("first", -20, -20, 40, 40),
+      control("second", 14.85, 14.85, 40, 40),
+    ],
+  });
+  const cornerOffset = 22 / Math.sqrt(2);
+  const tangentGeometry = assessTouchSpacing({
+    criterionPx: 44,
+    controls: [
+      control("first", -20, -20, 40, 40),
+      control("tangent", cornerOffset, cornerOffset, 40, 40),
+    ],
+  });
+
+  assert.deepEqual(conflicts(reportedGeometry), [
+    "clearance-circle-target:first,second",
+    "clearance-circle-target:second,first",
+  ]);
+  assert.deepEqual(conflicts(tangentGeometry), [
+    "clearance-circle-target:first,tangent",
+    "clearance-circle-target:tangent,first",
+  ]);
+});
+
 test("reports overlapping hit rectangles as a geometric conflict", () => {
   const result = assessTouchSpacing({
     criterionPx: 44,
@@ -78,7 +105,11 @@ test("uses a criterion-diameter clearance circle for undersized targets", () => 
     ],
   });
 
-  assert.deepEqual(conflicts(edgeTouching), ["clearance-circles:first,second"]);
+  assert.deepEqual(conflicts(edgeTouching), [
+    "clearance-circles:first,second",
+    "clearance-circle-target:first,second",
+    "clearance-circle-target:second,first",
+  ]);
   assert.deepEqual(conflicts(onePixelGap), ["clearance-circle-target:small,large"]);
 });
 
