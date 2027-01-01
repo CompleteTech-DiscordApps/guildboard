@@ -9,6 +9,44 @@ function requireObject(value, label) {
   return value;
 }
 
+// Every finite Number is a multiple of Number.MIN_VALUE (2^-1074). Six ticks
+// per multiple keep both grid thirds and clipped midpoints exact.
+const FRACTION_BITS = 1074;
+const TICKS_PER_MIN_VALUE = 6n;
+
+function ticks(value) {
+  // Scale in at most two steps. A noninteger has magnitude below 2^52,
+  // so multiplying it by 2^537 cannot overflow or lose any bits.
+  const step = FRACTION_BITS / 2;
+  let shift = FRACTION_BITS;
+  while (!Number.isInteger(value)) {
+    value *= 2 ** step;
+    shift -= step;
+  }
+  return (BigInt(value) << BigInt(shift)) * TICKS_PER_MIN_VALUE;
+}
+
+function centerNumber(center) {
+  // Round once to the nearest Number, breaking halfway ties toward even.
+  // Keep 53 significant bits with a minimum spacing of Number.MIN_VALUE.
+  const magnitude = center < 0n ? -center : center;
+  const bits = (magnitude / TICKS_PER_MIN_VALUE).toString(2).length;
+  const shift = Math.max(0, bits - 53);
+  const spacing = TICKS_PER_MIN_VALUE << BigInt(shift);
+  let significand = magnitude / spacing;
+  const twiceRemainder = 2n * (magnitude % spacing);
+  if (twiceRemainder > spacing || (twiceRemainder === spacing && significand % 2n === 1n)) {
+    significand++;
+  }
+  const rounded = Number(significand) * 2 ** (shift - FRACTION_BITS);
+  return center < 0n ? -rounded : rounded;
+}
+
+function axis(origin, size) {
+  const start = ticks(origin);
+  return { start, end: start + ticks(size) };
+}
+
 function positiveBounds(value, label) {
   requireObject(value, label);
   const { x, y, width, height } = value;
@@ -16,49 +54,27 @@ function positiveBounds(value, label) {
     || !Number.isFinite(x + width) || !Number.isFinite(y + height)) {
     throw new TypeError(`${label} must have finite positive dimensions`);
   }
-  return {
-    x: { start: x, end: x + width, size: width },
-    y: { start: y, end: y + height, size: height },
-  };
+  return { x: axis(x, width), y: axis(y, height) };
 }
 
-function gridEdges({ start, end, size }) {
-  const step = size / 3;
-  return [start, start + step, start + 2 * step, end];
+function gridEdges({ start, end }) {
+  const step = (end - start) / 3n;
+  return [start, start + step, start + 2n * step, end];
 }
 
 function cellIndex(position, edges) {
   return position < edges[1] ? 0 : position < edges[2] ? 1 : 2;
 }
 
-// FastTwoSum recovers the rounding error using the larger magnitude first.
-function additionError(a, b, sum) {
-  return Math.abs(a) >= Math.abs(b) ? (a - sum) + b : (b - sum) + a;
-}
-
-function visibleCenter(start, { start: origin, size, end }) {
-  // Use the supplied size directly when the whole span is visible.
-  if (start === origin) return origin + size / 2;
-
-  // A partial intersection takes its edges from different rectangles. Account
-  // for rounding in both additions so a tie stays on the grid line.
-  const sum = start + end;
-  if (!Number.isFinite(sum)) return start / 2 + end / 2;
-  const error = additionError(origin, size, end) + additionError(start, end, sum);
-  return sum / 2 + error / 2;
-}
-
 function clipAxis(box, view) {
-  const start = Math.max(box.start, view.start);
-  // Keep the source of the nearer end. For equal ends prefer the contained span.
-  const span = box.end < view.end || (box.end === view.end && box.start >= view.start)
-    ? box : view;
-  if (span.end <= start) return null;
-  return { start, end: span.end, center: visibleCenter(start, span) };
+  const start = box.start > view.start ? box.start : view.start;
+  const end = box.end < view.end ? box.end : view.end;
+  if (end <= start) return null;
+  return { start, end, center: (start + end) / 2n };
 }
 
 function overlaps(start, end, cellStart, cellEnd) {
-  return Math.min(end, cellEnd) > Math.max(start, cellStart);
+  return start < cellEnd && end > cellStart;
 }
 
 function withdrawn() {
@@ -78,12 +94,13 @@ function withdrawn() {
  * It describes locations using text and has no focus, viewport, or export side
  * effects.
  *
- * Geometry uses scene-coordinate rectangles. Objects are clipped to the
- * viewport; zero-area edge contact is omitted. Each object counts once in the
- * cell containing its clipped center, while spanning separately lists every
- * cell it overlaps. Internal grid-line ties go right or below; outer maximum
- * edges belong to the last column/row. Selected-region items sort by clipped
- * center from top to bottom, then left to right, then ID in UTF-16 code unit order.
+ * Clipping and cell comparisons use the exact values of the supplied scene
+ * coordinates. Zero-area edge contact is omitted. Each object counts once in
+ * the cell containing its clipped center, while spanning separately lists
+ * every cell it overlaps. Internal grid-line ties go right or below. Outer
+ * maximum edges belong to the last column/row. Selected items sort by the
+ * returned center coordinates (rounded once), top to bottom, then left to
+ * right, then by ID in UTF-16 code unit order.
  */
 export function summarizeAccessibleGrid({ viewport, objects, region, readAccess } = {}) {
   if (readAccess !== true) return withdrawn();
@@ -93,7 +110,7 @@ export function summarizeAccessibleGrid({ viewport, objects, region, readAccess 
     throw new TypeError("region must be a labelled grid region");
   }
 
-  // Share the same rounded edges between center assignment and neighboring cells.
+  // Share exact cuts between center assignment and overlap checks.
   const xEdges = gridEdges(view.x);
   const yEdges = gridEdges(view.y);
   const counts = Object.fromEntries(REGIONS.map(({ id }) => [id, 0]));
@@ -135,9 +152,11 @@ export function summarizeAccessibleGrid({ viewport, objects, region, readAccess 
   const selected = regionCounts.find(({ id }) => id === region) ?? null;
   const selectedObjects = region === undefined ? [] : placements
     .filter(({ home }) => home === region)
+    .map(({ id, label, center }) => ({
+      id, label, center: { x: centerNumber(center.x), y: centerNumber(center.y) },
+    }))
     .sort((a, b) => a.center.y - b.center.y || a.center.x - b.center.x
-      || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .map(({ id, label, center }) => ({ id, label, center }));
+      || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const spanning = placements.filter(({ covered }) => covered.length > 1)
     .map(({ id, label, covered }) => ({ id, label, regions: covered }));
   const selectedText = selected === null ? "" : selectedObjects.length === 0

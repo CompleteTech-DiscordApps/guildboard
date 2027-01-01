@@ -163,6 +163,90 @@ test("assigns ties on both translated grid lines to the right and below", () => 
   assert.deepEqual(result.objects.map(({ id }) => id), ["first"]);
 });
 
+test("counts a center just beyond the first translated third in Center", () => {
+  const result = summarizeAccessibleGrid({
+    viewport: viewport(-19, -19, 60.9, 60.9),
+    region: "center",
+    objects: [item("crossing", 0.3, 0.3, 2, 2)],
+  });
+
+  assert.equal(count(result, "center"), 1);
+  assert.deepEqual(result.objects.map(({ id }) => id), ["crossing"]);
+  assert.deepEqual(result.spanning[0].regions, ["top-left", "top-center", "middle-left", "center"]);
+});
+
+test("a square starting just beyond the first translated third stays in one cell", () => {
+  const result = summarizeAccessibleGrid({
+    viewport: viewport(-19, -19, 60.9, 60.9),
+    objects: [item("inside", 1.3, 1.3, 2, 2)],
+  });
+
+  assert.equal(count(result, "center"), 1);
+  assert.deepEqual(result.spanning, []);
+});
+
+test("the second translated third can round in the opposite direction", () => {
+  // The second cut is just above 1.4 on both axes.
+  const result = summarizeAccessibleGrid({
+    viewport: viewport(-40, -40, 62.1, 62.1),
+    objects: [item("crossing", 0.4, 0.4, 2, 2), item("inside", -0.6, -0.6, 2, 2)],
+  });
+
+  assert.equal(count(result, "center"), 2);
+  assert.deepEqual(result.spanning.map(({ id, regions }) => [id, regions]), [
+    ["crossing", ["center", "middle-right", "bottom-center", "bottom-right"]],
+  ]);
+});
+
+test("identical clipped rectangles keep ID order when the object end rounds to the viewport end", () => {
+  const result = summarizeAccessibleGrid({
+    viewport: viewport(),
+    region: "center",
+    objects: [item("z", 0.1, 40, 90, 10), item("a", 0.1, 40, 89.9, 10)],
+  });
+
+  assert.deepEqual(result.objects.map(({ id }) => id), ["a", "z"]);
+  for (const object of result.objects) {
+    assert.deepEqual(object.center, { x: 45.05, y: 45 });
+  }
+  assert.match(result.summary, /a; z\./);
+});
+
+test("clipping keeps a nearer object end even when both ends round to 90", () => {
+  const result = summarizeAccessibleGrid({
+    viewport: viewport(0, 0.6, 90, 89.4),
+    region: "center",
+    objects: [item("shorter", 40, 0.2, 10, 89.8)],
+  });
+
+  assert.deepEqual(result.objects[0].center, { x: 45, y: 45.3 });
+});
+
+test("distinguishes a small overlap from contact at a cell or viewport edge", () => {
+  // Both right edges round to 30, but 0.2 + 29.8 is slightly larger.
+  const objects = [item("past", 0.2, 5, 29.8, 2), item("touch", 0, 5, 30, 2)];
+  const grid = summarizeAccessibleGrid({ viewport: viewport(), objects });
+  const clipped = summarizeAccessibleGrid({ viewport: viewport(30), objects, region: "top-left" });
+
+  assert.deepEqual(grid.spanning, [
+    { id: "past", label: "past", regions: ["top-left", "top-center"] },
+  ]);
+  assert.deepEqual(clipped.objects.map(({ id }) => id), ["past"]);
+});
+
+test("a full viewport still spans all cells when the thirds are too small to represent", () => {
+  const size = Number.MIN_VALUE;
+  const result = summarizeAccessibleGrid({
+    viewport: viewport(0, 0, size, size),
+    objects: [item("full", 0, 0, size, size)],
+    region: "center",
+  });
+
+  assert.equal(count(result, "center"), 1);
+  assert.deepEqual(result.objects[0].center, { x: 0, y: 0 });
+  assert.deepEqual(result.spanning[0].regions, result.regions.map(({ id }) => id));
+});
+
 for (const origin of [70.2, 55.2]) {
   test(`keeps equal centers in ID order with the viewport at (${origin}, ${origin})`, () => {
     const result = summarizeAccessibleGrid({
