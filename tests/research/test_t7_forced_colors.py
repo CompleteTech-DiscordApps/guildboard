@@ -50,7 +50,80 @@ def evidence_errors(markup, guide):
         if not condition:
             errors.append(name)
 
-    require('forced-colors: active' in css, 'forced-colors media query')
+    # This intentionally small reader handles the fixture's flat rules and media
+    # blocks. Relevant CSS outside that grammar is rejected rather than ignored.
+    clean_css = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
+
+    def blocks(source, context='normal'):
+        found = []
+        pos = 0
+        while pos < len(source):
+            while pos < len(source) and (source[pos].isspace() or source[pos] == ';'):
+                pos += 1
+            if pos == len(source):
+                break
+            opening = source.find('{', pos)
+            if opening < 0:
+                if source[pos:].strip():
+                    errors.append('unsupported CSS syntax')
+                break
+            head = source[pos:opening].strip()
+            depth, end = 1, opening + 1
+            while end < len(source) and depth:
+                if source[end] == '{': depth += 1
+                elif source[end] == '}': depth -= 1
+                end += 1
+            if depth:
+                errors.append('unclosed CSS block')
+                break
+            body = source[opening + 1:end - 1]
+            if head.startswith('@media '):
+                condition = head[7:].strip()
+                if condition in ('(forced-colors: active)', '(prefers-color-scheme: dark)', '(min-width: 48rem)'):
+                    nested_context = 'forced' if condition == '(forced-colors: active)' else context
+                    found.extend(blocks(body, nested_context))
+                else:
+                    errors.append('unsupported media condition ' + condition)
+            elif head.startswith('@'):
+                errors.append('unsupported CSS at-rule ' + head)
+            else:
+                selectors = [s.strip() for s in head.split(',')]
+                declarations = []
+                for declaration in body.split(';'):
+                    if not declaration.strip():
+                        continue
+                    if ':' not in declaration:
+                        errors.append('unsupported declaration syntax')
+                        continue
+                    prop, value = declaration.split(':', 1)
+                    important = bool(re.search(r'\s*!important\s*$', value, re.I))
+                    value = re.sub(r'\s*!important\s*$', '', value, flags=re.I).strip()
+                    declarations.append((prop.strip(), value, important))
+                found.append((context, selectors, declarations))
+            pos = end
+        return found
+
+    rules = blocks(clean_css)
+    forced_rules = [r for r in rules if r[0] == 'forced']
+    require(bool(forced_rules), 'forced-colors media query')
+
+    def declarations_for(selector, context=None):
+        return [d for rule_context, selectors, declarations in rules
+                if context is None or rule_context == context
+                for rule_selector in selectors if rule_selector == selector
+                for d in declarations]
+
+    def has_declaration(selector, prop, value, context=None):
+        return (prop, value) in [(p, v) for p, v, _ in declarations_for(selector, context)]
+
+    def winner(selector, prop):
+        candidates = []
+        for order, (rule_context, selectors, declarations) in enumerate(rules):
+            if rule_context != 'normal' or selector not in selectors:
+                continue
+            candidates.extend((important, order, value) for name, value, important in declarations
+                              if name == prop)
+        return max(candidates, default=(False, -1, None))
     for prop, value in (
         ('--surface', 'Canvas'), ('--backdrop', 'Canvas'),
         ('--text', 'CanvasText'), ('--muted', 'CanvasText'),
@@ -58,7 +131,7 @@ def evidence_errors(markup, guide):
         ('--focus', 'Highlight'), ('--border', 'ButtonText'),
         ('--error', 'CanvasText'),
     ):
-        require(re.search(rf'{re.escape(prop)}\s*:\s*{value}\s*;', css) is not None,
+        require(has_declaration(':root', prop, value, 'forced'),
                 f'forced-colors mapping {prop}={value}')
 
     for selector, declaration in (
@@ -69,8 +142,22 @@ def evidence_errors(markup, guide):
         ('button[aria-disabled="true"], #save[aria-disabled="true"], input[readonly]',
          'background: var(--backdrop)'),
     ):
-        require(selector in css and declaration in css,
+        selector_list = [s.strip() for s in selector.split(',')]
+        prop, value = declaration.split(': ', 1)
+        require(all(has_declaration(s, prop, value) for s in selector_list),
                 f'style rule {selector} {declaration}')
+
+    # Verify the actual fixture's hidden targets and keyboard focus behavior,
+    # including the higher-priority hidden override and the revealed skip link.
+    hidden_important, _, hidden_display = winner('[hidden]', 'display')
+    require(hidden_important and hidden_display == 'none',
+            'hidden targets are suppressed with important display rule')
+    require(has_declaration('.skip-link:focus', 'clip-path', 'none'),
+            'focused skip link is revealed')
+    require('id="skip-to-object" href="#object-editor"' in text and
+            '<div hidden id="workspace">' in text and
+            '<section hidden id="simulation"' in text,
+            'actual hidden target and ancestor visibility anchors')
 
     for identifier, tag, attribute, value in (
         ('save-status', 'p', 'role', 'status'),
@@ -156,12 +243,52 @@ class ForcedColorsTests(unittest.TestCase):
         self.assertIn('forced-colors mapping --focus=Highlight',
                       evidence_errors(mutated, self.guide))
 
+    def test_mutations_detect_unscoped_or_misattached_css(self):
+        cases = (
+            ('--focus: Highlight;', '--focus: #000;', 'forced-colors mapping --focus=Highlight'),
+            ('outline: var(--focus-width) solid var(--focus);',
+             'outline: none;', 'style rule :focus-visible, #object-editor:focus outline: var(--focus-width) solid var(--focus)'),
+            ('.skip-link:focus { clip-path: none; }',
+             '.skip-link:focus { clip-path: inset(50%); }', 'focused skip link is revealed'),
+        )
+        for before, after, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertIn(before, self.markup)
+                mutated = self.markup.replace(before, after, 1)
+                self.assertIn(expected, evidence_errors(mutated, self.guide))
+
+    def test_css_comments_do_not_hide_or_create_required_rules(self):
+        commented = self.markup.replace(
+            ':focus-visible, #object-editor:focus {',
+            '/* focus selector */ :focus-visible, #object-editor:focus {', 1)
+        self.assertEqual(evidence_errors(commented, self.guide), [])
+        moved = self.markup.replace(
+            ':focus-visible, #object-editor:focus {\n      outline: var(--focus-width) solid var(--focus);\n      outline-offset: 3px;\n    }',
+            ':focus-visible, #object-editor:focus {\n      outline-offset: 3px;\n    }\n    .panel { outline: var(--focus-width) solid var(--focus); }', 1)
+        self.assertIn('style rule :focus-visible, #object-editor:focus outline: var(--focus-width) solid var(--focus)',
+                      evidence_errors(moved, self.guide))
+
+    def test_important_hidden_rule_wins_over_later_duplicate(self):
+        mutated = self.markup.replace(
+            '[hidden] { display: none !important; }',
+            '[hidden] { display: none; }\n    [hidden] { display: block; }', 1)
+        self.assertIn('hidden targets are suppressed with important display rule',
+                      evidence_errors(mutated, self.guide))
+
     def test_mutation_detects_incorrect_unavailable_status_in_worksheet(self):
         before = 'The unavailable fixture says “Board unavailable.”'
         self.assertIn(before, self.guide)
         mutated = self.guide.replace(before, 'The unavailable fixture says “Shell unavailable.”', 1)
         self.assertIn('worksheet unavailable fixture status text',
                       evidence_errors(self.markup, mutated))
+
+    def test_keyboard_routes_are_documented_in_document_order(self):
+        board = self.guide.index('Tab to **Board details** first')
+        skip = self.guide.index('Tab to **Skip to note editor**')
+        retry = self.guide.index('press Shift+Tab repeatedly until **Retry save**')
+        self.assertLess(board, skip)
+        self.assertGreater(retry, skip)
+        self.assertIn('Reloading restarts the route', self.guide)
 
 
 if __name__ == '__main__':
