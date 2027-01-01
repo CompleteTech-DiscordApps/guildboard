@@ -16,6 +16,12 @@ function evidence(value, label) {
     && (typeof facts.canView !== "boolean" || typeof facts.canConfigure !== "boolean")) {
     throw new TypeError(`${label} must include server-provided view and configure facts`);
   }
+  if (facts.status === "fresh" && label === "editing") {
+    if (!EDIT_ACCESS.has(facts.access)) throw new TypeError("editing.access is invalid");
+    if (facts.locked !== undefined && typeof facts.locked !== "boolean") {
+      throw new TypeError("editing.locked must be a boolean when supplied");
+    }
+  }
   return facts;
 }
 
@@ -49,7 +55,6 @@ function settingGroup(name, facts) {
 function editingDescription(facts) {
   if (facts.status === "pending") return { state: "pending-refresh", disabled: true, reason: "Refreshing editing access." };
   if (facts.status === "unavailable") return { state: "unavailable", disabled: true, reason: "Editing access information is unavailable." };
-  if (!EDIT_ACCESS.has(facts.access)) throw new TypeError("editing.access is invalid");
   if ((facts.access === "edit" || facts.access === "temporary") && facts.locked === true) {
     return { state: "locked", disabled: true, reason: "Editing is locked for this board." };
   }

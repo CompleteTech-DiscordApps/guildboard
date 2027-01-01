@@ -131,3 +131,20 @@ test("invalid themes and incomplete server evidence fail closed", () => {
   assert.throws(() => projectPermissionExplanation({ theme: "blue", evidence: facts() }), /theme/);
   assert.throws(() => projectPermissionExplanation({ theme: "light", evidence: { ...facts(), editing: { status: "fresh", access: "admin" } } }), /editing.access/);
 });
+
+test("fresh editing evidence validates access and supplied lock flags before acceptance", () => {
+  const malformedEditing = [
+    { status: "fresh" },
+    { status: "fresh", access: "admin" },
+    { status: "fresh", access: "edit", locked: "true" },
+    { status: "fresh", access: "temporary", locked: 1 },
+    { status: "fresh", access: "view", locked: null },
+  ];
+
+  for (const editing of malformedEditing) {
+    const state = beginPermissionRefresh(initialPermissionState("board-a"), "board-a", "request-1");
+    const response = { boardId: "board-a", requestId: "request-1", evidence: facts({ editing }) };
+    assert.throws(() => acceptPermissionResponse(state, response), /editing\.(access|locked)/);
+    assert.throws(() => projectPermissionExplanation({ theme: "light", evidence: response.evidence }), /editing\.(access|locked)/);
+  }
+});
