@@ -131,15 +131,15 @@ export function transposeSelectedTextLines(draft, options = {}) {
   // separate hard breaks when an empty line moves between CR and LF.
   if (lineCount(nextText) !== count) return unchanged(draft, "SEPARATOR_COLLISION");
 
-  // A non-empty selection cannot distinguish an included final empty line
-  // from an exclusive endpoint at the start of that line. Refuse a move that
-  // would put the selected block's trailing empty line at EOF.
+  // At EOF, a selected trailing empty line cannot be distinguished from an
+  // exclusive endpoint, and a selection of only the removed separator collapses.
+  // Refuse either unrepresentable result.
   if (lower !== upper) {
     const selectedLast = movedIndex.get(lines[last]);
     const selectedLine = lines[last];
     if (
       selectedLast === moved.length - 1 &&
-      selectedLine.start === selectedLine.contentEnd
+      (selectedLine.start === selectedLine.contentEnd || lower >= selectedLine.contentEnd)
     ) {
       return unchanged(draft, "SELECTION_UNREPRESENTABLE");
     }

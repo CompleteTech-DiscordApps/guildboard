@@ -65,6 +65,19 @@ test("refuses to move a selected trailing blank line to EOF", () => {
   }
 });
 
+test("refuses to collapse a selected line break at EOF", () => {
+  for (const separator of ["\n", "\r", "\r\n"]) {
+    const text = `abc${separator}x`;
+    for (const [start, end] of [[3, 3 + separator.length], [3 + separator.length, 3]]) {
+      const original = draft(text, start, end);
+      const result = transposeSelectedTextLines(original, { direction: "down" });
+      assert.equal(result.ok, false);
+      assert.equal(result.error, "SELECTION_UNREPRESENTABLE");
+      assert.deepEqual(result.draft, original);
+    }
+  }
+});
+
 test("handles a final newline and preserves the selected logical line", () => {
   const result = move("first\nsecond\n", 6, 13, "up");
 
