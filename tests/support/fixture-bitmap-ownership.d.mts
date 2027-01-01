@@ -10,7 +10,11 @@ export interface FixtureBitmapHandle {
   close(): void;
 }
 
-export interface FixtureBitmapTransfer {}
+declare const fixtureBitmapTransferBrand: unique symbol;
+
+export interface FixtureBitmapTransfer {
+  readonly [fixtureBitmapTransferBrand]: true;
+}
 
 export interface FixtureBitmapOwnership {
   createBitmap(dimensions: { width: number; height: number }): FixtureBitmapHandle;

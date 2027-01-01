@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { test } from "node:test";
 import { createFixtureBitmapOwnership } from "../support/fixture-bitmap-ownership.mjs";
+
+test("transfer declaration brands tokens with a private unique symbol", () => {
+  const declaration = fs.readFileSync(
+    new URL("../support/fixture-bitmap-ownership.d.mts", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(declaration, /declare const fixtureBitmapTransferBrand: unique symbol;/);
+  assert.match(declaration, /readonly \[fixtureBitmapTransferBrand\]: true;/);
+});
 
 test("transfer invalidates the sender and the receiver can draw and close", () => {
   const owner = createFixtureBitmapOwnership({ maxBytes: 64 });
