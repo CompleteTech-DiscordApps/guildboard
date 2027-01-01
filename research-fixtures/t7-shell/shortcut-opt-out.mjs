@@ -123,7 +123,8 @@ export function mountShortcutOptOut({ container, targets, inventories, bindings,
   }
 
   function available(binding) {
-    return enabled || binding.modifiers.length > 0;
+    // Shift alone can be required to type the character.
+    return enabled || binding.modifiers.some((modifier) => modifier !== "Shift");
   }
 
   function active(binding, focus) {
@@ -163,7 +164,10 @@ export function mountShortcutOptOut({ container, targets, inventories, bindings,
   function refresh() {
     const state = getState();
     toggle.setAttribute("aria-pressed", String(state.enabled));
-    const messages = [`Single-character shortcuts ${state.enabled ? "on" : "off"}. Modified shortcuts are unchanged.`];
+    const messages = [
+      `Single-character shortcuts ${state.enabled ? "on" : "off"}, including those typed with Shift.`,
+      "Shortcuts with Alt, Control or Meta are unchanged.",
+    ];
     for (const id of state.missingAlternatives) {
       const action = actions.get(role).get(id);
       messages.push(`Missing alternative for ${action.label}. Use the “${action.control}” button provided here.`);

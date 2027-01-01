@@ -153,6 +153,47 @@ test("a named native toggle updates open help, dispatch and visible alternatives
   assert.equal(help.open, true);
 });
 
+test("the toggle covers Shift-only characters but keeps shortcuts with Alt, Control or Meta", () => {
+  const data = inventory();
+  data.bindings.push(
+    binding("mark", "editor", "Board", "?", ["Shift"]),
+    binding("mark", "editor", "Board", "M", ["Shift"]),
+    binding("inspect", "editor", "Board", "I", ["Alt", "Shift"]),
+    binding("inspect", "editor", "Board", "I", ["Control", "Shift"]),
+    binding("inspect", "editor", "Board", "I", ["Meta", "Shift"]),
+  );
+  const { fixture, toggle, status, board, help, hints, calls } = setup(page(), data);
+  help.open = true;
+  board.focus();
+  const shift = { shiftKey: true };
+  assert.equal(key(board, "?", shift), true);
+  assert.equal(key(board, "M", shift), true);
+  assert.deepEqual(calls.splice(0), ["mark", "mark"]);
+  assert.match(hints(), /Shift\+\? in Board \(active\)/);
+  assert.match(hints(), /Shift\+M in Board \(active\)/);
+
+  toggle.click();
+  assert.equal(key(board, "?", shift), false);
+  assert.equal(key(board, "M", shift), false);
+  assert.deepEqual(calls, []);
+  const mark = fixture.getState().actions.find((action) => action.id === "mark");
+  assert.ok(mark.shortcuts.every((item) => !item.active && item.shortcut === null));
+  assert.doesNotMatch(hints(), /Shift\+[?M]/);
+  assert.match(hints(), /Mark — Board shortcut off/);
+  assert.match(status.textContent, /off.*Shift.*Alt, Control or Meta/);
+  for (const [modifier, flag] of [["Alt", "altKey"], ["Control", "ctrlKey"], ["Meta", "metaKey"]]) {
+    assert.ok(hints().includes(`${modifier}+Shift+I in Board (active)`));
+    assert.equal(key(board, "I", { ...shift, [flag]: true }), true);
+  }
+  assert.deepEqual(calls.splice(0), ["inspect", "inspect", "inspect"]);
+
+  toggle.click();
+  assert.match(hints(), /Shift\+\? in Board \(active\)/);
+  assert.equal(key(board, "?", shift), true);
+  assert.equal(key(board, "M", shift), true);
+  assert.deepEqual(calls, ["mark", "mark"]);
+});
+
 test("only the focused surface and current role can consume a matching shortcut", () => {
   const { document, fixture, board, outline, toggle, button, help, hints, calls } = setup();
   help.open = true;
