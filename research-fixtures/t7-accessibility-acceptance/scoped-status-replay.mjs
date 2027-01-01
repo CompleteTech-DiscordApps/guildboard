@@ -20,11 +20,15 @@ function validId(value) {
   return typeof value === "string" && value.length <= 256 && value.trim().length > 0;
 }
 
+function validRevision(value) {
+  return typeof value === "string" && /^(0|[1-9][0-9]{0,19})$/u.test(value) &&
+    BigInt(value) <= MAX_REVISION;
+}
+
 function freshContext(context) {
   return record(context, CONTEXT) && context.fresh === true &&
     IDS.every((field) => validId(context[field])) &&
-    typeof context.revision === "string" && /^(0|[1-9][0-9]{0,19})$/u.test(context.revision) &&
-    BigInt(context.revision) <= MAX_REVISION;
+    validRevision(context.revision);
 }
 
 function scopeKey(context) {
@@ -113,7 +117,7 @@ export function createScopedStatusReplay() {
             BigInt(active.revision) === MAX_REVISION) return false;
         const { operationId } = event;
         replay.apply({ type: "submit", boardId, operationId });
-        attempts.set(key, { operationId, revision: String(BigInt(active.revision) + 1n), view, replay });
+        attempts.set(key, { operationId, baseRevision: active.revision, view, replay });
         break;
       }
       case "disconnect":
@@ -158,7 +162,9 @@ export function createScopedStatusReplay() {
     const attempt = attempts.get(key);
     if (!attempt || !record(receipt, RECEIPT) || receipt.version !== 1 || receipt.outcome !== "accepted" ||
         receipt.boardId !== release.boardId || receipt.lineageId !== release.lineageId ||
-        receipt.operationId !== attempt.operationId || receipt.revision !== attempt.revision) return false;
+        receipt.operationId !== attempt.operationId || !validRevision(receipt.revision)) return false;
+    const revision = BigInt(receipt.revision);
+    if (revision <= BigInt(attempt.baseRevision)) return false;
 
     // An old lineage can release only its own retry slot. Never feed its
     // revision, status or announcement to the restored board's replay.
@@ -166,12 +172,14 @@ export function createScopedStatusReplay() {
       attempts.delete(key);
       return "historical";
     }
-    const { boardId, operationId, revision } = receipt;
+    const saved = active.replay.query(active.boardId).savedRevision;
+    if (saved !== null && revision <= BigInt(saved)) return false;
+    const { boardId, operationId } = receipt;
     if (active.newerDraft) active.replay.apply({ type: "edit", boardId });
-    active.replay.apply({ type: "receipt", boardId, operationId, revision });
+    active.replay.apply({ type: "receipt", boardId, operationId, revision: receipt.revision });
     active.newerDraft = false;
     attempts.delete(key);
-    if (BigInt(revision) > BigInt(active.revision)) active.revision = revision;
+    if (revision > BigInt(active.revision)) active.revision = receipt.revision;
     active.retryAvailable = false;
     active.notice = Symbol();
     return "current";

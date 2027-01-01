@@ -66,7 +66,8 @@ test("restore isolates reused operation IDs and settles an authorized historical
   }
   for (const change of [
     { operationId: "unrelated" }, { boardId: "other" }, { lineageId: "second" },
-    { revision: "7" }, { revision: "9" }, { outcome: "rejected" }, { version: 2 },
+    { revision: "7" }, { revision: "0" }, { revision: "08" }, { revision: "18446744073709551616" },
+    { outcome: "rejected" }, { version: 2 },
   ]) {
     assert.equal(replay.receive(view, original, { ...historical, ...change }), false);
   }
@@ -264,7 +265,8 @@ test("invalid inputs, mismatched releases and out-of-phase events have no side e
     assert.equal(replay.receive(view, { ...original, ...change }, receipt(original)), false);
   }
   for (const change of [
-    { revision: 8 }, { revision: "08" }, { revision: "0" }, { revision: "9" },
+    { revision: 8 }, { revision: "08" }, { revision: "0" }, { revision: "7" },
+    { revision: "18446744073709551616" },
     { operationId: "other" }, { boardId: "other" }, { lineageId: "third" },
     { version: 0 }, { outcome: "failed" }, { guildId: original.guildId },
   ]) {
@@ -344,4 +346,49 @@ test("revision arithmetic stays exact at the unsigned 64-bit limit", () => {
   assert.equal(replay.apply(view, { type: "submit", operationId: "overflow" }), false);
   checkStatus(replay, view, "draft", "18446744073709551615");
   assert.equal(replay.submissions(), 1);
+});
+
+test("matching receipts settle higher commit revisions and refuse non-advancing ones without throwing", () => {
+  const replay = createScopedStatusReplay();
+  const view = replay.join(original);
+  submit(replay, view, "op");
+  for (const bad of ["0", "7", "09", "18446744073709551616", 9]) {
+    assert.equal(replay.receive(view, original, receipt(original, "op", bad)), false);
+  }
+  checkStatus(replay, view, "pending", null, "op");
+  assert.equal(replay.receive(view, original, receipt(original, "op", "9")), "current");
+  checkStatus(replay, view, "saved", "9");
+  assert.equal(replay.announcement(view)(), "Revision 9 is saved.");
+
+  submit(replay, view, "next");
+  assert.equal(replay.apply(view, { type: "edit" }), true);
+  for (const stale of ["0", "8", "9", "010", "18446744073709551616"]) {
+    assert.equal(replay.receive(view, original, receipt(original, "next", stale)), false);
+  }
+  checkStatus(replay, view, "pending", "9", "next");
+  assert.equal(replay.receive(view, original, receipt(original, "next", "11")), "current");
+  checkStatus(replay, view, "draft", "11");
+  assert.match(replay.announcement(view)(), /New edits are not saved yet/);
+
+  const retryReplay = createScopedStatusReplay();
+  const first = retryReplay.join(original);
+  submit(retryReplay, first, "retry-op");
+  assert.equal(retryReplay.apply(first, { type: "disconnect" }), true);
+  const rejoined = retryReplay.join(original);
+  assert.equal(retryReplay.apply(rejoined, { type: "retry" }), true);
+  assert.equal(retryReplay.receive(rejoined, original, receipt(original, "retry-op", "9")), "current");
+  checkStatus(retryReplay, rejoined, "saved", "9");
+  assert.equal(retryReplay.submissions(), 2);
+
+  const histReplay = createScopedStatusReplay();
+  submit(histReplay, histReplay.join(original), "hist-op");
+  const restoredView = histReplay.join(restored);
+  submit(histReplay, restoredView, "cur-op");
+  assert.equal(histReplay.receive(restoredView, original, receipt(original, "hist-op", "7")), false);
+  assert.equal(histReplay.receive(restoredView, original, receipt(original, "hist-op", "9")), "historical");
+  assert.equal(histReplay.receive(restoredView, original, receipt(original, "hist-op", "9")), false);
+  checkStatus(histReplay, restoredView, "pending", null, "cur-op");
+  assert.equal(histReplay.receive(restoredView, restored, receipt(restored, "cur-op", "0")), false);
+  assert.equal(histReplay.receive(restoredView, restored, receipt(restored, "cur-op", "3")), "current");
+  checkStatus(histReplay, restoredView, "saved", "3");
 });
