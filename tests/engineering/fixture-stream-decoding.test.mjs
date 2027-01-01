@@ -118,15 +118,74 @@ test("repeated runs and independent consumers do not share decoder state", async
 
 test("input, partition and work limits reject before invoking the consumer", async () => {
   let calls = 0;
-  const consume = () => { calls += 1; };
-  await assert.rejects(runFixtureStreamDecoding(encode("large"), consume, {
-    limits: { maxInputBytes: 2 },
-  }), RangeError);
-  await assert.rejects(runFixtureStreamDecoding(encode("abcdef"), consume, { cuts: [3, 2] }), RangeError);
-  await assert.rejects(runFixtureStreamDecoding(encode("abc"), consume, {
-    cuts: [1], emptyChunks: 3, limits: { maxChunks: 4 },
-  }), RangeError);
+  const consume = () => {
+    calls += 1;
+  };
+  await assert.rejects(
+    runFixtureStreamDecoding(encode("large"), consume, {
+      limits: { maxInputBytes: 2 },
+    }),
+    RangeError,
+  );
+  await assert.rejects(
+    runFixtureStreamDecoding(encode("abcdef"), consume, { cuts: [3, 2] }),
+    RangeError,
+  );
+  await assert.rejects(
+    runFixtureStreamDecoding(encode("abc"), consume, {
+      cuts: [1],
+      emptyChunks: 3,
+      limits: { maxChunks: 4 },
+    }),
+    RangeError,
+  );
   assert.throws(() => fixtureStreamSchedules(5, { maxRuns: 4 }), RangeError);
   assert.throws(() => fixtureStreamSchedules(5, { maxChunks: 1, emptyChunks: 1 }), RangeError);
   assert.equal(calls, 0);
+});
+
+test("caller cuts respect the split budget before consuming", async () => {
+  let calls = 0;
+  const consume = () => {
+    calls += 1;
+  };
+  await assert.rejects(
+    runFixtureStreamDecoding(encode("abcd"), consume, {
+      cuts: [1, 2, 3],
+      limits: { maxSplits: 1 },
+    }),
+    /Partition work limit exceeded/,
+  );
+  assert.equal(calls, 0);
+  assert.equal(
+    (await collect(encode("abcd"), { cuts: [2], limits: { maxSplits: 1 } })).output,
+    "abcd",
+  );
+});
+
+test("oversized buffers and views are rejected before copying", async () => {
+  const input = encode("large");
+  const originalSlice = Uint8Array.prototype.slice;
+  let copies = 0;
+  Uint8Array.prototype.slice = function (...args) {
+    copies += 1;
+    return originalSlice.apply(this, args);
+  };
+  try {
+    for (const value of [input.buffer, input, new DataView(input.buffer)]) {
+      await assert.rejects(
+        runFixtureStreamDecoding(value, () => assert.fail("consumer called"), {
+          limits: { maxInputBytes: 2 },
+        }),
+        /Input work limit exceeded/,
+      );
+    }
+    assert.equal(copies, 0);
+  } finally {
+    Uint8Array.prototype.slice = originalSlice;
+  }
+  assert.equal(
+    (await collect(input.subarray(1, 3), { limits: { maxInputBytes: 2 } })).output,
+    "ar",
+  );
 });

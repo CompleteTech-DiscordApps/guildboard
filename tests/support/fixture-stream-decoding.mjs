@@ -32,12 +32,14 @@ function positiveLimit(value, label, allowZero = false) {
   return value;
 }
 
-function copyInput(input) {
-  if (input instanceof ArrayBuffer) return new Uint8Array(input).slice();
-  if (ArrayBuffer.isView(input)) {
-    return new Uint8Array(input.buffer, input.byteOffset, input.byteLength).slice();
-  }
-  throw new TypeError("Input must be a byte buffer");
+function copyInput(input, maxInputBytes) {
+  let view;
+  if (input instanceof ArrayBuffer) view = new Uint8Array(input);
+  else if (ArrayBuffer.isView(input)) {
+    view = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  } else throw new TypeError("Input must be a byte buffer");
+  if (view.byteLength > maxInputBytes) throw new RangeError("Input work limit exceeded");
+  return view.slice();
 }
 
 function readLimits(value = DEFAULT_LIMITS) {
@@ -59,8 +61,9 @@ function readDecoderOptions(value = undefined) {
   return { fatal: options.fatal ?? false, ignoreBOM: options.ignoreBOM ?? false };
 }
 
-function readCuts(value, byteLength) {
+function readCuts(value, byteLength, maxSplits) {
   if (!Array.isArray(value)) throw new TypeError("cuts must be an array");
+  if (value.length > maxSplits) throw new RangeError("Partition work limit exceeded");
   let previous = 0;
   const cuts = [];
   for (const cut of value) {
@@ -117,9 +120,8 @@ export async function runFixtureStreamDecoding(input, consume, options = undefin
   if (typeof consume !== "function") throw new TypeError("consume must be a function");
   const supplied = fields(options ?? {}, ["cuts", "emptyChunks", "terminal", "decoderOptions", "limits"], "run options");
   const limits = readLimits(supplied.limits);
-  const bytes = copyInput(input);
-  if (bytes.byteLength > limits.maxInputBytes) throw new RangeError("Input work limit exceeded");
-  const cuts = readCuts(supplied.cuts ?? [], bytes.byteLength);
+  const bytes = copyInput(input, limits.maxInputBytes);
+  const cuts = readCuts(supplied.cuts ?? [], bytes.byteLength, limits.maxSplits);
   const emptyChunks = positiveLimit(supplied.emptyChunks ?? 0, "emptyChunks", true);
   const chunks = chunkRanges(bytes.byteLength, cuts, emptyChunks, limits.maxChunks);
   const terminal = supplied.terminal ?? "flush";
