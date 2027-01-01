@@ -57,16 +57,18 @@ export function typeaheadKey(controller, switcher, {
   let buffer = expired ? key : base.buffer + key;
 
   // Pressing one character repeatedly cycles single-character matches instead
-  // of looking for an increasingly long run of that character.
-  if (!expired && normalize(buffer) === normalize(key.repeat([...buffer].length))) {
-    buffer = key;
-  }
+  // of looking for an increasingly long run of that character. Keep the full
+  // input buffer so a later different character extends the original query.
+  const normalizedCharacters = [...normalize(buffer)];
+  const repeatedCharacter = normalizedCharacters.every((character) => character === normalizedCharacters[0]);
+  const searchText = repeatedCharacter ? normalizedCharacters[0] : buffer;
 
-  const matches = searchBoards(switcher, buffer);
-  if (matches.length === 0 && !expired) {
+  const matches = searchBoards(switcher, searchText);
+  if (matches.length === 0 && !expired && !repeatedCharacter) {
     buffer = key;
   }
-  const effectiveMatches = matches.length > 0 ? matches : searchBoards(switcher, buffer);
+  const effectiveSearchText = matches.length > 0 ? searchText : buffer;
+  const effectiveMatches = matches.length > 0 ? matches : searchBoards(switcher, effectiveSearchText);
   if (effectiveMatches.length === 0) {
     return {
       controller: freeze({ ...base, buffer, lastInputAt: elapsedMs, guildId: switcher.guildId }),
@@ -76,7 +78,7 @@ export function typeaheadKey(controller, switcher, {
   }
 
   const currentIndex = switcher.boards.findIndex((board) => board.id === switcher.focusedBoardId);
-  const queryHasMultipleCharacters = [...normalize(buffer)].length > 1;
+  const queryHasMultipleCharacters = [...normalize(effectiveSearchText)].length > 1;
   const next = effectiveMatches.find(({ index }) =>
     queryHasMultipleCharacters ? index >= currentIndex : index > currentIndex,
   ) ?? effectiveMatches[0];

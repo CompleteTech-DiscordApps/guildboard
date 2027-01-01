@@ -44,7 +44,25 @@ test("repeated characters cycle matching names rather than extending the query",
   assert.equal(switcher.focusedBoardId, "b");
   ({ controller, switcher } = press(controller, switcher, "a", 6));
   assert.equal(switcher.focusedBoardId, "a");
-  assert.equal(controller.buffer, "a");
+  assert.equal(controller.buffer, "aa");
+});
+
+test("repeated prefix characters remain in the query when typing continues", () => {
+  let controller = createTypeahead();
+  let switcher = makeOpen(boards(["start", "Start"], ["aardvark", "Aardvark"], ["arch", "Arch"]));
+  for (const [key, time] of [["a", 1], ["a", 2], ["r", 3]]) {
+    ({ controller, switcher } = press(controller, switcher, key, time));
+  }
+  assert.equal(controller.buffer, "aar");
+  assert.equal(switcher.focusedBoardId, "aardvark");
+
+  controller = createTypeahead();
+  switcher = makeOpen(boards(["start", "Start"], ["llm", "LLM notes"], ["maps", "Maps"]));
+  for (const [key, time] of [["l", 1], ["l", 2], ["m", 3]]) {
+    ({ controller, switcher } = press(controller, switcher, key, time));
+  }
+  assert.equal(controller.buffer, "llm");
+  assert.equal(switcher.focusedBoardId, "llm");
 });
 
 test("extending a query keeps focus on the current matching board", () => {
