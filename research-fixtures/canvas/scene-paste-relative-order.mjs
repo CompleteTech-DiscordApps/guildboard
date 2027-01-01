@@ -48,7 +48,7 @@ export function compareScenePasteRelativeOrder({
   const source = indexScene(sourceSubset, 'sourceSubset');
   const baseline = indexScene(destinationBaseline, 'destinationBaseline');
   const observed = indexScene(observedDestination, 'observedDestination');
-  if (!Array.isArray(idMapping) || idMapping.some((entry) => !Array.isArray(entry)
+  if (!Array.isArray(idMapping) || [...idMapping].some((entry) => !Array.isArray(entry)
     || entry.length !== 2 || typeof entry[0] !== 'string' || typeof entry[1] !== 'string')) {
     throw new TypeError('idMapping must be an array of [sourceId, pastedId] pairs');
   }
@@ -75,6 +75,9 @@ export function compareScenePasteRelativeOrder({
   const invalidMappingSources = idMapping
     .map(([sourceId], position) => ({ sourceId, position }))
     .filter(({ sourceId }) => !sourceIds.has(sourceId));
+  const deletedMappingSources = idMapping
+    .map(([sourceId], position) => ({ sourceId, position }))
+    .filter(({ sourceId }) => source.byId.get(sourceId)?.isDeleted);
   const missingMappings = sourceOrder
     .filter(({ id }) => !mappingBySource.has(id))
     .map(({ id, index }) => ({ sourceId: id, sourceIndex: index }));
@@ -104,7 +107,7 @@ export function compareScenePasteRelativeOrder({
   const unexpectedIdentities = observedLive
     .filter(({ id }) => {
       const original = baseline.byId.get(id);
-      return (!original || original.isDeleted) && !mappedIds.has(id);
+      return (original && original.isDeleted) || (!original && !mappedIds.has(id));
     })
     .map(({ id, index }) => ({ id, observedIndex: index }));
 
@@ -174,7 +177,7 @@ export function compareScenePasteRelativeOrder({
   });
 
   const identityProblems = source.duplicates.length || baseline.duplicates.length || observed.duplicates.length
-    || ambiguousMappings.length || invalidMappingSources.length || missingMappings.length
+    || ambiguousMappings.length || invalidMappingSources.length || deletedMappingSources.length || missingMappings.length
     || reusedIdentities.length || absentCopies.length || deletedCopies.length
     || deletedBaseline.length || absentBaseline.length || unexpectedIdentities.length;
   const agreement = !identityProblems && !baselineOrderChanged && !mappedOrderChanged;
@@ -183,7 +186,7 @@ export function compareScenePasteRelativeOrder({
     agreement,
     diagnosticsTruncated: [
       source.duplicates, baseline.duplicates, observed.duplicates, ambiguousMappings,
-      invalidMappingSources, missingMappings, reusedIdentities, absentCopies, deletedCopies,
+      invalidMappingSources, deletedMappingSources, missingMappings, reusedIdentities, absentCopies, deletedCopies,
       absentBaseline, deletedBaseline, unexpectedIdentities, baselinePositionChanges,
       mappedPositionChanges, interleaving,
     ].some((items) => items.length > diagnosticLimit),
@@ -194,6 +197,7 @@ export function compareScenePasteRelativeOrder({
     },
     ambiguousMappings: bounded(ambiguousMappings, diagnosticLimit),
     invalidMappingSources: bounded(invalidMappingSources, diagnosticLimit),
+    deletedMappingSources: bounded(deletedMappingSources, diagnosticLimit),
     missingMappings: bounded(missingMappings, diagnosticLimit),
     reusedIdentities: bounded(reusedIdentities, diagnosticLimit),
     absentCopies: bounded(absentCopies, diagnosticLimit),

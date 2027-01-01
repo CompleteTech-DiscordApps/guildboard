@@ -115,6 +115,23 @@ test('reports a baseline tombstone revived by the observed scene', () => {
 
   assert.equal(result.agreement, false);
   assert.deepEqual(result.unexpectedIdentities, [{ id: id('1'), observedIndex: 'a0' }]);
+
+  const mappedRevival = compare(source, baseline, [element('1', 'a0')], [[id('2'), id('1')]]);
+  assert.equal(mappedRevival.agreement, false);
+  assert.deepEqual(mappedRevival.unexpectedIdentities, [{ id: id('1'), observedIndex: 'a0' }]);
+  assert.deepEqual(mappedRevival.reusedIdentities, [{ sourceId: id('2'), pastedId: id('1') }]);
+});
+
+test('rejects mappings from deleted source elements', () => {
+  const deletedSource = element('1', 'a0', { isDeleted: true });
+  const liveSource = element('2', 'a1');
+  const result = compare([deletedSource, liveSource], [], [element('4', 'a0')], [
+    [id('1'), id('3')], [id('2'), id('4')],
+  ]);
+
+  assert.equal(result.agreement, false);
+  assert.deepEqual(result.deletedMappingSources, [{ sourceId: id('1'), position: 0 }]);
+  assert.deepEqual(result.absentCopies, []);
 });
 
 test('marks ambiguous and out-of-selection mapping pairs before claiming agreement', () => {
@@ -145,6 +162,7 @@ test('bounds positional diagnostics and validates its inputs', () => {
   const sparsePair = new Array(2);
   sparsePair[0] = id('1');
   assert.throws(() => compare([element('1', 'a0')], [], [], [sparsePair]), TypeError);
+  assert.throws(() => compare([], [], [], new Array(1)), TypeError);
   assert.throws(() => compare([], [], [], [], -1), TypeError);
   assert.throws(() => compare([element('1', 'a0', { isDeleted: undefined })], [], [], []), TypeError);
 });
