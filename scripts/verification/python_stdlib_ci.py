@@ -39,15 +39,40 @@ def run_suite(root: Path, pattern: str, timeout: float) -> int:
         print(f"{pattern}: matched no tests under tests/verification", file=sys.stderr)
         return 2
 
-    child_code = (
-        "import sys, unittest; "
-        "root, suite_dir, pattern = sys.argv[1:4]; "
-        "sys.path.insert(0, root); "
-        "suite = unittest.TestLoader().discover(suite_dir, pattern=pattern); "
-        "result = unittest.TextTestRunner(verbosity=2).run(suite); "
-        "raise SystemExit(1 if not result.wasSuccessful() else "
-        "3 if result.testsRun and result.testsRun == len(result.skipped) else 0)"
-    )
+    child_code = """
+import sys, unittest
+
+class ExecutionResult(unittest.TextTestResult):
+    def startTest(self, test):
+        super().startTest(test)
+        self.current_test = test
+        self.current_skipped = False
+        self.passed_subtest = False
+
+    def addSkip(self, test, reason):
+        if getattr(test, 'test_case', test) is getattr(self, 'current_test', None):
+            self.current_skipped = True
+        super().addSkip(test, reason)
+
+    def addSubTest(self, test, subtest, outcome):
+        if outcome is None:
+            self.passed_subtest = True
+        super().addSubTest(test, subtest, outcome)
+
+    def stopTest(self, test):
+        if not self.current_skipped or self.passed_subtest:
+            self.executed = True
+        self.current_test = None
+        super().stopTest(test)
+
+root, suite_dir, pattern = sys.argv[1:4]
+sys.path.insert(0, root)
+suite = unittest.TestLoader().discover(suite_dir, pattern=pattern)
+runner = unittest.TextTestRunner(verbosity=2, resultclass=ExecutionResult)
+result = runner.run(suite)
+raise SystemExit(1 if not result.wasSuccessful() else
+                 3 if result.testsRun and not getattr(result, 'executed', False) else 0)
+"""
     command = [sys.executable, "-I", "-S", "-B", "-c", child_code,
                str(root), str(suite_dir), pattern]
     print(f"Running {pattern} with isolated interpreter", flush=True)

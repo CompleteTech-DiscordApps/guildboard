@@ -78,6 +78,63 @@ class PythonStdlibLaneTests(unittest.TestCase):
         result = self.invoke("--suite", "test_mixed.py")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_class_and_test_skips_do_not_count_as_executed(self):
+        self.add_suite(
+            "test_class_skip.py",
+            "import unittest\n"
+            "class ClassSkipped(unittest.TestCase):\n"
+            " @classmethod\n"
+            " def setUpClass(cls): raise unittest.SkipTest('fixture')\n"
+            " def test_unused(self): pass\n"
+            "class MethodSkipped(unittest.TestCase):\n"
+            " @unittest.skip('fixture')\n"
+            " def test_unused(self): pass\n",
+        )
+        result = self.invoke("--suite", "test_class_skip.py")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("discovery ran no executed tests", result.stderr)
+
+    def test_class_skip_does_not_hide_passing_test(self):
+        self.add_suite(
+            "test_class_mixed.py",
+            "import unittest\n"
+            "class ClassSkipped(unittest.TestCase):\n"
+            " @classmethod\n"
+            " def setUpClass(cls): raise unittest.SkipTest('fixture')\n"
+            " def test_unused(self): pass\n"
+            "class Passing(unittest.TestCase):\n"
+            " def test_pass(self): pass\n",
+        )
+        result = self.invoke("--suite", "test_class_mixed.py")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_all_skipped_subtests_fail(self):
+        self.add_suite(
+            "test_subtests.py",
+            "import unittest\n"
+            "class Sample(unittest.TestCase):\n"
+            " def test_subtests(self):\n"
+            "  for i in range(2):\n"
+            "   with self.subTest(i=i): self.skipTest('fixture')\n",
+        )
+        result = self.invoke("--suite", "test_subtests.py")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("discovery ran no executed tests", result.stderr)
+
+    def test_passing_subtest_counts_despite_skipped_subtests(self):
+        self.add_suite(
+            "test_subtests_mixed.py",
+            "import unittest\n"
+            "class Sample(unittest.TestCase):\n"
+            " def test_subtests(self):\n"
+            "  for i in range(3):\n"
+            "   with self.subTest(i=i):\n"
+            "    if i < 2: self.skipTest('fixture')\n"
+            "    self.assertEqual(i, 2)\n",
+        )
+        result = self.invoke("--suite", "test_subtests_mixed.py")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_import_error_names_the_suite_and_propagates_failure(self):
         self.add_suite("test_broken.py", "import missing_lane_fixture\n")
         result = self.invoke("--suite", "test_broken.py")
