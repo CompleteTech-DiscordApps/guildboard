@@ -94,6 +94,55 @@ class SnapshotObserverLaneTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(BASELINE[0], result.stderr)
 
+    def assert_stops_at_first_suite(self, source):
+        self.populate(BASELINE)
+        first = min(BASELINE)
+        (self.suites / first).write_text(source, encoding="utf-8")
+        result = self.invoke()
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(re.findall(r"^Running (.+)$", result.stderr, re.MULTILINE), [first])
+        self.assertEqual(result.stdout, "")
+        return result
+
+    def test_skipped_module_setup_stops_the_lane(self):
+        source = CASE.format(body="print(__name__)") + """
+def setUpModule():
+    raise unittest.SkipTest("fixture unavailable")
+"""
+        result = self.assert_stops_at_first_suite(source)
+        self.assertIn("fixture unavailable", result.stderr)
+        self.assertIn("Ran 0 tests", result.stderr)
+
+    def test_only_skipped_cases_stop_the_lane(self):
+        skip = "self.skipTest('fixture unavailable')"
+        for body in (skip, f"with self.subTest():\n            {skip}"):
+            with self.subTest(body=body):
+                result = self.assert_stops_at_first_suite(CASE.format(body=body))
+                self.assertIn("fixture unavailable", result.stderr)
+                self.assertIn("Ran 1 test", result.stderr)
+
+    def test_clean_exit_before_result_stops_the_lane(self):
+        for source in ("raise SystemExit(0)", "raise SystemExit(None)", "import os\nos._exit(0)"):
+            with self.subTest(source=source):
+                result = self.assert_stops_at_first_suite(source)
+                self.assertIn("without a test result", result.stderr)
+
+    def test_passing_subtest_with_skipped_sibling_still_counts(self):
+        self.populate(BASELINE)
+        source = """import unittest
+class Fixture(unittest.TestCase):
+    def test_selected(self):
+        with self.subTest("missing"):
+            self.skipTest("fixture unavailable")
+        with self.subTest("available"):
+            print(__name__)
+"""
+        (self.suites / min(BASELINE)).write_text(source, encoding="utf-8")
+        result = self.invoke()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("fixture unavailable", result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [Path(name).stem for name in sorted(BASELINE)])
+
     def test_failing_addition_fails_the_lane(self):
         self.populate(BASELINE)
         self.populate(["test_t12_snapshot_retry_reset.py"], "self.fail('synthetic failure')")
