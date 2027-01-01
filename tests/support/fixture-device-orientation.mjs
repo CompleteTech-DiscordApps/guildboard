@@ -110,6 +110,7 @@ export function createFakeDeviceOrientation(initialSnapshot, { clock } = {}) {
         clock.clearTimeout(record.handle);
       }
       pending.clear();
+      for (const record of listeners) record.active = false;
       listeners.clear();
     },
   });

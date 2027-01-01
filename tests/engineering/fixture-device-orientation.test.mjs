@@ -35,7 +35,10 @@ test("delivers viewport-first and orientation-first observations with intermedia
   );
 
   orientation.schedule(landscape, 10);
-  viewport.queue({ ...viewportSnapshot, layoutWidth: 800, layoutHeight: 400, width: 800, height: 400 }, ["resize"]);
+  viewport.queue(
+    { ...viewportSnapshot, layoutWidth: 800, layoutHeight: 400, width: 800, height: 400 },
+    ["resize"],
+  );
   viewport.flush();
   clock.advanceBy(10);
   viewport.queue(viewportSnapshot, ["resize"]);
@@ -43,13 +46,19 @@ test("delivers viewport-first and orientation-first observations with intermedia
   clock.advanceBy(10);
   viewport.flush();
 
-  assert.deepEqual(seen.map(([source]) => source), ["viewport", "orientation", "orientation", "viewport"]);
-  assert.deepEqual(seen.map(([, value, size]) => [value.type, size.width, size.height]), [
-    ["portrait-primary", 800, 400],
-    ["landscape-primary", 800, 400],
-    ["portrait-primary", 800, 400],
-    ["portrait-primary", 400, 800],
-  ]);
+  assert.deepEqual(
+    seen.map(([source]) => source),
+    ["viewport", "orientation", "orientation", "viewport"],
+  );
+  assert.deepEqual(
+    seen.map(([, value, size]) => [value.type, size.width, size.height]),
+    [
+      ["portrait-primary", 800, 400],
+      ["landscape-primary", 800, 400],
+      ["portrait-primary", 800, 400],
+      ["portrait-primary", 400, 800],
+    ],
+  );
   orientation.dispose();
   viewport.dispose();
 });
@@ -57,19 +66,28 @@ test("delivers viewport-first and orientation-first observations with intermedia
 test("keeps rapid supplied rotations and square viewport observations independent", () => {
   const { clock, viewport, orientation } = setup();
   const seen = [];
-  orientation.screen.orientation.addEventListener("change", () => seen.push([
-    orientation.snapshot(), viewport.snapshot().width, viewport.snapshot().height,
-  ]));
-  const square = { ...viewportSnapshot, layoutWidth: 600, layoutHeight: 600, width: 600, height: 600 };
+  orientation.screen.orientation.addEventListener("change", () =>
+    seen.push([orientation.snapshot(), viewport.snapshot().width, viewport.snapshot().height]),
+  );
+  const square = {
+    ...viewportSnapshot,
+    layoutWidth: 600,
+    layoutHeight: 600,
+    width: 600,
+    height: 600,
+  };
   viewport.observe(square, ["resize"]);
   orientation.schedule(landscape, 5);
   orientation.schedule(portrait, 10);
   clock.advanceBy(10);
 
-  assert.deepEqual(seen.map(([value, width, height]) => [value.type, width, height]), [
-    ["landscape-primary", 600, 600],
-    ["portrait-primary", 600, 600],
-  ]);
+  assert.deepEqual(
+    seen.map(([value, width, height]) => [value.type, width, height]),
+    [
+      ["landscape-primary", 600, 600],
+      ["portrait-primary", 600, 600],
+    ],
+  );
   orientation.dispose();
   viewport.dispose();
 });
@@ -82,7 +100,9 @@ test("keyboard resize can happen with unchanged orientation and listener removal
     seen.push("first");
     removeSecond();
   });
-  removeSecond = orientation.screen.orientation.addEventListener("change", () => seen.push("second"));
+  removeSecond = orientation.screen.orientation.addEventListener("change", () =>
+    seen.push("second"),
+  );
   viewport.observe({ ...viewportSnapshot, height: 460 }, ["resize"]);
   assert.equal(orientation.snapshot().type, portrait.type);
   assert.equal(seen.length, 0);
@@ -110,11 +130,31 @@ test("dispose cancels queued orientation work and leaves independent clock work 
   viewport.dispose();
 });
 
+test("dispose during change delivery deactivates the remaining listeners", () => {
+  const { viewport, orientation } = setup();
+  const seen = [];
+  orientation.screen.orientation.addEventListener("change", () => {
+    seen.push("first");
+    orientation.dispose();
+  });
+  orientation.screen.orientation.addEventListener("change", () => seen.push("second"));
+
+  orientation.observe(landscape);
+
+  assert.deepEqual(seen, ["first"]);
+  viewport.dispose();
+});
+
 test("rejects malformed supplied snapshots without changing or dispatching", () => {
   const { viewport, orientation } = setup();
   const seen = [];
   orientation.screen.orientation.addEventListener("change", () => seen.push("change"));
-  for (const value of [null, {}, { type: "", angle: 0 }, { type: "portrait-primary", angle: Infinity }]) {
+  for (const value of [
+    null,
+    {},
+    { type: "", angle: 0 },
+    { type: "portrait-primary", angle: Infinity },
+  ]) {
     assert.throws(() => orientation.observe(value), TypeError);
   }
   assert.deepEqual(orientation.snapshot(), portrait);
