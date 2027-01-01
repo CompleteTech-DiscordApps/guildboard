@@ -59,15 +59,19 @@ export function createKeyboardGestureDriver({ traceLimit = 32 } = {}) {
     return { status, focusedId, ...extra };
   }
 
+  function clearFocus() {
+    contextId = null;
+    focusedId = null;
+    controls = [];
+  }
+
   function observe(event) {
     if (event === null || typeof event !== "object") return record(result("ignored", { reason: "invalid-event" }));
 
     if (event.type === "blur") {
       held.clear();
       composing = false;
-      contextId = null;
-      focusedId = null;
-      controls = [];
+      clearFocus();
       return record(result("stopped", { reason: "blur" }));
     }
 
@@ -81,16 +85,20 @@ export function createKeyboardGestureDriver({ traceLimit = 32 } = {}) {
     }
 
     if (event.type === "focus-change") {
+      if (!validId(event.contextId)) return record(result("ignored", { reason: "invalid-focus" }));
+      // A context switch ends the old interaction even if the new focus is unusable.
+      if (contextId !== event.contextId) {
+        for (const sequence of held.values()) sequence.stopped = true;
+        clearFocus();
+      }
+
       const nextControls = normalizeControls(event.controls);
       if (
-        !validId(event.contextId) || !nextControls ||
+        !nextControls ||
         (event.focusedId !== null && !validId(event.focusedId)) ||
         (event.focusedId !== null && !nextControls.some((control) => control.id === event.focusedId))
       ) return record(result("ignored", { reason: "invalid-focus" }));
 
-      if (contextId !== event.contextId) {
-        for (const sequence of held.values()) sequence.stopped = true;
-      }
       contextId = event.contextId;
       focusedId = event.focusedId;
       controls = nextControls;

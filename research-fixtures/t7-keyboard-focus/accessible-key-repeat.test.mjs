@@ -34,6 +34,50 @@ test("held activation emits one local action and cannot activate a replacement a
   assert.deepEqual(actions, ["save"]);
 });
 
+const menu = { type: "focus-change", contextId: "menu", focusedId: "a", controls: controls(["a"], ["b"], ["c"]) };
+const oversizedOutline = {
+  type: "focus-change",
+  contextId: "outline",
+  focusedId: "row-0",
+  controls: Array.from({ length: 513 }, (_, index) => ({ id: `row-${index}`, enabled: true })),
+};
+
+test("an oversized replacement cannot leave the old menu active while waiting for valid focus", () => {
+  const driver = setup();
+  driver.observe(menu);
+  assert.equal(keydown(driver, "ArrowDown", navigation("next")).focusedId, "b");
+
+  const rejected = driver.observe(oversizedOutline);
+  assert.deepEqual(keydown(driver, "Enter", activation), { status: "ignored", reason: "no-context", focusedId: null });
+  assert.deepEqual(rejected, { status: "ignored", reason: "invalid-focus", focusedId: null });
+  assert.deepEqual(keydown(driver, "ArrowDown", navigation("next"), { repeat: true }),
+    { status: "ignored", reason: "sequence-stopped", focusedId: null });
+
+  driver.observe({ ...oversizedOutline, controls: oversizedOutline.controls.slice(0, 512) });
+  driver.observe({ type: "keyup", key: "Enter" });
+  assert.deepEqual(keydown(driver, "Enter", activation).action, { type: "activate", targetId: "row-0" });
+});
+
+for (const [reason, outline] of [
+  ["too many controls", oversizedOutline],
+  ["duplicate controls", { ...oversizedOutline, controls: controls(["row-0"], ["row-0"]) }],
+  ["invalid focus ID", { ...oversizedOutline, controls: controls(["row-0"]), focusedId: "" }],
+  ["missing target", { ...oversizedOutline, controls: controls(["row-1"]) }],
+]) {
+  test(`held navigation stays stopped after returning from an outline with ${reason}`, () => {
+    const driver = setup();
+    driver.observe(menu);
+    assert.equal(keydown(driver, "ArrowDown", navigation("next")).focusedId, "b");
+    driver.observe(outline);
+    driver.observe({ ...menu, focusedId: "b" });
+
+    assert.deepEqual(keydown(driver, "ArrowDown", navigation("next"), { repeat: true }),
+      { status: "ignored", reason: "sequence-stopped", focusedId: "b" });
+    driver.observe({ type: "keyup", key: "ArrowDown" });
+    assert.deepEqual(keydown(driver, "ArrowDown", navigation("next")), { status: "moved", focusedId: "c" });
+  });
+}
+
 test("blur releases held keys when keyup is missing and a fresh press works", () => {
   const driver = setup();
   driver.observe({ type: "focus-change", contextId: "outline", focusedId: "a", controls: controls(["a"], ["b"]) });
