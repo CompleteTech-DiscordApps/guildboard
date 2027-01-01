@@ -46,7 +46,10 @@ test("identical keys in separate namespaces keep independent responses", async (
   assert.equal(new TextDecoder().decode(two.bytes), "two");
   assert.notEqual(one.generation, two.generation);
   assert.equal(fixture.evict("scope-one", "/"), true);
-  assert.equal((await fixture.read("scope-two", "/", { mode: "prior" })).generation, two.generation);
+  assert.equal(
+    (await fixture.read("scope-two", "/", { mode: "prior" })).generation,
+    two.generation,
+  );
 });
 
 test("counts scripted misses, rejects exhausted byte and pending capacity without overcommit", async () => {
