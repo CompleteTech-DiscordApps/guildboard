@@ -66,6 +66,18 @@ test("inventory refresh retains current unresolved asset and advances when it re
   assert.equal(advanced.currentAssetId, "asset_c");
 });
 
+test("simultaneous resolutions advance by source position", () => {
+  const entries = [asset("A", "asset_a"), asset("B", "asset_b"), asset("C", "asset_c"), asset("D", "asset_d")];
+  const focused = moveUnresolvedAsset(moveUnresolvedAsset(modelFor(entries), "next"), "next");
+  assert.equal(focused.currentAssetId, "asset_b");
+
+  const refreshed = refreshImportReviewModel(focused, review(entries, ["asset_a", "asset_b"]), {
+    boardId: "board-a", fileId: "file-a", authorized: true,
+  });
+  assert.equal(refreshed.status, "ready");
+  assert.equal(refreshed.currentAssetId, "asset_c");
+});
+
 test("refreshing away the last unresolved asset returns retained details to the review list", () => {
   const focused = moveUnresolvedAsset(modelFor([asset("Attachment", "asset_a")]), "next");
   const opened = inspectReviewDetails(focused, 0);
@@ -124,14 +136,16 @@ test("cancellation retires the active detail", () => {
 
 test("replacement file, changed board, and lost access retire prior details", () => {
   const opened = inspectReviewDetails(modelFor([asset("Private", "asset_a")]), 0);
-  const replacement = refreshImportReviewModel(opened, review([asset("New", "asset-b")]), {
+  const replacement = refreshImportReviewModel(opened, review([asset("Private", "asset_a")]), {
     boardId: "board-a", fileId: "file-b", authorized: true,
   });
+  assert.equal(replacement.status, "ready");
   assert.equal(replacement.details, null);
 
-  const boardChange = refreshImportReviewModel(opened, review([asset("Other", "asset-c")]), {
+  const boardChange = refreshImportReviewModel(opened, review([asset("Private", "asset_a")]), {
     boardId: "board-b", fileId: "file-a", authorized: true,
   });
+  assert.equal(boardChange.status, "ready");
   assert.equal(boardChange.details, null);
 
   const lostAccess = refreshImportReviewModel(opened, review([asset("Private", "asset_a")]), {

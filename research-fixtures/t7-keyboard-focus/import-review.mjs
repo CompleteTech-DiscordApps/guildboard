@@ -123,9 +123,11 @@ export function refreshImportReviewModel(model, review, { boardId, fileId, autho
     && model.context?.fileId === context.fileId;
   const next = readyModel(review, context, sameContext ? model.currentAssetId : null);
   if (sameContext && model.currentAssetId && next.status === "ready" && !next.currentAssetId) {
-    const oldIndex = model.unresolvedAssets.findIndex(({ assetId }) => assetId === model.currentAssetId);
-    if (oldIndex >= 0 && next.unresolvedAssets.length) {
-      next.currentAssetId = next.unresolvedAssets[Math.min(oldIndex, next.unresolvedAssets.length - 1)].assetId;
+    const oldAsset = model.unresolvedAssets.find(({ assetId }) => assetId === model.currentAssetId);
+    if (oldAsset && next.unresolvedAssets.length) {
+      const oldSourcePosition = oldAsset.entryIndexes[0];
+      const successor = next.unresolvedAssets.find(({ entryIndexes }) => entryIndexes[0] > oldSourcePosition);
+      next.currentAssetId = (successor ?? next.unresolvedAssets.at(-1)).assetId;
     }
   }
   if (sameContext && model.details && next.status === "ready") {
