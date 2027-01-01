@@ -98,6 +98,36 @@ test('reset work can complete late and a subsequent miss is attributed to lost w
   assert.equal(result.classifications.hits + result.classifications.misses, 3);
 });
 
+test('reset attributes only entries retained when the board is reset', () => {
+  const events = [
+    request({ elementId: 'a', completeAt: 0 }),
+    request({ elementId: 'b', completeAt: 1 }),
+    { type: 'reset', boardId: 'board-a' },
+    request({ elementId: 'a', completeAt: 3 }),
+  ];
+  const [result] = replayRasterReuseTrace({ events, budgets: [400] });
+
+  assert.equal(result.observations[2].cause, 'repeated_after_eviction');
+  assert.equal(result.classifications.contextReset, 0);
+  assert.equal(result.classifications.repeatedAfterEviction, 1);
+});
+
+test('successful refill clears retired-work attribution before a later eviction', () => {
+  const events = [
+    request({ elementId: 'a', completeAt: 3 }),
+    request({ elementId: 'a', completeAt: 3 }),
+    { type: 'reset', boardId: 'board-a' },
+    request({ elementId: 'a', completeAt: 3 }),
+    request({ elementId: 'b', completeAt: 4 }),
+    request({ elementId: 'a', completeAt: 5 }),
+  ];
+  const [result] = replayRasterReuseTrace({ events, budgets: [400] });
+
+  assert.equal(result.observations[4].cause, 'repeated_after_eviction');
+  assert.equal(result.classifications.lateCompletionRework, 1);
+  assert.equal(result.classifications.repeatedAfterEviction, 1);
+});
+
 test('out-of-order completion order is deterministic and only misses schedule completions', () => {
   const events = [
     request({ elementId: 'slow', completeAt: 3 }),

@@ -41,6 +41,9 @@ function runTrial(events, byteBudget) {
   const completed = new Map();
   const seenKeys = new Set();
   const successfulKeys = new Set();
+  // Mirror the cache's retained-key LRU order so resets only attribute entries
+  // that still exist when the context is invalidated.
+  const retainedKeys = new Map();
   const lastKeyByElement = new Map();
   const resetKeys = new Set();
   const pendingKeys = new Map();
@@ -69,6 +72,13 @@ function runTrial(events, byteBudget) {
       if (result === 'cached') {
         successfulKeys.add(item.key);
         resetKeys.delete(item.key);
+        retiredKeys.delete(item.key);
+        const bytes = item.width * item.height * 4;
+        retainedKeys.delete(item.key);
+        while ([...retainedKeys.values()].reduce((sum, size) => sum + size, 0) + bytes > byteBudget) {
+          retainedKeys.delete(retainedKeys.keys().next().value);
+        }
+        retainedKeys.set(item.key, bytes);
       }
       completed.set(item.ticket, { ticket: item.ticket, result, key: item.key, completeAt: dueAt });
       observe();
@@ -80,8 +90,11 @@ function runTrial(events, byteBudget) {
     const event = events[index];
     if (event.type === 'reset') {
       cache.resetContext(event.boardId);
-      for (const key of successfulKeys) {
-        if (JSON.parse(key)[0] === event.boardId) resetKeys.add(key);
+      for (const key of retainedKeys.keys()) {
+        if (JSON.parse(key)[0] === event.boardId) {
+          resetKeys.add(key);
+          retainedKeys.delete(key);
+        }
       }
       for (const [ticket, item] of pendingKeys) {
         if (JSON.parse(item.key)[0] === event.boardId) {
@@ -102,6 +115,11 @@ function runTrial(events, byteBudget) {
     const wasReset = resetKeys.has(key);
     const hadRetiredWork = (retiredKeys.get(key) ?? 0) > 0;
     const result = cache.request(event);
+    if (result.status === 'hit') {
+      const bytes = retainedKeys.get(key);
+      retainedKeys.delete(key);
+      retainedKeys.set(key, bytes);
+    }
     seenKeys.add(key);
     lastKeyByElement.set(element, key);
 
@@ -130,7 +148,7 @@ function runTrial(events, byteBudget) {
           cause === 'changed_inputs' ? 'changedInputs' :
             cause === 'context_reset' ? 'contextReset' :
               cause === 'first_use' ? 'firstUse' : 'ambiguous'] += 1;
-      const item = { ticket: result.ticket, key };
+      const item = { ticket: result.ticket, key, width: event.width, height: event.height };
       pendingKeys.set(result.ticket, item);
       const queue = scheduled.get(event.completeAt) ?? [];
       queue.push(item);
