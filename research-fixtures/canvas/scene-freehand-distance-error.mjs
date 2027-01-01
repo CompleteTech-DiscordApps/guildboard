@@ -22,13 +22,14 @@ function edge(a, b, index) {
 }
 
 function polyline(points) {
-  if (!Array.isArray(points) || points.length < 1 || points.length > MAX_VERTICES) {
-    throw new RangeError('polyline must have between 1 and 2048 vertices');
+  if (!Array.isArray(points)) throw new TypeError('polyline must be an array');
+  const count = points.length;
+  if (count < 1 || count > MAX_VERTICES) {
+    throw new RangeError(`polyline must have between 1 and ${MAX_VERTICES} vertices`);
   }
   const segments = [];
   let first;
   let last;
-  const count = points.length;
   for (let i = 0; i < count; i++) {
     const point = points[i];
     if (!point || typeof point !== 'object' || Array.isArray(point)) {

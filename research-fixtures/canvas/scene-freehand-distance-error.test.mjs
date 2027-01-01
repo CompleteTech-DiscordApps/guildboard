@@ -180,12 +180,25 @@ test('tiny spacing and excessive requests are bounded without allocating the req
   assert.equal(capped.comparisons, 0);
 });
 
+test('both polylines distinguish non-array inputs from invalid vertex counts', () => {
+  const typeError = { name: 'TypeError', message: 'polyline must be an array' };
+  for (const invalid of [null, { x: 0, y: 0 }, { 0: line[0], length: 1 }]) {
+    assert.throws(() => measure(invalid, line, 2), typeError);
+    assert.throws(() => measure(line, invalid, 2), typeError);
+  }
+  const countError = { name: 'RangeError', message: 'polyline must have between 1 and 2048 vertices' };
+  for (const invalid of [[], Array(2049).fill(line[0])]) {
+    assert.throws(() => measure(invalid, line, 2), countError);
+    assert.throws(() => measure(line, invalid, 2), countError);
+  }
+});
+
 test('invalid geometry or controls fail before measuring and inputs remain unchanged', () => {
   const original = structuredClone(corner);
   const candidate = structuredClone(chord);
-  for (const invalid of [null, [], Array(2), [null], [Object.assign([], line[0])],
+  for (const invalid of [Array(2), [null], [Object.assign([], line[0])],
     [{ x: Number.MIN_VALUE, y: 0 }], [{ x: '0', y: 1 }], [{ x: 1, y: NaN }],
-    [{ x: Infinity, y: 1 }], [{ x: 1_000_001, y: 1 }], Array(2049).fill(line[0])]) {
+    [{ x: Infinity, y: 1 }], [{ x: 1_000_001, y: 1 }]]) {
     assert.throws(() => measure(original, invalid, 2), /polyline|coordinate/);
     assert.throws(() => measure(invalid, candidate, 2), /polyline|coordinate/);
   }
