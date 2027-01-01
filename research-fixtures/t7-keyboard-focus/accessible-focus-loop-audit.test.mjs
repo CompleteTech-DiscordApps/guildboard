@@ -15,7 +15,36 @@ test("finds a repeated forward cycle that omits an eligible control with a short
   ] });
   assert.deepEqual(types(result), ["repeated-cycle-excludes-controls"]);
   assert.deepEqual(result.segments[0].findings[0].witness, {
+    key: "Tab",
     cycle: ["first", "second"], excluded: ["third"], repetitions: 2,
+  });
+});
+
+test("finds a repeated reverse cycle that omits an eligible control", () => {
+  const result = auditFocusLoop({ steps: [
+    step("first", "second", { key: "Shift+Tab" }),
+    step("second", "first", { key: "Shift+Tab" }),
+    step("first", "second", { key: "Shift+Tab" }),
+    step("second", "first", { key: "Shift+Tab" }),
+  ] });
+  assert.deepEqual(types(result), ["repeated-cycle-excludes-controls"]);
+  assert.deepEqual(result.segments[0].findings[0].witness, {
+    key: "Shift+Tab", cycle: ["first", "second"], excluded: ["third"], repetitions: 2,
+  });
+  assert.deepEqual(result.segments[0].incomplete, []);
+});
+
+test("finds a reverse trap after an incomplete forward pass", () => {
+  const result = auditFocusLoop({ steps: [
+    step("first", "second"),
+    step("second", "third", { key: "Shift+Tab" }),
+    step("third", "second", { key: "Shift+Tab" }),
+    step("second", "third", { key: "Shift+Tab" }),
+    step("third", "second", { key: "Shift+Tab" }),
+  ] });
+  assert.deepEqual(types(result), ["repeated-cycle-excludes-controls"]);
+  assert.deepEqual(result.segments[0].findings[0].witness, {
+    key: "Shift+Tab", cycle: ["second", "third"], excluded: ["first"], repetitions: 2,
   });
 });
 

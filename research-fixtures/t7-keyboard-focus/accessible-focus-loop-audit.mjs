@@ -28,16 +28,16 @@ function signature(step) {
   return JSON.stringify([step.view, step.scope, step.inventory]);
 }
 
-function repeatedExcludedCycle(steps, inventory) {
+function repeatedExcludedCycle(steps, inventory, key) {
   const inventorySet = new Set(inventory);
   for (let start = 0; start < steps.length; start++) {
-    if (steps[start].key !== "Tab" || !inventorySet.has(steps[start].from)
+    if (steps[start].key !== key || !inventorySet.has(steps[start].from)
       || !inventorySet.has(steps[start].to)) continue;
     const nodes = [];
     const visited = new Set();
     for (let end = start; end < steps.length; end++) {
       const step = steps[end];
-      if (step.key !== "Tab" || !inventorySet.has(step.from) || !inventorySet.has(step.to)
+      if (step.key !== key || !inventorySet.has(step.from) || !inventorySet.has(step.to)
         || (end > start && step.from !== steps[end - 1].to) || visited.has(step.from)) break;
       visited.add(step.from);
       nodes.push(step.from);
@@ -50,7 +50,7 @@ function repeatedExcludedCycle(steps, inventory) {
       for (let offset = 0; offset < length; offset++) {
         const first = steps[start + offset];
         const second = steps[secondStart + offset];
-        if (second.key !== "Tab" || second.from !== first.from || second.to !== first.to) {
+        if (second.key !== key || second.from !== first.from || second.to !== first.to) {
           repeated = false;
           break;
         }
@@ -93,8 +93,10 @@ function auditSegment(steps, inventory) {
   const findings = [];
   const incomplete = [];
   const inventorySet = new Set(inventory);
-  const cycle = repeatedExcludedCycle(steps, inventory);
-  if (cycle) findings.push({ type: "repeated-cycle-excludes-controls", witness: cycle });
+  for (const key of ["Tab", "Shift+Tab"]) {
+    const cycle = repeatedExcludedCycle(steps, inventory, key);
+    if (cycle) findings.push({ type: "repeated-cycle-excludes-controls", witness: { key, ...cycle } });
+  }
 
   const forward = completeForwardCycle(steps, inventory);
   if (forward) {
