@@ -54,21 +54,39 @@ class OperatorPartialBackupTests(unittest.TestCase):
         # above; the checker only establishes byte coverage, not restore readiness.
         text = DOC.read_text(encoding="utf-8")
         answer_key = text.split("## Answer key", 1)[1].split("## Decision points", 1)[0]
-        lines = answer_key.splitlines()
-        answers = {
-            label: next((line.lower() for line in lines if f"| `{label}` |" in line.lower()), "")
-            for label in ("missing", "wrong-length", "mismatched-digest", "complete")
-        }
-        self.assertTrue(all(answers.values()), "answer key must name all four cases")
-        for label in ("missing", "wrong-length", "mismatched-digest"):
-            self.assertTrue(
-                any(word in answers[label] for word in ("fail", "mismatch", "incomplete")),
-                f"answer key should mark {label} as not covered",
-            )
-        self.assertTrue(
-            any(word in answers["complete"] for word in ("match", "pass", "verified")),
-            "answer key should mark the complete inventory as matching",
+        answers = {}
+        for line in answer_key.splitlines():
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            if len(cells) == 3 and cells[0].startswith("`"):
+                answers[cells[0].strip("`")] = cells[1]
+
+        self.assertEqual(
+            set(answers),
+            {"missing", "wrong-length", "mismatched-digest", "complete"},
+            "answer key must name exactly the four checker cases",
         )
+        cases = {
+            "missing": lambda: (self.bundle / "asset-41.bin").unlink(),
+            "wrong-length": lambda: (self.bundle / "asset-41.bin").write_bytes(ASSET[:7]),
+            "mismatched-digest": lambda: (self.bundle / "asset-41.bin").write_bytes(b"x" * len(ASSET)),
+            "complete": lambda: None,
+        }
+        for label, arrange_case in cases.items():
+            with self.subTest(case=label):
+                (self.bundle / "asset-41.bin").write_bytes(ASSET)
+                arrange_case()
+                try:
+                    verify_inventory(self.bundle, EXPECTED)
+                except InventoryMismatch:
+                    observed = "Fail"
+                else:
+                    observed = "Pass"
+                answer = answers[label].split(":", 1)[0]
+                self.assertEqual(
+                    answer,
+                    observed,
+                    f"answer key outcome for {label} must match verify_inventory",
+                )
 
 
 if __name__ == "__main__":
