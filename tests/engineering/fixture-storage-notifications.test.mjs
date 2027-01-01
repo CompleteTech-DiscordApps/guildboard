@@ -99,10 +99,13 @@ test("quota denial preserves the prior value, key order and accepted notices", (
   const reader = observe(partition, "reader");
   storage.setItem("a", "🙂");
   assert.throws(() => storage.setItem("a", "🙂!"), { name: "QuotaExceededError" });
-  assert.deepEqual([...backingStore], [
-    ["b", "x"],
-    ["a", "🙂"],
-  ]);
+  assert.deepEqual(
+    [...backingStore],
+    [
+      ["b", "x"],
+      ["a", "🙂"],
+    ],
+  );
   assert.equal(partition.pendingCount, 1);
   partition.deliverOne();
   assert.deepEqual(reader.notices, [{ key: "a", oldValue: null, newValue: "🙂" }]);
