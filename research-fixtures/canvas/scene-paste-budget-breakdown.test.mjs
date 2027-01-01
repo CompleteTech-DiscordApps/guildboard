@@ -86,11 +86,21 @@ test('keeps text, URL, and count failures distinct and reports first index', () 
   assert.equal(urlResult.constraints.url.exceeded, true);
 
   const oversized = Array.from({ length: limits.entries + 1 }, () => text(''));
-  Object.defineProperty(oversized, 0, { get() { assert.fail('count overflow inspected an entry'); } });
+  oversized[0] = text('x'.repeat(limits.textCodeUnits + 1));
+  Object.defineProperty(oversized, 1, { get() { assert.fail('count overflow inspected an entry'); } });
   const countResult = breakdownScenePasteBudget(oversized, options);
   assert.deepEqual(countResult.firstExceeded, { constraint: 'count', index: limits.entries });
   assert.equal(countResult.constraints.count.exceeded, true);
   assert.equal(countResult.totalBytes, null);
+  assert.equal(countResult.constraints.text.maximum, null);
+  assert.equal(countResult.constraints.text.exceeded, null);
+  assert.equal(countResult.constraints.text.firstExceededAt, null);
+  assert.equal(countResult.constraints.url.maximum, null);
+  assert.equal(countResult.constraints.url.exceeded, null);
+  assert.equal(countResult.constraints.url.firstExceededAt, null);
+  assert.equal(countResult.constraints.bytes.total, null);
+  assert.equal(countResult.constraints.bytes.exceeded, null);
+  assert.equal(countResult.constraints.bytes.firstExceededAt, null);
 });
 
 test('rejects invalid fields and inaccessible assets without returning source content', () => {

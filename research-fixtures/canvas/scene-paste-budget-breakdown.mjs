@@ -34,9 +34,9 @@ export function breakdownScenePasteBudget(entries, options) {
   let firstExceeded = count > limits.entries
     ? { constraint: 'count', index: limits.entries }
     : null;
-  const textLimit = { limit: limits.textCodeUnits, maximum: 0, exceeded: false, firstExceededAt: null };
-  const urlLimit = { limit: limits.urlCodeUnits, maximum: 0, exceeded: false, firstExceededAt: null };
-  const byteLimit = { limit: limits.encodedBytes, total: null, exceeded: false, firstExceededAt: null };
+  const textLimit = { limit: limits.textCodeUnits, maximum: null, exceeded: null, firstExceededAt: null };
+  const urlLimit = { limit: limits.urlCodeUnits, maximum: null, exceeded: null, firstExceededAt: null };
+  const byteLimit = { limit: limits.encodedBytes, total: null, exceeded: null, firstExceededAt: null };
   const countLimit = { limit: limits.entries, actual: count, exceeded: count > limits.entries, firstExceededAt: count > limits.entries ? limits.entries : null };
   const rows = [];
   let totalBytes = envelopeBytes;
@@ -56,6 +56,12 @@ export function breakdownScenePasteBudget(entries, options) {
       firstExceeded,
     };
   }
+
+  textLimit.maximum = 0;
+  textLimit.exceeded = false;
+  urlLimit.maximum = 0;
+  urlLimit.exceeded = false;
+  byteLimit.exceeded = false;
 
   const { policy } = options ?? {};
   for (let index = 0; index < count; index++) {
