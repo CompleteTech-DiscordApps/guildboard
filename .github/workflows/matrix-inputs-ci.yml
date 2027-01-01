@@ -1,0 +1,68 @@
+name: T12 matrix input audit
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/matrix-inputs-ci.yml'
+      - 'scripts/verification/run_matrix_inputs_ci.py'
+      - 'scripts/verification/t12_regression_matrix.py'
+      - 'scripts/verification/t12_case_accounting.py'
+      - 'scripts/verification/t12_case_shards.py'
+      - 'scripts/verification/t12_manual_observations.py'
+      - 'tests/verification/test_matrix_inputs_ci.py'
+      - 'tests/verification/test_t12_case_accounting.py'
+      - 'tests/verification/test_t12_case_shards.py'
+      - 'tests/verification/test_t12_manual_observations.py'
+      - 'docs/verification/t12-regression-matrix.json'
+      - 'planning/MVP-ACCEPTANCE.md'
+      - 'planning/traceability.json'
+      - 'planning/guildboard-backlog.json'
+      - 'docs/specifications/GB-T9-S1-security-privacy-contract.md'
+      - 'docs/specifications/GB-T12-S1-verification-evidence-contract.md'
+      - 'docs/specifications/GB-T13-S1-documentation-release-contract.md'
+      - 'docs/specifications/fixtures/GB-T12-S1-scenarios.json'
+      - 'docs/research/t12-validation-matrix.json'
+      - 'docs/requirements/GB-T0-01-01-requirements.md'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/matrix-inputs-ci.yml'
+      - 'scripts/verification/run_matrix_inputs_ci.py'
+      - 'scripts/verification/t12_regression_matrix.py'
+      - 'scripts/verification/t12_case_accounting.py'
+      - 'scripts/verification/t12_case_shards.py'
+      - 'scripts/verification/t12_manual_observations.py'
+      - 'tests/verification/test_matrix_inputs_ci.py'
+      - 'tests/verification/test_t12_case_accounting.py'
+      - 'tests/verification/test_t12_case_shards.py'
+      - 'tests/verification/test_t12_manual_observations.py'
+      - 'docs/verification/t12-regression-matrix.json'
+      - 'planning/MVP-ACCEPTANCE.md'
+      - 'planning/traceability.json'
+      - 'planning/guildboard-backlog.json'
+      - 'docs/specifications/GB-T9-S1-security-privacy-contract.md'
+      - 'docs/specifications/GB-T12-S1-verification-evidence-contract.md'
+      - 'docs/specifications/GB-T13-S1-documentation-release-contract.md'
+      - 'docs/specifications/fixtures/GB-T12-S1-scenarios.json'
+      - 'docs/research/t12-validation-matrix.json'
+      - 'docs/requirements/GB-T0-01-01-requirements.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  matrix-inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test matrix input launcher
+        run: python -B -m unittest discover -s tests/verification -p test_matrix_inputs_ci.py -v
+      - name: Audit T12 matrix and run focused suites
+        run: python -B scripts/verification/run_matrix_inputs_ci.py
