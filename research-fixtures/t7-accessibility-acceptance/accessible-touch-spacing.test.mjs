@@ -18,7 +18,7 @@ test("reports exact tangency between an undersized target clearance circle and a
     criterionPx: 44,
     controls: [
       control("small", 0, 0, 24, 24),
-      control("large", 22, 0, 44, 44),
+      control("large", 34, 0, 44, 44),
     ],
   });
 
@@ -43,7 +43,7 @@ test("compares two undersized targets by their clearance circles, including tang
     criterionPx: 44,
     controls: [
       control("first", 0, 0, 24, 24),
-      control("second", 8, 0, 24, 24),
+      control("second", 44, 0, 24, 24),
     ],
   });
 
@@ -60,6 +60,26 @@ test("reports overlapping hit rectangles as a geometric conflict", () => {
   });
 
   assert.deepEqual(conflicts(result), ["clearance-circle-target:small,overlap"]);
+});
+
+test("uses a criterion-diameter clearance circle for undersized targets", () => {
+  const edgeTouching = assessTouchSpacing({
+    criterionPx: 24,
+    controls: [
+      control("first", 0, 0, 16, 16),
+      control("second", 16, 0, 16, 16),
+    ],
+  });
+  const onePixelGap = assessTouchSpacing({
+    criterionPx: 44,
+    controls: [
+      control("small", 0, 0, 24, 24),
+      control("large", 25, 0, 44, 44),
+    ],
+  });
+
+  assert.deepEqual(conflicts(edgeTouching), ["clearance-circles:first,second"]);
+  assert.deepEqual(conflicts(onePixelGap), ["clearance-circle-target:small,large"]);
 });
 
 test("checks a small target against a large neighbor but does not assess a large target's own clearance", () => {

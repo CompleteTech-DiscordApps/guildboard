@@ -3,7 +3,7 @@
  *
  * A measured control is undersized when its shorter side is below the caller's
  * criterion. Its clearance circle is centered on the rectangle and has radius
- * (criterion - shorter side) / 2. For each pair, an undersized control's circle
+ * criterion / 2. For each pair, an undersized control's circle
  * is tested against a measured neighbor's rectangle; two undersized controls
  * are tested circle-to-circle. Tangency counts as a conflict. Clipped and
  * invalid rectangles are incomplete and do not participate in geometry checks.
@@ -38,7 +38,7 @@ export function assessTouchSpacing({ controls, criterionPx }) {
       x: rect.x + rect.width / 2,
       y: rect.y + rect.height / 2,
     } : null;
-    const radius = undersized ? (criterionPx - shorterSide) / 2 : 0;
+    const radius = undersized ? criterionPx / 2 : 0;
     return {
       ref: control.ref,
       rect: valid ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null,
