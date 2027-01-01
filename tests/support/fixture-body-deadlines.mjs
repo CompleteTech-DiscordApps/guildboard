@@ -97,13 +97,15 @@ export async function readFixtureBody(response, options) {
       try {
         chunk = await reader.read();
       } catch {
-        return stopped ?? transcript("interrupted");
+        // Apply the same cutoff to a rejected read as to bytes and EOF.
+        chunk = null;
       }
       if (stopped) break;
       if (elapsed() >= timer.due) {
         stop("timeout", timer.deadline);
         break;
       }
+      if (chunk === null) return transcript("interrupted");
       if (chunk.done) return transcript("complete");
       if (!(chunk.value instanceof Uint8Array)) {
         stop("interrupted");

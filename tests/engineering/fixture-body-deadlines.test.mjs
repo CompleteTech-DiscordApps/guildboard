@@ -21,6 +21,13 @@ function setup(script, clock = createTestClock({ initialMonotonicMs: 800, availa
   };
 }
 
+function delayTimers(clock, lagMs) {
+  return {
+    ...clock,
+    setTimeout: (callback, delayMs) => clock.setTimeout(callback, delayMs + lagMs),
+  };
+}
+
 function assertReleased(source, cancellations = 0, otherTimers = 0) {
   assert.equal(source.response.body?.locked ?? false, false);
   assert.equal(getEventListeners(source.signal, "abort").length, 0);
@@ -110,11 +117,7 @@ test("total wins a tie with a phase deadline and a byte due at the cutoff", asyn
 test("a delayed timer cannot admit a byte at the monotonic cutoff", async () => {
   const source = setup({ chunks: ["a", "late"], delayMs: 4 });
   const { clock } = source;
-  const lateClock = {
-    ...clock,
-    setTimeout: (callback, delayMs) => clock.setTimeout(callback, delayMs + 1),
-  };
-  const reading = source.read({ clock: lateClock, idleMs: 4 });
+  const reading = source.read({ clock: delayTimers(clock, 1), idleMs: 4 });
   await clock.advanceByAsync(8);
   assert.equal(source.observe().chunks, 2);
   assertTranscript(await reading, "timeout", 8, 1, "idle");
@@ -198,6 +201,37 @@ test("a stream interruption preserves only the counts and releases the lock", as
   assert.equal(source.observe().interruptions, 1);
   assertReleased(source);
 });
+
+test("a shared interruption times out only the reader at its first-byte cutoff", async () => {
+  const source = setup({ delayMs: 10, interruptAfter: 0 });
+  const { clock, signal } = source;
+  const clone = source.response.clone();
+  const other = readFixtureBody(clone, { clock, signal, ...budgets, firstByteMs: 11 });
+  // Register the source's interruption before the reader's timer on the same tick.
+  await clock.advanceByAsync(0);
+  assert.equal(source.observe().pending, 1);
+  const reading = source.read();
+  await clock.advanceByAsync(10);
+  assert.equal(source.observe().interruptions, 1);
+  assertTranscript(await other, "interrupted", 10, 0);
+  assertTranscript(await reading, "timeout", 10, 0, "first-byte");
+  assert.equal(clone.body.locked, false);
+  assertReleased(source);
+});
+
+for (const [deadline, options] of [
+  ["total", { totalMs: 7 }],
+  ["idle", { idleMs: 4 }],
+]) {
+  test(`a delayed timer still enforces the ${deadline} deadline on interruption`, async () => {
+    const source = setup({ chunks: ["a"], delayMs: 4, interruptAfter: 1 });
+    const reading = source.read({ clock: delayTimers(source.clock, 2), ...options });
+    await source.clock.advanceByAsync(8);
+    assert.equal(source.observe().interruptions, 1);
+    assertTranscript(await reading, "timeout", 8, 1, deadline);
+    assertReleased(source);
+  });
+}
 
 test("byte and empty-chunk bounds are cumulative, including immediate fragments", async () => {
   const exact = setup({ chunks: ["", "é", "", "a"] });
