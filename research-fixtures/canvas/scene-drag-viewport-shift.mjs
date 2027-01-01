@@ -1,3 +1,4 @@
+// Synthetic partial research evidence for GB-T3.R1 (#98); this does not implement or unblock #99.
 import { beginSceneDragTranslation } from './scene-drag-translation.mjs';
 
 function finite(value) {
