@@ -52,14 +52,14 @@ test("reports pressed and selected disagreements independently", () => {
 test("keeps the same action in two views and duplicate controls at distinct positions separate", () => {
   const result = compareToolbarStateCaptures({
     visibleCapture: capture("g-2", "compact", "editor", "mount-1", [
-      control("zoom-in", 1, { pressed: false }), control("zoom-in", 5, { pressed: true }),
-      control("zoom-in", 1, { pressed: false }, { viewId: "preview" }),
-      control("zoom-in", 5, { pressed: true }, { viewId: "preview" }),
+      control("zoom-in", 1, { pressed: false }, { instanceId: "first" }), control("zoom-in", 5, { pressed: true }, { instanceId: "second" }),
+      control("zoom-in", 1, { pressed: false }, { viewId: "preview", instanceId: "first" }),
+      control("zoom-in", 5, { pressed: true }, { viewId: "preview", instanceId: "second" }),
     ]),
     accessibilityCapture: capture("g-2", "wide", "preview", "mount-2", [
-      control("zoom-in", 1, { pressed: false }), control("zoom-in", 5, { pressed: false }),
-      control("zoom-in", 1, { pressed: false }, { viewId: "editor" }),
-      control("zoom-in", 5, { pressed: true }, { viewId: "editor" }),
+      control("zoom-in", 1, { pressed: false }, { instanceId: "first" }), control("zoom-in", 5, { pressed: false }, { instanceId: "second" }),
+      control("zoom-in", 1, { pressed: false }, { viewId: "editor", instanceId: "first" }),
+      control("zoom-in", 5, { pressed: true }, { viewId: "editor", instanceId: "second" }),
     ]),
   });
   assert.equal(result.comparisons.length, 4);
@@ -128,4 +128,51 @@ test("reports action positions without copying labels or board text", () => {
   assert.equal(finding(result, "editor", "private-action", 7).position, 7);
   assert.deepEqual(finding(result, "editor", "private-action", 7).disagreements, ["selected"]);
   assert.doesNotMatch(serialized, /Do not expose this label|Synthetic private board text/);
+});
+
+
+test("matches repeated instances when an earlier observation is missing", () => {
+  const result = pair(
+    [control("mode", 1, { pressed: false }, { instanceId: "first" }),
+      control("mode", 5, { pressed: true }, { instanceId: "second" })],
+    [control("mode", 5, { pressed: true }, { instanceId: "second" })],
+    { visibleLayout: "wide" },
+  );
+  assert.deepEqual(finding(result, "editor", "mode", 1).missingEvidence, ["pressed", "selected", "expanded", "mixed", "unavailable"]);
+  assert.deepEqual(finding(result, "editor", "mode", 1).disagreements, []);
+  assert.deepEqual(finding(result, "editor", "mode", 5).agreements, ["pressed"]);
+});
+
+test("matches repeated instances by identity when positions swap", () => {
+  const result = pair(
+    [control("mode", 1, { pressed: false }, { instanceId: "first" }),
+      control("mode", 5, { pressed: true }, { instanceId: "second" })],
+    [control("mode", 1, { pressed: true }, { instanceId: "second" }),
+      control("mode", 5, { pressed: false }, { instanceId: "first" })],
+  );
+  assert.equal(result.comparisons.length, 2);
+  for (const item of result.comparisons) {
+    assert.deepEqual(item.agreements, ["pressed"]);
+    assert.deepEqual(item.disagreements, []);
+    assert.notEqual(item.visiblePosition, item.accessibilityPosition);
+  }
+});
+
+test("does not guess ambiguous or conflicting instance matches", () => {
+  const result = pair(
+    [control("mode", 1, { pressed: false }), control("mode", 5, { pressed: true })],
+    [control("mode", 5, { pressed: true })],
+  );
+  assert.equal(result.comparisons.length, 3);
+  for (const item of result.comparisons) {
+    assert.ok(item.missingEvidence.includes("pressed"));
+    assert.deepEqual(item.disagreements, []);
+  }
+  const conflicting = pair([control("mode", 1, { pressed: true }, { instanceId: "a" })],
+    [control("mode", 1, { pressed: false }, { instanceId: "b" })]);
+  assert.equal(conflicting.comparisons.length, 2);
+  assert.ok(conflicting.comparisons.every((item) => item.missingEvidence.includes("pressed")));
+  assert.throws(() => pair([control("mode", 1, {}, { instanceId: "a" }),
+    control("mode", 2, {}, { instanceId: "a" })], []), /unique/i);
+  assert.throws(() => pair([control("mode", 1, {}, { instanceId: "" })], []), /instanceId/i);
 });

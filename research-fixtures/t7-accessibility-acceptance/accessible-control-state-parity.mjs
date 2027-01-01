@@ -32,6 +32,7 @@ function readCapture(value, field) {
   for (const [index, raw] of input.controls.entries()) {
     const item = record(raw, `${field} controls[${index}]`);
     const actionId = nonemptyString(item.actionId, "actionId");
+    const instanceId = item.instanceId === undefined ? undefined : nonemptyString(item.instanceId, "instanceId");
     const controlViewId = item.viewId === undefined
       ? viewId
       : nonemptyString(item.viewId, "control viewId");
@@ -46,14 +47,19 @@ function readCapture(value, field) {
     }
     const identity = JSON.stringify([controlViewId, actionId, item.position]);
     if (controls.has(identity)) throw new TypeError("Control identities must be unique per capture");
-    controls.set(identity, { viewId: controlViewId, actionId, position: item.position, state });
+    if (instanceId !== undefined && [...controls.values()].some((control) =>
+      control.viewId === controlViewId && control.actionId === actionId && control.instanceId === instanceId)) {
+      throw new TypeError("Control instance identities must be unique per action and view");
+    }
+    controls.set(identity, { viewId: controlViewId, actionId, instanceId, position: item.position, state });
   }
   return { generation: input.generation, layout: input.layout, controls };
 }
 
 /**
  * Compare paired synthetic visible and accessibility observations by explicit
- * view and action, pairing repeated instances by their position order. A
+ * view and action. Repeated instances require a stable instanceId in both
+ * captures; unidentified ambiguous instances are reported as missing evidence. A
  * control may override the capture-level viewId for multi-view observations.
  * Mount identity is ignored so remounts and layout moves can be compared.
  * Results expose state keys and positions, never labels or board text.
@@ -83,10 +89,21 @@ export function compareToolbarStateCaptures({ visibleCapture, accessibilityCaptu
   for (const identity of identities) {
     const visibleGroup = visibleGroups.get(identity) ?? [];
     const accessibilityGroup = accessibilityGroups.get(identity) ?? [];
-    const count = Math.max(visibleGroup.length, accessibilityGroup.length);
-    for (let index = 0; index < count; index += 1) {
-      const visibleControl = visibleGroup[index];
-      const accessibilityControl = accessibilityGroup[index];
+    const pairs = [];
+    const unmatchedAccessibility = new Set(accessibilityGroup);
+    for (const visibleControl of visibleGroup) {
+      let accessibilityControl;
+      if (visibleControl.instanceId !== undefined) {
+        accessibilityControl = accessibilityGroup.find((item) => item.instanceId === visibleControl.instanceId);
+      } else if (visibleGroup.length === 1 && accessibilityGroup.length === 1 &&
+        accessibilityGroup[0].instanceId === undefined) {
+        accessibilityControl = accessibilityGroup[0];
+      }
+      if (accessibilityControl) unmatchedAccessibility.delete(accessibilityControl);
+      pairs.push([visibleControl, accessibilityControl]);
+    }
+    for (const accessibilityControl of unmatchedAccessibility) pairs.push([undefined, accessibilityControl]);
+    for (const [visibleControl, accessibilityControl] of pairs) {
       const control = visibleControl ?? accessibilityControl;
       const agreements = [];
       const missingEvidence = [];
