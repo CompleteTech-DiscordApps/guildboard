@@ -108,10 +108,16 @@ function compare(tilt, angles) {
  * Only an upright pen can supply altitude alone.
  *
  * Each row keeps pressure in [0, 1] and the two orientations independently.
- * Omitted readings give null. Invalid readings also add an issue. Upright
- * pens have a direction but no azimuth. Each turn uses only the immediately
- * preceding reading of the same kind. Comparison gives signed differences
- * (angles minus tilt) and unsigned 3D separation, with no acceptance threshold.
+ * Missing, invalid and ambiguous readings are null. Invalid and ambiguous
+ * readings also add an issue. Tilt is ambiguous when both axes reach ±90°.
+ * Upright pens have a direction but no azimuth.
+ *
+ * Turns compare azimuths of the same kind in adjacent samples only. A returned
+ * orientation has a null turn on the first sample or if either reading of
+ * that kind is missing, invalid, ambiguous or upright.
+ *
+ * Comparison gives signed differences (angles minus tilt) and unsigned 3D
+ * separation, with no acceptance threshold.
  */
 export function projectPenTiltTrace(samples) {
   if (!Array.isArray(samples)) throw new TypeError('samples must be an array');

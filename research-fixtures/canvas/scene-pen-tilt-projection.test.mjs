@@ -113,6 +113,21 @@ test('one missing representation does not interrupt the other or splice their tu
   assert.equal(fourth.tilt.turn, null);
 });
 
+test('ambiguous tilt breaks tilt turns while angle turns continue across adjacent samples', () => {
+  const [, gap, next, last] = projectPenTiltTrace([
+    { tiltX: 90, tiltY: 0, altitudeAngle: 0, azimuthAngle: 0 },
+    { tiltX: 90, tiltY: 90, altitudeAngle: 0, azimuthAngle: pi / 4 },
+    { tiltX: 0, tiltY: 90, altitudeAngle: 0, azimuthAngle: pi / 2 },
+    { tiltX: -90, tiltY: 0, altitudeAngle: 0, azimuthAngle: pi },
+  ]);
+  assert.deepEqual(gap.issues, ['ambiguous-tilt']);
+  assert.equal(gap.tilt, null);
+  assert.equal(next.tilt.turn, null);
+  near(last.tilt.turn, pi / 2);
+  near(gap.angles.turn, pi / 4);
+  near(next.angles.turn, pi / 4);
+});
+
 test('angles alone describe vertical, horizontal and nearly vertical pens', () => {
   const rows = projectPenTiltTrace([
     { altitudeAngle: pi / 2 },
