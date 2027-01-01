@@ -50,7 +50,7 @@ export function breakdownScenePasteBudget(entries, options) {
       withinLimits: false,
       entryCount: count,
       envelopeBytes,
-      separatorBytes: 0,
+      separatorBytes: count - 1,
       totalBytes: null,
       constraints: { count: countLimit, text: textLimit, url: urlLimit, bytes: byteLimit },
       firstExceeded,

@@ -91,6 +91,7 @@ test('keeps text, URL, and count failures distinct and reports first index', () 
   const countResult = breakdownScenePasteBudget(oversized, options);
   assert.deepEqual(countResult.firstExceeded, { constraint: 'count', index: limits.entries });
   assert.equal(countResult.constraints.count.exceeded, true);
+  assert.equal(countResult.separatorBytes, oversized.length - 1);
   assert.equal(countResult.totalBytes, null);
   assert.equal(countResult.constraints.text.maximum, null);
   assert.equal(countResult.constraints.text.exceeded, null);
