@@ -17,7 +17,14 @@ test("publishes related draft and preview writes as one reader-visible snapshot"
   let concurrentRead;
   assert.equal(before.has("draft"), false);
   assert.equal(before.has("preview"), false);
-  assert.equal(tx.commit({ beforePublish: () => { concurrentRead = store.snapshot(); } }), true);
+  assert.equal(
+    tx.commit({
+      beforePublish: () => {
+        concurrentRead = store.snapshot();
+      },
+    }),
+    true,
+  );
 
   assert.equal(concurrentRead.has("draft"), false);
   assert.equal(concurrentRead.has("preview"), false);
@@ -144,7 +151,15 @@ test("failure immediately before publication leaves the snapshot unchanged", () 
   const tx = store.begin();
   tx.set("draft", bytes(1, 2));
   tx.set("preview", bytes(3, 4));
-  assert.throws(() => tx.commit({ beforePublish() { throw new Error("injected"); } }), /injected/);
+  assert.throws(
+    () =>
+      tx.commit({
+        beforePublish() {
+          throw new Error("injected");
+        },
+      }),
+    /injected/,
+  );
   assert.equal(store.snapshot().totalBytes, 0);
   assert.equal(store.snapshot().has("draft"), false);
   assert.equal(store.snapshot().has("preview"), false);
