@@ -97,6 +97,17 @@ test('invalid and over-budget clouds fail before geometry work', () => {
   assert.throws(() => selectionEnclosure([group('a', ...Array.from({ length: 100_001 }, () => [0, 0]))]), RangeError);
 });
 
+test('large convex hulls fail before the quadratic enclosure search', () => {
+  const points = Array.from({ length: 2_049 }, (_, index) => {
+    const angle = index * 2 * Math.PI / 2_049;
+    return [Math.cos(angle), Math.sin(angle)];
+  });
+  assert.throws(
+    () => selectionEnclosure(cloud(points)),
+    { name: 'RangeError', message: 'selection hull exceeds 2048 points' },
+  );
+});
+
 function contains(rect, [x, y], tolerance = 1e-8) {
   const dx = x - rect.center.x;
   const dy = y - rect.center.y;

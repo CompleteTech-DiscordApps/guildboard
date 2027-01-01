@@ -1,4 +1,7 @@
 const MAX_POINTS = 100_000;
+// The current minimum-area search projects the whole hull once per hull edge.
+// Bound that quadratic stage independently of the larger input-point limit.
+const MAX_HULL_POINTS = 2_048;
 const HALF_PI = Math.PI / 2;
 const AREA_TIE_ULPS = 64;
 
@@ -44,6 +47,9 @@ export function selectionEnclosure(groups) {
 
   const hull = convexHull(unique);
   if (hull.length === 2) return lineRectangle(hull[0], hull[1]);
+  if (hull.length > MAX_HULL_POINTS) {
+    throw new RangeError(`selection hull exceeds ${MAX_HULL_POINTS} points`);
+  }
 
   let best;
   for (let i = 0; i < hull.length; i += 1) {
