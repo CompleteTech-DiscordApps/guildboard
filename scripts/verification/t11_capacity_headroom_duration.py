@@ -6,6 +6,7 @@ they do not forecast production capacity or set operational thresholds.
 """
 
 from dataclasses import dataclass
+from fractions import Fraction
 
 
 MAX_SAMPLES = 10_000
@@ -135,8 +136,21 @@ def analyze_headroom_duration(
                 for name, addition in incremental.items()
             }
             feasible = all(value >= 0 for value in slack.values())
-            limiting = sorted(name for name, value in slack.items()
-                              if value == min(slack.values()))
+            if feasible:
+                # Compare remaining capacity as an exact fraction of total
+                # capacity. A zero-capacity exact fit has normalized slack 0.
+                normalized_slack = {
+                    name: (Fraction(value, sample.resources[name].capacity)
+                           if sample.resources[name].capacity else Fraction(0))
+                    for name, value in slack.items()
+                }
+                minimum_slack = min(normalized_slack.values())
+                limiting = sorted(name for name, value in normalized_slack.items()
+                                  if value == minimum_slack)
+            else:
+                # Raw slack has unrelated units; report every resource that
+                # makes the requested workload infeasible instead of ranking.
+                limiting = sorted(name for name, value in slack.items() if value < 0)
             duration = stop - sample.timestamp_ms
             intervals.append({
                 "start_ms": sample.timestamp_ms,

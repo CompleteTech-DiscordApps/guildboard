@@ -50,6 +50,57 @@ class HeadroomDurationTests(unittest.TestCase):
         self.assertEqual(result["intervals"][1]["limiting_resources"], ["memory"])
         self.assertEqual(result["longest_contiguous_feasible_ms"], 20)
 
+    def test_limiting_resources_ignore_unit_scale_and_include_all_deficits(self):
+        # CPU has one core left out of ten; memory has 100 bytes left out of
+        # 1,000. Their dimensionless headroom is equal under either unit scale.
+        cores = analyze(
+            [sample(0, {
+                "cpu": reading(5, 10, "cores"),
+                "memory": reading(500, 1000, "bytes"),
+            })],
+            {"cpu": addition(4, "cores"), "memory": addition(400, "bytes")},
+            end=10,
+        )
+        millicores = analyze(
+            [sample(0, {
+                "cpu": reading(5000, 10000, "millicores"),
+                "memory": reading(500, 1000, "bytes"),
+            })],
+            {"cpu": addition(4000, "millicores"), "memory": addition(400, "bytes")},
+            end=10,
+        )
+        self.assertEqual(cores["intervals"][0]["limiting_resources"], ["cpu", "memory"])
+        self.assertEqual(millicores["intervals"][0]["limiting_resources"], ["cpu", "memory"])
+
+        # On infeasible intervals, every negative slack is limiting regardless
+        # of the unrelated magnitudes of the resources' units.
+        deficit_cores = analyze(
+            [sample(0, {
+                "cpu": reading(10, 10, "cores"),
+                "memory": reading(1000, 1000, "bytes"),
+            })],
+            {"cpu": addition(1, "cores"), "memory": addition(100, "bytes")},
+            end=10,
+        )
+        deficit_millicores = analyze(
+            [sample(0, {
+                "cpu": reading(10000, 10000, "millicores"),
+                "memory": reading(1000, 1000, "bytes"),
+            })],
+            {"cpu": addition(1000, "millicores"), "memory": addition(100, "bytes")},
+            end=10,
+        )
+        for result in (deficit_cores, deficit_millicores):
+            self.assertEqual(result["intervals"][0]["status"], "infeasible")
+            self.assertEqual(result["intervals"][0]["limiting_resources"], ["cpu", "memory"])
+
+    def test_zero_capacity_exact_fit_has_defined_normalized_slack(self):
+        result = analyze(
+            [sample(0, {"cpu": reading(0, 0), "memory": reading(1, 10)})],
+            {"cpu": addition(0), "memory": addition(9)}, end=10,
+        )
+        self.assertEqual(result["intervals"][0]["limiting_resources"], ["cpu", "memory"])
+
     def test_absent_required_resource_makes_interval_unknown(self):
         result = analyze(
             [sample(0, {"cpu": reading(2, 10)})],
