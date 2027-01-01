@@ -14,8 +14,14 @@ async function until(predicate) {
 
 test("counts split UTF-8 chunks as bytes and classifies an exact declared length", async () => {
   const encoded = new TextEncoder().encode("☃");
-  const source = createHttpResponse({ label: "split-text", chunks: [encoded.subarray(0, 2), encoded.subarray(2)] });
-  const result = await observeFixtureResponseLength(source.response, { declaredLength: 3, maxBytes: 3 });
+  const source = createHttpResponse({
+    label: "split-text",
+    chunks: [encoded.subarray(0, 2), encoded.subarray(2)],
+  });
+  const result = await observeFixtureResponseLength(source.response, {
+    declaredLength: 3,
+    maxBytes: 3,
+  });
 
   assert.deepEqual(result, { bytes: 3, outcome: "matched" });
   assert.equal(source.response.body.locked, false);
@@ -23,22 +29,31 @@ test("counts split UTF-8 chunks as bytes and classifies an exact declared length
 
 test("distinguishes an empty response, a clean short end, overrun and a missing length", async () => {
   const empty = createHttpResponse({ label: "empty", chunks: [] });
-  assert.deepEqual(await observeFixtureResponseLength(empty.response, { declaredLength: 0, maxBytes: 8 }), {
-    bytes: 0,
-    outcome: "matched",
-  });
+  assert.deepEqual(
+    await observeFixtureResponseLength(empty.response, { declaredLength: 0, maxBytes: 8 }),
+    {
+      bytes: 0,
+      outcome: "matched",
+    },
+  );
 
   const short = createHttpResponse({ label: "short", chunks: ["ab"] });
-  assert.deepEqual(await observeFixtureResponseLength(short.response, { declaredLength: 3, maxBytes: 8 }), {
-    bytes: 2,
-    outcome: "short",
-  });
+  assert.deepEqual(
+    await observeFixtureResponseLength(short.response, { declaredLength: 3, maxBytes: 8 }),
+    {
+      bytes: 2,
+      outcome: "short",
+    },
+  );
 
   const overrun = createHttpResponse({ label: "overrun", chunks: ["abcd"] });
-  assert.deepEqual(await observeFixtureResponseLength(overrun.response, { declaredLength: 3, maxBytes: 8 }), {
-    bytes: 4,
-    outcome: "overrun",
-  });
+  assert.deepEqual(
+    await observeFixtureResponseLength(overrun.response, { declaredLength: 3, maxBytes: 8 }),
+    {
+      bytes: 4,
+      outcome: "overrun",
+    },
+  );
 
   const missing = createHttpResponse({ label: "missing", chunks: ["ok"] });
   assert.deepEqual(await observeFixtureResponseLength(missing.response, { maxBytes: 8 }), {
@@ -49,7 +64,12 @@ test("distinguishes an empty response, a clean short end, overrun and a missing 
 
 test("an explicit cancellation stays distinct after the declared byte count is reached", async () => {
   const clock = createTestClock();
-  const source = createHttpResponse({ label: "cancelled", chunks: ["done", "later"], clock, delayMs: 5 });
+  const source = createHttpResponse({
+    label: "cancelled",
+    chunks: ["done", "later"],
+    clock,
+    delayMs: 5,
+  });
   const controller = new AbortController();
   const consuming = observeFixtureResponseLength(source.response, {
     declaredLength: 4,
@@ -69,8 +89,17 @@ test("an explicit cancellation stays distinct after the declared byte count is r
 
 test("an interrupted delayed wait is classified even when no bytes arrived", async () => {
   const clock = createTestClock();
-  const source = createHttpResponse({ label: "interrupted-wait", chunks: ["unseen"], clock, delayMs: 5, interruptAfter: 0 });
-  const consuming = observeFixtureResponseLength(source.response, { declaredLength: 0, maxBytes: 16 });
+  const source = createHttpResponse({
+    label: "interrupted-wait",
+    chunks: ["unseen"],
+    clock,
+    delayMs: 5,
+    interruptAfter: 0,
+  });
+  const consuming = observeFixtureResponseLength(source.response, {
+    declaredLength: 0,
+    maxBytes: 16,
+  });
   await until(() => source.observe().pending === 1);
   await clock.advanceByAsync(5);
 
@@ -81,17 +110,27 @@ test("an interrupted delayed wait is classified even when no bytes arrived", asy
 });
 
 test("an interruption after the declared count is reached is not reported as matched", async () => {
-  const source = createHttpResponse({ label: "interrupt-after-length", chunks: ["four"], interruptAfter: 1 });
-  assert.deepEqual(await observeFixtureResponseLength(source.response, { declaredLength: 4, maxBytes: 8 }), {
-    bytes: 4,
-    outcome: "interrupted",
+  const source = createHttpResponse({
+    label: "interrupt-after-length",
+    chunks: ["four"],
+    interruptAfter: 1,
   });
+  assert.deepEqual(
+    await observeFixtureResponseLength(source.response, { declaredLength: 4, maxBytes: 8 }),
+    {
+      bytes: 4,
+      outcome: "interrupted",
+    },
+  );
   assert.equal(source.response.body.locked, false);
 });
 
 test("stops after an over-budget chunk and does not read any later chunks", async () => {
   const source = createHttpResponse({ label: "over-budget", chunks: ["1234", "never"] });
-  const result = await observeFixtureResponseLength(source.response, { declaredLength: 4, maxBytes: 3 });
+  const result = await observeFixtureResponseLength(source.response, {
+    declaredLength: 4,
+    maxBytes: 3,
+  });
 
   assert.deepEqual(result, { bytes: 4, outcome: "over-budget" });
   assert.equal(source.observe().chunks, 1);
