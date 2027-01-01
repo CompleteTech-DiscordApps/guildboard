@@ -104,6 +104,19 @@ class CaseInterruptionTest(unittest.TestCase):
         self.assertEqual(status(result, "two-starts"), "pending")
         self.assertEqual(result["conflictingDuplicates"][0]["attemptId"], "bad-1")
 
+    def test_reused_attempt_id_blocks_both_cases_even_with_later_pass(self):
+        result = analyze([start("launch", "reused"),
+                          finish("done", "reused", "fail", event="reused-finish"),
+                          start("done", "ok-done"), finish("done", "ok-done", "pass")])
+        self.assertEqual(status(result, "launch"), "pending")
+        self.assertEqual(status(result, "done"), "pending")
+        self.assertEqual(result["conflictingDuplicates"], [
+            {"attemptId": "reused", "row": "same", "environment": "offline-a",
+             "gate": G1, "case": "done"},
+            {"attemptId": "reused", "row": "same", "environment": "offline-a",
+             "gate": G1, "case": "launch"},
+        ])
+
     def test_orphan_finish_and_missing_cases_remain_separate(self):
         result = analyze([finish("launch", "orphan-1", "pass")])
         self.assertEqual(status(result, "launch"), "pending")

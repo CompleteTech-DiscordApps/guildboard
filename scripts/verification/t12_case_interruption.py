@@ -41,6 +41,7 @@ def analyze_case_interruption(report, journal, *, candidate_sha, run_id):
     conflicted_case_keys = set()
     duplicate_deliveries = []
     stale_run_events = []
+    cross_case_conflicts = []
     for record in journal:
         if not isinstance(record, Mapping):
             raise ValueError("invalid event record")
@@ -92,6 +93,9 @@ def analyze_case_interruption(report, journal, *, candidate_sha, run_id):
         attempt = attempts[attempt_id]
         if attempt["key"] != _case_key(event):
             attempt["identityConflict"] = True
+            conflicted_case_keys.add(_case_key(event))
+            cross_case_conflicts.append({"attemptId": attempt_id,
+                                         **dict(zip(KEY_FIELDS, _case_key(event)))})
             continue
         if event["type"] == "start":
             if attempt["start"] is not None:
@@ -101,7 +105,7 @@ def analyze_case_interruption(report, journal, *, candidate_sha, run_id):
         else:
             attempt["finishes"].append((event_id, event["outcome"]))
 
-    interrupted, orphan, conflicts, terminal_attempts = [], [], [], []
+    interrupted, orphan, conflicts, terminal_attempts = [], [], list(cross_case_conflicts), []
     case_attempts = {}
     for attempt_id, attempt in attempts.items():
         key = attempt["key"]
