@@ -37,6 +37,27 @@ def scenario(scenario_id, *locations):
 
 
 class BackupFailureDomainTests(unittest.TestCase):
+    def test_unverified_intact_generation_is_unknown(self):
+        result = assess_failure_domains(
+            {"generations": [generation("g1", "line-a", "safe", verified=False)]},
+            [scenario("no-failures")],
+        )[0]
+        self.assertEqual(result["status"], "unknown")
+        self.assertIsNone(result["surviving_generation_id"])
+        self.assertEqual(result["missing_artifact_classes"], [])
+
+    def test_verified_intact_generation_survives_after_unverified_one(self):
+        result = assess_failure_domains(
+            {"generations": [
+                generation("g1", "line-a", "safe", verified=False),
+                generation("g2", "line-b", "safe"),
+            ]},
+            [scenario("no-failures")],
+        )[0]
+        self.assertEqual(result["status"], "survives")
+        self.assertEqual(result["surviving_generation_id"], "g2")
+        self.assertEqual(result["surviving_lineage_id"], "line-b")
+
     def test_colocated_replicas_are_removed_together(self):
         copies = [
             {

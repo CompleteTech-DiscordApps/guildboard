@@ -145,6 +145,7 @@ def assess_failure_domains(inventory, scenarios):
         survivor = None
         for generation_id, lineage_id, verified, required, copies in generations:
             if not verified:
+                candidate_unknown = True
                 continue
             states = [
                 (key, _availability(key, copies, failed_set)) for key in required
