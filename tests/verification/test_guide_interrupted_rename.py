@@ -62,6 +62,20 @@ class InterruptedRenameGuideTests(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, table.lower())
 
+    def test_lost_response_requires_terminal_evidence_before_retry(self):
+        table = self.text.split('## Walk-through', 1)[1].split('\n## ', 1)[0]
+        response_lost = next(row for row in table.splitlines()
+                             if '| Response lost |' in row)
+        lower = response_lost.lower()
+        for phrase in ('title readback alone', 'still in flight',
+                       'later commits', 'another administrator',
+                       'terminal result tied to ada\'s original request',
+                       'ordering guarantee', 'keep it unresolved, stop',
+                       'no further rename attempt'):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, lower)
+        self.assertNotIn('if it confirms launch notes, the first attempt did not take effect', lower)
+
     def test_keyboard_spoken_feedback_and_blank_evidence_are_present(self):
         for phrase in ('keyboard only', 'screen-reader user', 'spoken status',
                        'product observation was made in this offline rehearsal'):
