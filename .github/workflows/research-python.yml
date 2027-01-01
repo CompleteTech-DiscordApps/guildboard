@@ -49,9 +49,11 @@ jobs:
       - name: Test research Python lane launcher
         run: python -m unittest discover -s tests/verification -p test_research_python_lane.py -v
       - name: Run research Python suites
+        # 12 suites at 15s plus up to 2s each for cleanup leave 96s for other steps.
         run: >-
           python scripts/verification/run_research_python.py
           --check-inventory
+          --timeout 15
           --suite research-fixtures/identity-contract
           --suite research-fixtures/t10-migration-rollback
           --suite research-fixtures/t10-persistence-contract
