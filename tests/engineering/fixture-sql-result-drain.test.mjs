@@ -52,7 +52,7 @@ test("refuses to advance before explicit row exhaustion", () => {
 
 test("keeps independent connections isolated and allows a later clean checkout", () => {
   const dirty = createFixtureSqlResultDrain({ resultSets: [[["unread"]], []] });
-  const clean = createFixtureSqlResultDrain({ resultSets: [[ ["fresh"] ]] });
+  const clean = createFixtureSqlResultDrain({ resultSets: [[["fresh"]]] });
 
   assert.deepEqual(dirty.returnForReuse(), { reusable: false, hasUnreadResults: true });
   assert.deepEqual(clean.readRow(), ["fresh"]);
@@ -60,6 +60,22 @@ test("keeps independent connections isolated and allows a later clean checkout",
   assert.deepEqual(clean.returnForReuse(), { reusable: true, hasUnreadResults: false });
   assert.equal(dirty.observe().hasUnreadResults, true);
   assert.equal(clean.observe().hasUnreadResults, false);
+});
+
+test("rejects a missing result set before the connection can be observed", () => {
+  assert.throws(
+    () => createFixtureSqlResultDrain({ resultSets: Array(1) }),
+    /Invalid fixture result set/,
+  );
+});
+
+test("rejects a missing row that would signal exhaustion before a later row", () => {
+  const rows = Array(2);
+  rows[1] = ["later"];
+  assert.throws(
+    () => createFixtureSqlResultDrain({ resultSets: [rows] }),
+    /Invalid fixture result row/,
+  );
 });
 
 test("validates finite scripts and failure transition indexes", () => {

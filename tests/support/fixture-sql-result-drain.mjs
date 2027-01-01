@@ -3,25 +3,38 @@ const MAX_ROWS_PER_SET = 256;
 const MAX_CELLS_PER_ROW = 64;
 
 function validateResultSets(resultSets) {
-  if (!Array.isArray(resultSets) || resultSets.length === 0 || resultSets.length > MAX_RESULT_SETS) {
+  if (
+    !Array.isArray(resultSets) ||
+    resultSets.length === 0 ||
+    resultSets.length > MAX_RESULT_SETS
+  ) {
     throw new TypeError("Fixture needs 1 to 32 result sets");
   }
-  return resultSets.map((rows) => {
+  // Validate every index, since a skipped row would look like end of results.
+  return Array.from({ length: resultSets.length }, (_, setIndex) => {
+    const rows = resultSets[setIndex];
     if (!Array.isArray(rows) || rows.length > MAX_ROWS_PER_SET) {
       throw new TypeError("Invalid fixture result set");
     }
-    return Object.freeze(rows.map((row) => {
-      if (!Array.isArray(row) || row.length > MAX_CELLS_PER_ROW) {
-        throw new TypeError("Invalid fixture result row");
-      }
-      return Object.freeze([...row]);
-    }));
+    return Object.freeze(
+      Array.from({ length: rows.length }, (_, rowIndex) => {
+        const row = rows[rowIndex];
+        if (!Array.isArray(row) || row.length > MAX_CELLS_PER_ROW) {
+          throw new TypeError("Invalid fixture result row");
+        }
+        return Object.freeze([...row]);
+      }),
+    );
   });
 }
 
 function validateFailureIndex(failAdvanceAt, resultSetCount) {
   if (failAdvanceAt === undefined) return;
-  if (!Number.isSafeInteger(failAdvanceAt) || failAdvanceAt < 1 || failAdvanceAt >= resultSetCount) {
+  if (
+    !Number.isSafeInteger(failAdvanceAt) ||
+    failAdvanceAt < 1 ||
+    failAdvanceAt >= resultSetCount
+  ) {
     throw new RangeError("failAdvanceAt must identify an existing result transition");
   }
 }
@@ -88,7 +101,8 @@ export function createFixtureSqlResultDrain({ resultSets, failAdvanceAt } = {}) 
         resultIndex,
         rowIndex,
         resultSetCount: sets.length,
-        currentSetExhausted: complete || (!terminalError && !discarded && rowIndex >= sets[resultIndex].length),
+        currentSetExhausted:
+          complete || (!terminalError && !discarded && rowIndex >= sets[resultIndex].length),
         hasUnreadResults: unreadResults(),
         returned,
         discarded,
