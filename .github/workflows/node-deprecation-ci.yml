@@ -1,0 +1,50 @@
+name: Node fixture deprecations
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/node-deprecation-ci.yml'
+      - 'scripts/verification/node_deprecation_ci.py'
+      - 'tests/verification/test_node_deprecation_ci.py'
+      - 'tests/engineering/clock-schedule-equivalence.test.mjs'
+      - 'tests/engineering/fixture-worker-channel.test.mjs'
+      - 'tests/engineering/fixture-visual-viewport.test.mjs'
+      - 'tests/support/clock.mjs'
+      - 'tests/support/fixture-worker-channel.mjs'
+      - 'tests/support/fixture-visual-viewport.mjs'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/node-deprecation-ci.yml'
+      - 'scripts/verification/node_deprecation_ci.py'
+      - 'tests/verification/test_node_deprecation_ci.py'
+      - 'tests/engineering/clock-schedule-equivalence.test.mjs'
+      - 'tests/engineering/fixture-worker-channel.test.mjs'
+      - 'tests/engineering/fixture-visual-viewport.test.mjs'
+      - 'tests/support/clock.mjs'
+      - 'tests/support/fixture-worker-channel.mjs'
+      - 'tests/support/fixture-visual-viewport.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  node-deprecations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test the Node deprecation launcher
+        run: python -I -B -m unittest discover -s tests/verification -p test_node_deprecation_ci.py -v
+      - name: Run support fixtures with fatal deprecations
+        run: python -I -B scripts/verification/node_deprecation_ci.py
