@@ -81,6 +81,42 @@ class PythonTestReturnLaneTests(unittest.TestCase):
         self.assertIn("Ran 1 test", result.stderr)
         self.assertIn("OK (expected failures=1)", result.stderr)
 
+    def test_generator_and_coroutine_test_returns_fail_without_running_bodies(self):
+        self.add_suite(
+            "import unittest\n"
+            "class Samples(unittest.TestCase):\n"
+            " def test_generator(self):\n"
+            "  self.fail('generator body must not run')\n"
+            "  yield 1\n"
+            " async def test_coroutine(self):\n"
+            "  self.fail('coroutine body must not run')\n"
+        )
+        result = self.invoke("--suite", "test_sample.py")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Ran 2 tests", result.stderr)
+        self.assertIn("FAILED (failures=2)", result.stderr)
+        self.assertIn("Samples.test_generator returned a non-None value", result.stderr)
+        self.assertIn("Samples.test_coroutine returned a non-None value", result.stderr)
+
+    def test_selected_suite_imports_repository_modules_under_isolated_python(self):
+        self.add_suite(
+            "import unittest\n"
+            "import scripts.verification\n"
+            "class Samples(unittest.TestCase):\n"
+            " def test_ok(self): self.assertIsNotNone(scripts.verification)\n"
+        )
+        packages = self.root / "scripts/verification"
+        packages.mkdir(parents=True)
+        (self.root / "scripts/__init__.py").write_text("", encoding="utf-8")
+        (packages / "__init__.py").write_text("", encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", str(SCRIPT), "--root", str(self.root),
+             "--suite", "test_sample.py"],
+            cwd=self.root, capture_output=True, text=True, encoding="utf-8", timeout=20,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Ran 1 test", result.stderr)
+
     def test_invalid_or_empty_selection_fails_closed(self):
         self.add_suite("import unittest\nclass Samples(unittest.TestCase):\n def test_ok(self): pass\n")
         invalid = self.invoke("--suite", "../test_sample.py")
@@ -114,6 +150,7 @@ class PythonTestReturnLaneTests(unittest.TestCase):
             "tests/verification/test_python_test_return_ci.py",
         ):
             self.assertEqual(workflow.count(f"'{path}'"), 2)
+        self.assertEqual(workflow.count("'tests/verification/**'"), 2)
 
 
 if __name__ == "__main__":

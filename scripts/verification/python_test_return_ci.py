@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import inspect
 from pathlib import Path
 import sys
 import unittest
@@ -62,6 +63,14 @@ class ReturnValueResult(unittest.TextTestResult):
             returned: list[object] = []
             previous_profile = sys.getprofile()
 
+            def capture_callable(*args, **kwargs):
+                value = method(*args, **kwargs)
+                if value is not None:
+                    returned.append(value)
+                    if inspect.iscoroutine(value):
+                        value.close()
+                return None
+
             def profile(frame, event, argument):
                 if event == "return" and frame.f_code in target_codes and argument is not None:
                     returned.append(argument)
@@ -70,12 +79,14 @@ class ReturnValueResult(unittest.TextTestResult):
 
             sys.setprofile(profile)
             try:
-                value = original(method)
+                value = original(capture_callable)
             finally:
                 sys.setprofile(previous_profile)
-            if returned:
+            if returned or value is not None:
                 name = test.id()
                 self.return_violations.append((test, name))
+                if inspect.iscoroutine(value):
+                    value.close()
                 raise AssertionError(
                     f"{name} returned a non-None value from a test method or decorator"
                 )
@@ -126,6 +137,8 @@ def main(argv: list[str] | None = None) -> int:
     if not root.is_dir():
         print(f"repository root is missing: {root}", file=sys.stderr)
         return 2
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
     try:
         suite = discover(root, args.suites if args.suites is not None else list(DEFAULT_SUITES))
     except (OSError, ImportError, ValueError) as error:

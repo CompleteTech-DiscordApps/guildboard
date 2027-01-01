@@ -5,12 +5,14 @@ on:
       - '.github/workflows/python-test-return-ci.yml'
       - 'scripts/verification/python_test_return_ci.py'
       - 'tests/verification/test_python_test_return_ci.py'
+      - 'tests/verification/**'
   push:
     branches: [main]
     paths:
       - '.github/workflows/python-test-return-ci.yml'
       - 'scripts/verification/python_test_return_ci.py'
       - 'tests/verification/test_python_test_return_ci.py'
+      - 'tests/verification/**'
   workflow_dispatch:
 permissions:
   contents: read
