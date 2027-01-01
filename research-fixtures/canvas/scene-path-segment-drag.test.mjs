@@ -104,6 +104,32 @@ test('each repeated sample is computed from the original and zero movement is id
   closePoints(worldVertices(zero.element), before);
 });
 
+test('captures source geometry, metadata and point limit for every sample', () => {
+  const source = path({ x: 0, y: 0, height: 0,
+    points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 20, y: 0 }] });
+  const options = { maxPoints: 3 };
+  const before = worldVertices(source);
+  const drag = beginScenePathSegmentDrag(source, 0, options);
+  const first = drag.preview({ x: 2, y: 3 });
+  assert.equal(first.supported, true);
+
+  source.points[2].y = 50;
+  source.x = 100;
+  source.width = 200;
+  source.angle = 1;
+  source.startBinding = { elementId: 'other' };
+  source.customData.kept = false;
+  options.maxPoints = 2;
+  const zero = drag.preview({ x: 0, y: 0 });
+  assert.equal(zero.supported, true);
+  closePoints(worldVertices(zero.element), before);
+  assert.equal(zero.element.customData.kept, true);
+  assert.equal(zero.element.startBinding, null);
+  assert.deepEqual(drag.preview({ x: 2, y: 3 }), first);
+  zero.element.customData.kept = false;
+  assert.deepEqual(drag.preview({ x: 2, y: 3 }), first);
+});
+
 test('cancel discards a preview and never changes the source', () => {
   const original = path({ angle: -0.2 });
   const snapshot = structuredClone(original);

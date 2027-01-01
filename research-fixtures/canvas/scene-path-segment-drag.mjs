@@ -44,12 +44,22 @@ export function beginScenePathSegmentDrag(element, segmentIndex, options = {}) {
     return refused('invalid-index');
   }
 
+  // Only maxPoints is consumed by the shared helper; capture it for the drag.
+  const capturedOptions = { maxPoints: options.maxPoints };
+
   // Reuse path-anchors validation and its rotation/rebasing convention before
   // exposing a preview handle. This checks bindings, point limits and geometry.
   const validation = previewPathVertexEdit(element, {
     kind: 'move', index: 0, point: originalVertices[0],
-  }, options);
+  }, capturedOptions);
   if (!validation.supported) return validation;
+
+  let capturedElement;
+  try {
+    capturedElement = structuredClone(element);
+  } catch {
+    return refused('invalid-geometry');
+  }
 
   return Object.freeze({
     preview(delta) {
@@ -67,13 +77,13 @@ export function beginScenePathSegmentDrag(element, segmentIndex, options = {}) {
 
       // Both targets are from the captured scene geometry. The second edit is
       // applied to a detached intermediate while preserving all world vertices.
-      const firstEdit = previewPathVertexEdit(element, {
+      const firstEdit = previewPathVertexEdit(capturedElement, {
         kind: 'move', index: segmentIndex, point: movedFirst,
-      }, options);
+      }, capturedOptions);
       if (!firstEdit.supported) return firstEdit;
       const secondEdit = previewPathVertexEdit(firstEdit.element, {
         kind: 'move', index: segmentIndex + 1, point: movedSecond,
-      }, options);
+      }, capturedOptions);
       if (!secondEdit.supported) return secondEdit;
       return secondEdit;
     },
