@@ -120,6 +120,15 @@ test("read access loss withdraws details and rejects a pending delayed descripti
   assert.equal(f.inspector.element.children[0].textContent, "Image object unavailable");
 });
 
+test("read access restoration does not accept descriptions requested before revocation", () => {
+  const f = setup([image("a", { description: "Current caption" })]);
+  const request = f.inspector.beginDescriptionRequest("a");
+  f.inspector.setReadAccess(false);
+  f.inspector.setReadAccess(true);
+  assert.equal(f.inspector.resolveDescription(request, "Late private caption"), false);
+  assert.equal(f.text("Description"), "Current caption");
+});
+
 test("regaining read access restores the first mounted image and navigation", () => {
   const f = setup([image("a"), image("b")]);
   f.inspector.setReadAccess(false);
@@ -148,4 +157,21 @@ test("native navigation buttons support keyboard-only stepping", () => {
   f.inspector.previousButton.focus();
   f.inspector.previousButton.dispatch("keydown", { key: " " });
   assert.equal(f.inspector.getState().focusedId, "a");
+});
+
+test("focus moves to the inspector heading before focused navigation is disabled", () => {
+  const single = setup([image("a"), image("b")]);
+  const heading = single.inspector.element.children[0];
+  assert.equal(heading.tabIndex, -1);
+  single.inspector.nextButton.focus();
+  single.inspector.setObjects([image("a")]);
+  assert.equal(single.inspector.nextButton.disabled, true);
+  assert.equal(single.document.activeElement, heading);
+
+  const empty = setup([image("a"), image("b")]);
+  const emptyHeading = empty.inspector.element.children[0];
+  empty.inspector.nextButton.focus();
+  empty.inspector.setObjects([]);
+  assert.equal(empty.inspector.nextButton.disabled, true);
+  assert.equal(empty.document.activeElement, emptyHeading);
 });

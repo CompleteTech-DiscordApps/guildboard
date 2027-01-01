@@ -29,6 +29,7 @@ export function mountAccessibleImageInspector({ document, container, boardId, ob
   const root = makeElement(document, "section");
   root.setAttribute("aria-label", "Image object inspector");
   const heading = makeElement(document, "h2", "Image object");
+  heading.tabIndex = -1;
   const position = makeElement(document, "p");
   position.setAttribute("role", "status");
   position.setAttribute("aria-live", "polite");
@@ -55,6 +56,7 @@ export function mountAccessibleImageInspector({ document, container, boardId, ob
   let focusedId = null;
   let objectGeneration = 0;
   let boardGeneration = 0;
+  let readAccessGeneration = 0;
 
   const selectedIndex = () => entries.findIndex((entry) => entry.value.id === focusedId);
   const selected = () => entries[selectedIndex()]?.value ?? null;
@@ -68,8 +70,10 @@ export function mountAccessibleImageInspector({ document, container, boardId, ob
     description.textContent = item ? (item.description === null || item.description.trim() === "" ? "No description provided." : item.description) : "";
     dimensions.textContent = item ? (item.width === null || item.height === null ? "Dimensions unavailable" : `${item.width} × ${item.height} pixels`) : "";
     loadState.textContent = item ? ({ pending: "Loading", loaded: "Loaded", unavailable: "Image unavailable" })[item.loadState] : "";
-    previous.disabled = !item || entries.length < 2;
-    next.disabled = !item || entries.length < 2;
+    const navigationDisabled = !item || entries.length < 2;
+    if (navigationDisabled && (document.activeElement === previous || document.activeElement === next)) heading.focus();
+    previous.disabled = navigationDisabled;
+    next.disabled = navigationDisabled;
   };
   const move = (delta) => {
     if (!hasReadAccess || entries.length < 2) return;
@@ -104,11 +108,11 @@ export function mountAccessibleImageInspector({ document, container, boardId, ob
   function beginDescriptionRequest(objectId) {
     const entry = entries.find((candidate) => candidate.value.id === objectId);
     if (!hasReadAccess || !entry) return null;
-    return Object.freeze({ boardId: currentBoardId, boardGeneration, objectId, objectGeneration: entry.generation });
+    return Object.freeze({ boardId: currentBoardId, boardGeneration, readAccessGeneration, objectId, objectGeneration: entry.generation });
   }
 
   function resolveDescription(request, value) {
-    if (!request || !hasReadAccess || request.boardId !== currentBoardId || request.boardGeneration !== boardGeneration) return false;
+    if (!request || !hasReadAccess || request.boardId !== currentBoardId || request.boardGeneration !== boardGeneration || request.readAccessGeneration !== readAccessGeneration) return false;
     const entry = entries.find((candidate) => candidate.value.id === request.objectId);
     if (!entry || entry.generation !== request.objectGeneration || typeof value !== "string") return false;
     entry.value = Object.freeze({ ...entry.value, description: value });
@@ -129,7 +133,9 @@ export function mountAccessibleImageInspector({ document, container, boardId, ob
     setObjects: replaceObjects,
     setBoard,
     setReadAccess(value) {
-      hasReadAccess = Boolean(value);
+      const nextReadAccess = Boolean(value);
+      if (hasReadAccess && !nextReadAccess) readAccessGeneration += 1;
+      hasReadAccess = nextReadAccess;
       if (!hasReadAccess) focusedId = null;
       else if (!entries.some((entry) => entry.value.id === focusedId) && entries.length > 0) focusedId = entries[0].value.id;
       render();
