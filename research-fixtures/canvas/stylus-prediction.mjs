@@ -56,6 +56,8 @@ function emptySnapshot() {
  * Keep observed stylus samples and a disposable predicted tail in separate
  * sequences. This pure fixture models gesture identity and lifecycle only;
  * event collection, pressure, smoothing and editor commands belong elsewhere.
+ * Point limits apply per gesture; pointer IDs are not globally capped, and
+ * generation fences remain after a gesture ends so late batches stay rejected.
  */
 export function createStylusPredictionBuffer({
   maxTotalPoints = DEFAULT_MAX_TOTAL_POINTS,
@@ -129,7 +131,9 @@ export function createStylusPredictionBuffer({
     if (!state) return emptySnapshot();
     state.preview = [];
     state.active = false;
-    return snapshot(state);
+    const result = snapshot(state);
+    gestures.delete(keyOf(identity));
+    return result;
   }
 
   function lostCapture(input) {
@@ -142,7 +146,9 @@ export function createStylusPredictionBuffer({
     if (!state) return Object.freeze([]);
     state.preview = [];
     state.active = false;
-    return immutablePoints(state.confirmed);
+    const result = immutablePoints(state.confirmed);
+    gestures.delete(keyOf(identity));
+    return result;
   }
 
   return Object.freeze({begin, update, read, cancel, lostCapture, finish});

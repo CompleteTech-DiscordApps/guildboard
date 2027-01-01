@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 import {createStylusPredictionBuffer} from './stylus-prediction.mjs';
 
@@ -116,6 +117,28 @@ test('enforces batch and retained point limits without partial state changes', (
   assert.throws(() => update(buffer, [point(3, 3), point(4, 4)], [point(5, 5)]), RangeError);
   assert.throws(() => update(buffer, [point(3, 3), point(4, 4), point(5, 5)]), RangeError);
   assert.deepEqual(read(buffer), before);
+});
+
+test('finished and cancelled gestures release retained points across pointer IDs', () => {
+  const source = `
+    import {createStylusPredictionBuffer} from ${JSON.stringify(new URL('./stylus-prediction.mjs', import.meta.url).href)};
+    const buffer = createStylusPredictionBuffer({maxTotalPoints: 4096, maxBatchPoints: 4096});
+    const samples = Array.from({length: 4096}, (_, i) => ({timeStamp: i, x: i, y: i}));
+    for (let pointerId = 0; pointerId < 200; pointerId++) {
+      buffer.begin({pointerId, gestureGeneration: 1});
+      buffer.update({pointerId, gestureGeneration: 1, samples});
+      if (pointerId % 2) buffer.finish({pointerId, gestureGeneration: 1});
+      else buffer.cancel({pointerId, gestureGeneration: 1});
+    }
+    global.gc();
+    process.stdout.write(String(process.memoryUsage().heapUsed));
+  `;
+  const result = spawnSync(process.execPath, [
+    '--expose-gc', '--max-old-space-size=1024', '--input-type=module', '-e', source,
+  ], {encoding: 'utf8', timeout: 60000});
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(Number(result.stdout) < 20 * 1024 * 1024,
+    `ended gestures retained too much heap: ${result.stdout} bytes`);
 });
 
 test('returns immutable snapshots and immutable finish output', () => {
