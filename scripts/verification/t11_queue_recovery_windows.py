@@ -121,6 +121,11 @@ def evaluate_t11_queue_recovery_v1(
                 if (row.rejection_counter != previous.rejection_counter
                         or row.counter_epoch != previous.counter_epoch):
                     current_reasons.append("counter_restarted")
+                elif row.start_utc_ms == previous.end_utc_ms:
+                    if row.rejection_start > previous.rejection_end:
+                        current_reasons.append("saturation_rejections")
+                    elif row.rejection_start < previous.rejection_end:
+                        current_reasons.append("counter_reset")
             if not row.complete:
                 current_reasons.append("coverage_incomplete")
             if row.observed_at_utc_ms > now_utc_ms or now_utc_ms - row.observed_at_utc_ms > freshness_ms:

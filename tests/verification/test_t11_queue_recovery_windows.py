@@ -25,8 +25,8 @@ def window(index=0, **changes):
         depth=4,
         rejection_counter="rejected-admissions",
         counter_epoch="run-a",
-        rejection_start=index * 10,
-        rejection_end=index * 10,
+        rejection_start=0,
+        rejection_end=0,
     )
     return replace(base, **changes)
 
@@ -52,7 +52,7 @@ class QueueRecoveryWindowTests(unittest.TestCase):
 
     def test_low_depth_with_saturation_rejections_does_not_recover(self):
         first = window(0, rejection_end=11)
-        result, = evaluate(first, window(1))
+        result, = evaluate(first, window(1, rejection_start=11, rejection_end=11))
         self.assertEqual(result.qualifying_streak, 1)
         self.assertFalse(result.recovered)
         self.assertEqual(result.unresolved_reasons,
@@ -62,6 +62,23 @@ class QueueRecoveryWindowTests(unittest.TestCase):
         self.assertEqual(rejected.unresolved_reasons,
                          ("saturation_rejections", "insufficient_consecutive_windows"))
 
+    def test_counter_increase_at_adjacent_window_boundary_breaks_streak(self):
+        first = window(0, rejection_start=10, rejection_end=10)
+        second = window(1, rejection_start=15, rejection_end=15)
+        result, = evaluate(first, second)
+        self.assertEqual(result.qualifying_streak, 0)
+        self.assertFalse(result.recovered)
+        self.assertEqual(result.unresolved_reasons,
+                         ("saturation_rejections", "insufficient_consecutive_windows"))
+
+    def test_counter_decrease_at_adjacent_window_boundary_breaks_streak(self):
+        first = window(0, rejection_start=10, rejection_end=10)
+        second = window(1, rejection_start=0, rejection_end=0)
+        result, = evaluate(first, second)
+        self.assertEqual(result.qualifying_streak, 0)
+        self.assertFalse(result.recovered)
+        self.assertEqual(result.unresolved_reasons,
+                         ("counter_reset", "insufficient_consecutive_windows"))
     def test_repeated_identical_window_counts_only_once(self):
         self.assertEqual(evaluate(window(0), window(0))[0].qualifying_streak, 1)
         with self.assertRaisesRegex(ValueError, "conflicting"):
