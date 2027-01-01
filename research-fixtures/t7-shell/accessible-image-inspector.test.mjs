@@ -120,6 +120,21 @@ test("read access loss withdraws details and rejects a pending delayed descripti
   assert.equal(f.inspector.element.children[0].textContent, "Image object unavailable");
 });
 
+test("regaining read access restores the first mounted image and navigation", () => {
+  const f = setup([image("a"), image("b")]);
+  f.inspector.setReadAccess(false);
+  assert.equal(f.inspector.getState().focusedId, null);
+  assert.equal(f.inspector.element.children[1].textContent, "Read access unavailable");
+  f.inspector.setReadAccess(true);
+  assert.equal(f.inspector.getState().focusedId, "a");
+  assert.equal(f.text("Object label"), "Image a");
+  assert.equal(f.inspector.element.children[1].textContent, "Image 1 of 2");
+  assert.equal(f.inspector.nextButton.disabled, false);
+  f.inspector.nextButton.click();
+  assert.equal(f.inspector.getState().focusedId, "b");
+  assert.equal(f.inspector.element.children[1].textContent, "Image 2 of 2");
+});
+
 test("native navigation buttons support keyboard-only stepping", () => {
   const f = setup([image("a"), image("b")]);
   const next = f.inspector.nextButton;

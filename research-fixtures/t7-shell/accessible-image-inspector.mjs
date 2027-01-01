@@ -131,6 +131,7 @@ export function mountAccessibleImageInspector({ document, container, boardId, ob
     setReadAccess(value) {
       hasReadAccess = Boolean(value);
       if (!hasReadAccess) focusedId = null;
+      else if (!entries.some((entry) => entry.value.id === focusedId) && entries.length > 0) focusedId = entries[0].value.id;
       render();
       return snapshot();
     },
