@@ -11,7 +11,7 @@ RUN = "one-run"
 G1 = "GB-T13.G1"
 MATRIX = {"rows": [
     {"id": "same", "environment": "offline-a", "gates": [G1],
-     "casesByGate": {G1: ["launch", "retry", "mixed", "conflict", "missing", "done"]}},
+     "casesByGate": {G1: ["launch", "retry", "mixed", "conflict", "two-starts", "missing", "done"]}},
     {"id": "same", "environment": "offline-b", "gates": [G1],
      "casesByGate": {G1: ["launch"]}},
 ]}
@@ -92,9 +92,17 @@ class CaseInterruptionTest(unittest.TestCase):
         result = analyze([start("conflict", "bad-2"),
                           finish("conflict", "bad-2", "pass", event="first-finish"),
                           finish("conflict", "bad-2", "fail", event="second-finish"),
-                          finish("conflict", "other-2", "pass")])
+                          start("conflict", "other-2"), finish("conflict", "other-2", "pass")])
         self.assertEqual(status(result, "conflict"), "pending")
         self.assertEqual(result["conflictingDuplicates"][0]["attemptId"], "bad-2")
+
+    def test_two_starts_block_case_even_with_later_complete_attempt(self):
+        result = analyze([start("two-starts", "bad-1", event="first-start"),
+                          start("two-starts", "bad-1", event="second-start"),
+                          finish("two-starts", "bad-1", "pass"),
+                          start("two-starts", "ok-2"), finish("two-starts", "ok-2", "pass")])
+        self.assertEqual(status(result, "two-starts"), "pending")
+        self.assertEqual(result["conflictingDuplicates"][0]["attemptId"], "bad-1")
 
     def test_orphan_finish_and_missing_cases_remain_separate(self):
         result = analyze([finish("launch", "orphan-1", "pass")])
@@ -113,7 +121,7 @@ class CaseInterruptionTest(unittest.TestCase):
 
     def test_fully_completed_run_matches_normal_accounting(self):
         events = []
-        for index, case_name in enumerate(("launch", "retry", "mixed", "conflict", "missing", "done")):
+        for index, case_name in enumerate(("launch", "retry", "mixed", "conflict", "two-starts", "missing", "done")):
             attempt = f"complete-{index}"
             outcome = "fail" if case_name == "mixed" else "pass"
             events.extend((start(case_name, attempt), finish(case_name, attempt, outcome)))

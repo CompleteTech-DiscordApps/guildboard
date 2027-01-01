@@ -110,6 +110,7 @@ def analyze_case_interruption(report, journal, *, candidate_sha, run_id):
         finishes = attempt["finishes"]
         if attempt.get("identityConflict") or len({outcome for _, outcome in finishes}) > 1:
             conflicts.append(identity)
+            conflicted_case_keys.add(key)
             continue
         if attempt["start"] is None:
             for event_id, _ in finishes:
