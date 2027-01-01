@@ -103,3 +103,27 @@ test("applies the final length bound through replaceTextRange", () => {
   assert.equal(result.error, "DRAFT_TOO_LONG");
   assert.deepEqual(result.draft, { text: "abcd", selectionStart: 1, selectionEnd: 3 });
 });
+
+test("reviews non-number selection offsets and preserves the original draft", () => {
+  for (const [selectionStart, selectionEnd] of [[1n, 2], [1, Symbol("end")], ["1", 2]]) {
+    const result = previewTextDraftRebase({
+      baseline: "abc", selectionStart, selectionEnd,
+      remote: { baseText: "abc", start: 0, end: 0, replacement: "!" },
+      localReplacement: "X", maxDraftLength: 8,
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.status, "needs-review");
+    assert.equal(result.error, "INVALID_RANGE");
+    assert.deepEqual(result.draft, { text: "abc", selectionStart, selectionEnd });
+  }
+});
+
+test("reviews a missing or null request without throwing", () => {
+  for (const request of [undefined, null]) {
+    const result = previewTextDraftRebase(request);
+    assert.equal(result.ok, false);
+    assert.equal(result.status, "needs-review");
+    assert.equal(result.error, "INVALID_DRAFT");
+    assert.equal(result.draft, undefined);
+  }
+});

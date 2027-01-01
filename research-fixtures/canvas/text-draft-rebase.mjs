@@ -20,14 +20,18 @@ function review(draft, error) {
  * replacement against the same baseline. This is a text-edit preview only;
  * it neither sends nor resolves concurrent writes.
  */
-export function previewTextDraftRebase({
-  baseline,
-  selectionStart,
-  selectionEnd,
-  remote,
-  localReplacement,
-  maxDraftLength,
-}) {
+export function previewTextDraftRebase(request) {
+  if (request === null || typeof request !== "object") {
+    return review(undefined, "INVALID_DRAFT");
+  }
+  const {
+    baseline,
+    selectionStart,
+    selectionEnd,
+    remote,
+    localReplacement,
+    maxDraftLength,
+  } = request;
   const original = { text: baseline, selectionStart, selectionEnd };
   if (typeof baseline !== "string" || typeof localReplacement !== "string") {
     return review(original, "INVALID_DRAFT");
@@ -42,10 +46,12 @@ export function previewTextDraftRebase({
   }
 
   const { start: remoteStart, end: remoteEnd, replacement } = remote;
+  if (!Number.isInteger(selectionStart) || !Number.isInteger(selectionEnd)) {
+    return review(original, "INVALID_RANGE");
+  }
   const low = Math.min(selectionStart, selectionEnd);
   const high = Math.max(selectionStart, selectionEnd);
   if (
-    !Number.isInteger(selectionStart) || !Number.isInteger(selectionEnd) ||
     low < 0 || high > baseline.length || remoteStart < 0 || remoteEnd < remoteStart ||
     remoteEnd > baseline.length
   ) {
