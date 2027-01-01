@@ -69,6 +69,30 @@ test("reports an unlinked focus jump without completing an outstanding request",
   assert.deepEqual(result.diagnostics, [{ code: "unsolicited_focus_jump", eventIndex: 1 }]);
 });
 
+test("marks unlinked source-surface focus as an interruption for outline-to-canvas", () => {
+  const result = verify([
+    request("move", "outline", "canvas", a),
+    focus("outline", object("board-a", "local-2")),
+    focus("canvas", a, { transferId: "move" }),
+  ]);
+
+  assert.equal(result.transfers[0].state, "completed");
+  assert.deepEqual(result.transfers[0].diagnostics, [{ code: "delayed_completion", eventIndex: 2 }]);
+  assert.deepEqual(result.diagnostics, [{ code: "unsolicited_focus_jump", eventIndex: 1 }]);
+});
+
+test("marks unlinked source-surface focus as an interruption for canvas-to-outline", () => {
+  const result = verify([
+    request("move", "canvas", "outline", a, { intendedRowId: "row-1" }),
+    focus("canvas", object("board-a", "local-2")),
+    focus("outline", a, { rowId: "row-1", transferId: "move" }),
+  ]);
+
+  assert.equal(result.transfers[0].state, "completed");
+  assert.deepEqual(result.transfers[0].diagnostics, [{ code: "delayed_completion", eventIndex: 2 }]);
+  assert.deepEqual(result.diagnostics, [{ code: "unsolicited_focus_jump", eventIndex: 1 }]);
+});
+
 test("treats a modal focus observation as an interruption, not a destination", () => {
   const result = verify([
     request("move", "outline", "canvas", a),

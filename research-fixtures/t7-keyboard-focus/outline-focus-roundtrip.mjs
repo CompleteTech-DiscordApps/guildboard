@@ -142,10 +142,14 @@ export function observeOutlineFocusRoundTrips(events, options = {}) {
       continue;
     }
     if (!transfer) {
-      if (transfers.some((item) => item.state === "pending" && item.request.to === event.surface)) {
+      if (transfers.some((item) => item.state === "pending" &&
+        (item.request.from === event.surface || item.request.to === event.surface))) {
         diagnostics.push({ code: "unsolicited_focus_jump", eventIndex });
         for (const item of transfers) {
-          if (item.state === "pending" && item.request.to === event.surface) item.interrupted = true;
+          if (item.state === "pending" &&
+            (item.request.from === event.surface || item.request.to === event.surface)) {
+            item.interrupted = true;
+          }
         }
       }
       continue;
