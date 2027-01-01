@@ -167,7 +167,7 @@ def compare(expected, first_reads, fresh_reads):
             if scope not in fresh_grouped:
                 gaps.add(Gap(scope, 'missing_second_read'))
             continue
-        initial_readers = {row.reader for row in initial_rows}
+        initial_readers = {row.reader for row in first_grouped.get(scope, ())}
         independent = tuple(row for row in fresh_rows if row.reader not in initial_readers)
         if not independent:
             missing_second.add(scope)

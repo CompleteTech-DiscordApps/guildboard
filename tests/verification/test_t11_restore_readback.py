@@ -59,6 +59,15 @@ class RestoreReadbackTest(unittest.TestCase):
         self.assertEqual(result.transient, ())
         self.assertEqual(result.persistent, ())
 
+    def test_conflicting_first_reads_still_exclude_their_readers(self):
+        result = compare(
+            [state()],
+            [read('reader-one', revision=3), read('reader-two')],
+            [read('reader-one', revision=3)],
+        )
+        self.assertEqual(result.missing_second_reads, (('g1', 'b1', 'l1'),))
+        self.assertIn('reader_not_independent', {gap.code for gap in result.gaps})
+
     def test_missing_second_read_is_reported(self):
         result = compare([state()], [read('reader-one')], [])
         self.assertEqual(result.missing_second_reads, (('g1', 'b1', 'l1'),))
