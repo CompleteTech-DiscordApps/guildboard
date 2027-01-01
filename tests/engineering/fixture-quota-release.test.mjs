@@ -82,7 +82,11 @@ test("multiple sockets share board, principal, guild and global reservations", (
 
 test("a foreign guild contributes to global usage and a denial allocates no handle", () => {
   const foreign = demand(scope("guild-b", "board-z", "socket-z"), 93);
-  const fixture = createQuotaReleaseFixture({ profile, evaluateResourceAdmission, initial: [foreign] });
+  const fixture = createQuotaReleaseFixture({
+    profile,
+    evaluateResourceAdmission,
+    initial: [foreign],
+  });
   const local = demand(scope("guild-a", "board-a", "socket-a"), 8);
   const denied = fixture.admit(local);
   assert.deepEqual(denied.admission, { ok: false, code: "RATE_LIMITED" });
@@ -98,7 +102,11 @@ test("a foreign guild contributes to global usage and a denial allocates no hand
 
 test("release after a denial is recalculated from the live inventory", () => {
   const seed = demand(scope("guild-a", "board-a", "socket-a"), 7);
-  const fixture = createQuotaReleaseFixture({ profile, evaluateResourceAdmission, initial: [seed] });
+  const fixture = createQuotaReleaseFixture({
+    profile,
+    evaluateResourceAdmission,
+    initial: [seed],
+  });
   const request = demand(scope("guild-a", "board-a", "socket-a"), 6);
   const denied = fixture.admit(request);
   assert.equal(denied.admission.ok, false);
