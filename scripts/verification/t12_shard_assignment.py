@@ -2,11 +2,13 @@
 
 import math
 from collections.abc import Mapping
+from operator import itemgetter
 
 from scripts.verification.t12_case_accounting import account_cases
 from scripts.verification.t12_case_shards import MAX_CASES, MAX_WORKERS
 
 KEY_FIELDS = ("row", "environment", "gate", "case")
+case_key = itemgetter(*KEY_FIELDS)
 WORKER_FIELDS = {"workerId", "environments"}
 DURATION_FIELDS = set(KEY_FIELDS) | {"estimatedSeconds"}
 
@@ -23,7 +25,7 @@ def _identity(value, message):
 
 def _key(record, message):
     _require(isinstance(record, Mapping) and set(record) == set(KEY_FIELDS), message)
-    values = tuple(record[field] for field in KEY_FIELDS)
+    values = case_key(record)
     _require(all(isinstance(part, str) and part for part in values), message)
     return values
 
@@ -42,11 +44,15 @@ def build_manifest(report, candidate_sha, run_id, workers, estimated_durations):
     """
     candidate_sha = _identity(candidate_sha, "invalid candidate SHA")
     run_id = _identity(run_id, "invalid run ID")
-    expected = {
-        tuple(item[field] for field in KEY_FIELDS)
-        for item in account_cases(report, [], candidate_sha=candidate_sha, run_id=run_id)["pending"]
-    }
-    _require(len(expected) <= MAX_CASES, "oversized audited case set")
+    cases = account_cases(report, [], candidate_sha=candidate_sha, run_id=run_id)["pending"]
+    return _assign_cases(cases, candidate_sha, run_id, workers, estimated_durations)
+
+
+def _assign_cases(cases, candidate_sha, run_id, workers, estimated_durations, *, omitted=()):
+    """Schedule an audited partition from case accounting or the rerun selector."""
+    _require(len(cases) + len(omitted) <= MAX_CASES, "oversized audited case set")
+    requested = {case_key(item) for item in cases}
+    omitted_keys = {case_key(item) for item in omitted}
 
     _require(isinstance(workers, list) and len(workers) <= MAX_WORKERS,
              "invalid or oversized workers")
@@ -72,7 +78,7 @@ def build_manifest(report, candidate_sha, run_id, workers, estimated_durations):
                  "invalid estimated duration record")
         key = _key({field: raw_duration[field] for field in KEY_FIELDS},
                    "invalid estimated duration key")
-        _require(key in expected, "estimated duration is not in audited matrix")
+        _require(key in requested or key in omitted_keys, "estimated duration is not in audited matrix")
         value = raw_duration["estimatedSeconds"]
         finite_number = (
             isinstance(value, int) and not isinstance(value, bool)
@@ -82,12 +88,12 @@ def build_manifest(report, candidate_sha, run_id, workers, estimated_durations):
                  "invalid estimated duration")
         _require(key not in durations, "duplicate estimated duration")
         durations[key] = value
-    _require(set(durations) == expected, "estimated durations do not cover audited matrix")
+    _require(requested <= durations.keys(), "estimated durations do not cover audited matrix")
 
     worker_totals = {worker_id: 0 for worker_id in eligible}
     worker_cases = {worker_id: [] for worker_id in eligible}
     unassignable = []
-    for key in sorted(expected, key=lambda item: (-durations[item], item)):
+    for key in sorted(requested, key=lambda item: (-durations[item], item)):
         options = [worker_id for worker_id, envs in eligible.items() if key[1] in envs]
         if not options:
             unassignable.append(_record(key))
@@ -102,5 +108,5 @@ def build_manifest(report, candidate_sha, run_id, workers, estimated_durations):
         for worker_id in sorted(worker_cases)
     ]
     manifest = {"candidateSha": candidate_sha, "runId": run_id, "assignments": assignments}
-    unassignable.sort(key=lambda item: tuple(item[field] for field in KEY_FIELDS))
+    unassignable.sort(key=case_key)
     return {"manifest": manifest, "ready": not unassignable, "unassignable": unassignable}
