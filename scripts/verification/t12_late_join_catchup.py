@@ -76,30 +76,30 @@ def summarize(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
                                r.get('revision', -1)))
 
     board_heads: dict[tuple[str, str], dict[str, int]] = defaultdict(dict)
-    participant_rows: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
+    head_rows: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    participant_rows: dict[tuple[str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
     for record in parsed:
         board_key = (record['guild'], record['board'])
         if record['kind'] == 'head':
             board_heads[board_key][record['lineage']] = record['revision']
+            head_rows[board_key].append(record)
         elif 'participant' in record:
-            key = (*board_key, record['participant'])
+            key = (*board_key, record['participant'], record['lineage'])
             participant_rows[key].append(record)
 
     results = []
-    for (guild, board, participant), rows in sorted(participant_rows.items()):
+    for (guild, board, participant, participant_lineage), rows in sorted(participant_rows.items()):
         rows = sorted(
-            [*rows, *(head for head in parsed if head['kind'] == 'head'
-                      and head['guild'] == guild and head['board'] == board)],
+            [*rows, *head_rows.get((guild, board), [])],
             key=lambda r: (r['timestamp'], r['order'], r['kind'], r.get('participant', '')),
         )
         installed = False
         subscribed = False
         ended = False
-        participant_lineage = None
         applied = None
         first_catchup = None
         divergences = []
-        maximum_lag = 0
+        maximum_lag = None
         was_caught_up = False
         prior_lag = None
         head_state: dict[str, int] = {}
@@ -116,17 +116,11 @@ def summarize(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
                 head_state[record['lineage']] = record['revision']
             elif record['kind'] == 'snapshot_installed':
                 installed = True
-                participant_lineage = record['lineage']
                 applied = record['revision']
             elif record['kind'] == 'subscribed':
                 subscribed = True
-                if participant_lineage is None:
-                    participant_lineage = record['lineage']
             elif record['kind'] == 'applied':
-                if participant_lineage is None:
-                    participant_lineage = record['lineage']
-                if record['lineage'] == participant_lineage:
-                    applied = record['revision']
+                applied = record['revision']
             elif record['kind'] == 'observation_end':
                 ended = True
                 end_head = comparable_head()
@@ -134,7 +128,7 @@ def summarize(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
             head = comparable_head()
             if installed and subscribed and head is not None and applied is not None:
                 lag = max(0, head - applied)
-                maximum_lag = max(maximum_lag, lag)
+                maximum_lag = (lag if maximum_lag is None else max(maximum_lag, lag))
                 if lag == 0:
                     if first_catchup is None:
                         first_catchup = {'timestamp': record['timestamp'], 'order': record['order']}

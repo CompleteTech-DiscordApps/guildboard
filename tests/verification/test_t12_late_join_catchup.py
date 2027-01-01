@@ -103,6 +103,66 @@ class LateJoinCatchupTests(unittest.TestCase):
         participant = summarize(rows)['participants'][0]
         self.assertEqual(participant['coverage'], 'missing_head')
         self.assertIsNone(participant['unresolved_tail'])
+        self.assertIsNone(participant['maximum_revision_lag'])
+
+    def test_unmeasured_lag_is_none_for_incomplete_and_incomparable_joins(self):
+        rows = [row('snapshot_installed', 0, 0, participant='p', revision=2),
+                row('head', 1, 0, revision=50),
+                row('observation_end', 2, 0, participant='p')]
+        participant = summarize(rows)['participants'][0]
+        self.assertEqual(participant['coverage'], 'incomplete_join')
+        self.assertIsNone(participant['maximum_revision_lag'])
+        rows = [row('snapshot_installed', 0, 0, participant='p', revision=2),
+                row('subscribed', 1, 0, participant='p'),
+                row('head', 2, 0, lineage='other', revision=8),
+                row('observation_end', 3, 0, participant='p')]
+        participant = summarize(rows)['participants'][0]
+        self.assertEqual(participant['coverage'], 'incomparable_lineage')
+        self.assertIsNone(participant['maximum_revision_lag'])
+
+    def test_lineage_records_and_rejoins_are_reported_independently(self):
+        rows = [
+            row('snapshot_installed', 0, 0, participant='p', lineage='L1', revision=1),
+            row('subscribed', 1, 0, participant='p', lineage='L1'),
+            row('head', 2, 0, lineage='L1', revision=2),
+            row('observation_end', 3, 0, participant='p', lineage='L1'),
+            row('snapshot_started', 4, 0, participant='p', lineage='L2'),
+            row('subscribed', 5, 0, participant='p', lineage='L2'),
+            row('snapshot_installed', 6, 0, participant='p', lineage='L2', revision=4),
+            row('head', 7, 0, lineage='L2', revision=5),
+            row('applied', 8, 0, participant='p', lineage='L2', revision=5),
+            row('observation_end', 9, 0, participant='p', lineage='L2'),
+        ]
+        participants = {p['lineage']: p for p in summarize(rows)['participants']}
+        self.assertEqual(set(participants), {'L1', 'L2'})
+        self.assertEqual(participants['L1']['unresolved_tail'], 1)
+        self.assertIsNone(participants['L1']['first_catchup'])
+        self.assertEqual(participants['L2']['unresolved_tail'], 0)
+        self.assertEqual(participants['L2']['first_catchup'], {'timestamp': 8, 'order': 0})
+
+    def test_snapshot_on_other_lineage_does_not_complete_subscription(self):
+        rows = [row('subscribed', 0, 0, participant='p', lineage='L1'),
+                row('snapshot_installed', 1, 0, participant='p', lineage='L2', revision=5),
+                row('head', 2, 0, lineage='L2', revision=5),
+                row('observation_end', 3, 0, participant='p', lineage='L2')]
+        participants = {p['lineage']: p for p in summarize(rows)['participants']}
+        self.assertEqual(participants['L2']['coverage'], 'incomplete_join')
+        self.assertIsNone(participants['L2']['first_catchup'])
+        self.assertIsNone(participants['L2']['unresolved_tail'])
+
+    def test_many_boards_keep_each_participants_head_scope(self):
+        rows = []
+        for number in range(120):
+            board = f'B{number}'
+            rows.extend([
+                row('snapshot_installed', 0, 0, board=board, participant='p', revision=number),
+                row('subscribed', 1, 0, board=board, participant='p'),
+                row('head', 2, 0, board=board, revision=number + 1),
+                row('observation_end', 3, 0, board=board, participant='p'),
+            ])
+        participants = summarize(rows)['participants']
+        self.assertEqual(len(participants), 120)
+        self.assertTrue(all(p['maximum_revision_lag'] == 1 for p in participants))
 
     def test_permutation_does_not_change_output(self):
         rows = self.trace()
