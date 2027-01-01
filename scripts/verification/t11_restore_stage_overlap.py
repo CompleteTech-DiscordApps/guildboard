@@ -57,7 +57,7 @@ def _validate_interval(interval: Interval) -> None:
         raise ValueError("each stage interval must be an Interval")
     if interval.stage not in STAGES:
         raise ValueError(f"unsupported stage: {interval.stage}")
-    if interval.status not in STATUSES:
+    if type(interval.status) is not str or interval.status not in STATUSES:
         raise ValueError("invalid stage status")
     if not _valid_clock(interval.clock_id):
         raise ValueError("invalid stage clock")
@@ -116,21 +116,33 @@ def summarize(start_ms: int, finish_ms: int | None, clock_id: str,
         if interval.start_ms is not None and interval.end_ms is not None:
             measured.append((interval.stage, interval.start_ms, interval.end_ms))
 
+    # Build per-stage start/end events once. Rescanning all intervals for every
+    # boundary is quadratic for large rehearsal records; this sweep is O(n log n)
+    # for sorting and O(n) for event processing.
+    events: dict[int, dict[str, int]] = {}
     boundaries = {start_ms}
     if finish_ms is not None:
         boundaries.add(finish_ms)
-    for _, left, right in measured:
+    for name, left, right in measured:
         boundaries.add(left)
         boundaries.add(right)
+        if left < right:
+            at_start = events.setdefault(left, {})
+            at_start[name] = at_start.get(name, 0) + 1
+            at_end = events.setdefault(right, {})
+            at_end[name] = at_end.get(name, 0) - 1
     ordered = sorted(boundaries)
 
     accounted_ms = 0
     overlap_ms = 0
     uncovered: list[tuple[int, int]] = []
+    active_counts = {name: 0 for name in STAGES}
     for left, right in zip(ordered, ordered[1:]):
+        for name, change in events.get(left, {}).items():
+            active_counts[name] += change
+        active = {name for name, count in active_counts.items() if count > 0}
         if left == right:
             continue
-        active = {name for name, begin, end in measured if begin < right and end > left}
         duration = right - left
         if active:
             accounted_ms += duration

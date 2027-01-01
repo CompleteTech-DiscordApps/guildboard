@@ -122,6 +122,23 @@ class RestoreStageOverlapTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "integer"):
             summarize(0, 10, CLOCK, (stage("database", True, 2),))
 
+    def test_malformed_status_types_are_rejected_as_invalid_data(self):
+        for status in ([], {}, None, 1):
+            with self.subTest(status=status):
+                interval = Interval("database", 0, 5, CLOCK, status)
+                with self.assertRaisesRegex(ValueError, "status"):
+                    summarize(0, 10, CLOCK, (interval,))
+
+    def test_many_distinct_intervals_are_swept_by_boundaries(self):
+        intervals = tuple(
+            stage("database", index * 2, index * 2 + 1)
+            for index in range(10_000)
+        )
+        result = summarize(0, 20_000, CLOCK, intervals)
+        self.assertEqual(result.accounted_ms, 10_000)
+        self.assertEqual(result.unique_ms["database"], 10_000)
+        self.assertEqual(result.uncovered_ms, 10_000)
+
 
 if __name__ == "__main__":
     unittest.main()
