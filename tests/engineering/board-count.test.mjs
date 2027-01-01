@@ -46,14 +46,13 @@ function stageBatch(before, members, maxMembers = LIMITS_V1.compoundChanges) {
   let staged = before;
   try {
     for (const member of members) {
-      const next = member(staged);
-      if (!evaluate(staged, next).decision.ok) {
-        return { ok: false, projection: before, reason: "capacity" };
-      }
-      staged = next;
+      staged = member(staged);
     }
   } catch {
     return { ok: false, projection: before, reason: "member-failed" };
+  }
+  if (!evaluate(before, staged).decision.ok) {
+    return { ok: false, projection: before, reason: "capacity" };
   }
   return { ok: true, projection: staged };
 }
@@ -75,6 +74,25 @@ test("a compound replace fits at capacity and recounts the final projection", ()
   assert.deepEqual(result.decision, { ok: true });
   assert.equal(liveElementCount(after), LIMITS_V1.boardElements);
   assert.equal(independentLiveCount(after), LIMITS_V1.boardElements);
+});
+
+test("an atomic replacement fits at capacity in either member order", () => {
+  const before = Array.from({ length: LIMITS_V1.boardElements }, (_, index) =>
+    live(`ordered-${index}`),
+  );
+  const add = (state) => [...state, live("replacement")];
+  const remove = (state) => state.filter((element) => element.id !== "ordered-0");
+
+  for (const members of [
+    [add, remove],
+    [remove, add],
+  ]) {
+    const result = stageBatch(before, members);
+
+    assert.equal(result.ok, true);
+    assert.equal(liveElementCount(result.projection), LIMITS_V1.boardElements);
+    assert.equal(liveElementCount(before), LIMITS_V1.boardElements);
+  }
 });
 
 test("a net reduction from an oversized synthetic board is accepted", () => {
@@ -123,6 +141,13 @@ test("a failed batch member rolls back all earlier staged members", () => {
   assert.equal(result.ok, false);
   assert.equal(result.reason, "member-failed");
   assert.deepEqual(result.projection, before);
+  assert.deepEqual(before, [live("base")]);
+});
+
+test("final projection validation errors are not treated as member rollback", () => {
+  const before = [live("base")];
+
+  assert.throws(() => stageBatch(before, [() => [live("duplicate"), live("duplicate")]]), /unique/);
   assert.deepEqual(before, [live("base")]);
 });
 
