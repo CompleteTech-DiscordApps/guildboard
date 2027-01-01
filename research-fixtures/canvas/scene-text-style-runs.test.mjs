@@ -96,6 +96,59 @@ test("insertion after an emoji shifts UTF-16 run offsets by actual replacement l
   ]);
 });
 
+test("rejects deletion that would join differently styled surrogate halves", () => {
+  const source = draft("\ud83dX\ude00", 1, 2, [
+    { start: 0, end: 1, style: styleA },
+    { start: 1, end: 2, style: styleB },
+    { start: 2, end: 3, style: { token: "tail" } },
+  ]);
+
+  const result = replaceTextRangeWithStyleRuns(source, "", styleA, 8);
+
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "SURROGATE_SPLIT");
+  assert.deepEqual(result.draft, source);
+  assert.equal(result.caret, null);
+});
+
+test("rejects insertion that joins an existing high surrogate to a low surrogate", () => {
+  const source = draft("\ud83d", 1, 1, [
+    { start: 0, end: 1, style: styleA },
+  ]);
+
+  const result = replaceTextRangeWithStyleRuns(source, "\ude00", styleB, 8);
+
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "SURROGATE_SPLIT");
+  assert.deepEqual(result.draft, source);
+  assert.equal(result.caret, null);
+});
+
+test("rejects sparse and augmented style arrays in either run order", () => {
+  const sparse = Array(1);
+  const ink = ["ink"];
+  for (const styles of [[sparse, ink], [ink, sparse]]) {
+    const source = draft("ab", 1, 1, styles.map((style, index) => ({
+      start: index,
+      end: index + 1,
+      style,
+    })));
+    const result = replaceTextRangeWithStyleRuns(source, "", styleA, 8);
+
+    assert.equal(result.ok, false);
+    assert.equal(result.error, "INVALID_STYLE_RUNS");
+    assert.deepEqual(result.draft, source);
+  }
+
+  const augmented = ["ink"];
+  augmented.extra = "not JSON";
+  const augmentedResult = replaceTextRangeWithStyleRuns(
+    draft("a", 0, 0, [{ start: 0, end: 1, style: augmented }]), "", styleA, 8,
+  );
+  assert.equal(augmentedResult.ok, false);
+  assert.equal(augmentedResult.error, "INVALID_STYLE_RUNS");
+});
+
 test("nested style metadata is isolated from input and returned draft", () => {
   const typingStyle = { token: "typed", meta: { tags: ["original"] } };
   const source = draft("ab", 1, 1, [{ start: 0, end: 2, style: styleA }]);

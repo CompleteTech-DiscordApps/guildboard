@@ -14,7 +14,12 @@ function isJsonValue(value, seen = new Set()) {
   seen.add(value);
   let valid;
   if (Array.isArray(value)) {
-    valid = value.every(item => isJsonValue(item, seen));
+    const keys = Reflect.ownKeys(value);
+    valid = keys.length === value.length + 1 &&
+      keys.includes("length") &&
+      Array.from({ length: value.length }, (_, index) => String(index))
+        .every(key => keys.includes(key)) &&
+      value.every(item => isJsonValue(item, seen));
   } else {
     const prototype = Object.getPrototypeOf(value);
     valid = (prototype === Object.prototype || prototype === null) &&
@@ -126,6 +131,9 @@ export function replaceTextRangeWithStyleRuns(
     }
   }
 
+  if (!completeRuns(splice.draft.text, runs) || isSurrogatePairBoundary(splice.draft.text, splice.caret)) {
+    return unchanged(draft, "SURROGATE_SPLIT");
+  }
   if (runs.length > maxStyleRuns) return unchanged(draft, "STYLE_RUNS_TOO_FRAGMENTED");
   return {
     ...splice,
