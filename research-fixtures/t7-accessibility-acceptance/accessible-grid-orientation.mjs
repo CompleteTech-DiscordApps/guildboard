@@ -16,21 +16,45 @@ function positiveBounds(value, label) {
     || !Number.isFinite(x + width) || !Number.isFinite(y + height)) {
     throw new TypeError(`${label} must have finite positive dimensions`);
   }
-  return { left: x, top: y, right: x + width, bottom: y + height, width, height };
+  return {
+    x: { start: x, end: x + width, size: width },
+    y: { start: y, end: y + height, size: height },
+  };
 }
 
-function gridEdges(origin, size) {
+function gridEdges({ start, end, size }) {
   const step = size / 3;
-  return [origin, origin + step, origin + 2 * step, origin + size];
+  return [start, start + step, start + 2 * step, end];
 }
 
 function cellIndex(position, edges) {
   return position < edges[1] ? 0 : position < edges[2] ? 1 : 2;
 }
 
-function midpoint(start, end) {
+// FastTwoSum recovers the rounding error using the larger magnitude first.
+function additionError(a, b, sum) {
+  return Math.abs(a) >= Math.abs(b) ? (a - sum) + b : (b - sum) + a;
+}
+
+function visibleCenter(start, { start: origin, size, end }) {
+  // Use the supplied size directly when the whole span is visible.
+  if (start === origin) return origin + size / 2;
+
+  // A partial intersection takes its edges from different rectangles. Account
+  // for rounding in both additions so a tie stays on the grid line.
   const sum = start + end;
-  return Number.isFinite(sum) ? sum / 2 : start / 2 + end / 2;
+  if (!Number.isFinite(sum)) return start / 2 + end / 2;
+  const error = additionError(origin, size, end) + additionError(start, end, sum);
+  return sum / 2 + error / 2;
+}
+
+function clipAxis(box, view) {
+  const start = Math.max(box.start, view.start);
+  // Keep the source of the nearer end. For equal ends prefer the contained span.
+  const span = box.end < view.end || (box.end === view.end && box.start >= view.start)
+    ? box : view;
+  if (span.end <= start) return null;
+  return { start, end: span.end, center: visibleCenter(start, span) };
 }
 
 function overlaps(start, end, cellStart, cellEnd) {
@@ -70,8 +94,8 @@ export function summarizeAccessibleGrid({ viewport, objects, region, readAccess 
   }
 
   // Share the same rounded edges between center assignment and neighboring cells.
-  const xEdges = gridEdges(view.left, view.width);
-  const yEdges = gridEdges(view.top, view.height);
+  const xEdges = gridEdges(view.x);
+  const yEdges = gridEdges(view.y);
   const counts = Object.fromEntries(REGIONS.map(({ id }) => [id, 0]));
   const seen = new Set();
   const placements = [];
@@ -83,21 +107,19 @@ export function summarizeAccessibleGrid({ viewport, objects, region, readAccess 
     }
     seen.add(raw.id);
     const box = positiveBounds(raw.bounds, "object bounds");
-    const left = Math.max(box.left, view.left);
-    const top = Math.max(box.top, view.top);
-    const right = Math.min(box.right, view.right);
-    const bottom = Math.min(box.bottom, view.bottom);
-    if (right <= left || bottom <= top) continue;
+    const x = clipAxis(box.x, view.x);
+    const y = clipAxis(box.y, view.y);
+    if (!x || !y) continue;
 
-    const center = { x: midpoint(left, right), y: midpoint(top, bottom) };
+    const center = { x: x.center, y: y.center };
     const home = REGIONS[cellIndex(center.y, yEdges) * 3 + cellIndex(center.x, xEdges)];
     counts[home.id]++;
     const covered = [];
     for (const [index, cell] of REGIONS.entries()) {
       const column = index % 3;
       const row = Math.floor(index / 3);
-      if (overlaps(left, right, xEdges[column], xEdges[column + 1])
-        && overlaps(top, bottom, yEdges[row], yEdges[row + 1])) {
+      if (overlaps(x.start, x.end, xEdges[column], xEdges[column + 1])
+        && overlaps(y.start, y.end, yEdges[row], yEdges[row + 1])) {
         covered.push(cell.id);
       }
     }

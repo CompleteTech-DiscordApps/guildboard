@@ -163,6 +163,60 @@ test("assigns ties on both translated grid lines to the right and below", () => 
   assert.deepEqual(result.objects.map(({ id }) => id), ["first"]);
 });
 
+for (const origin of [70.2, 55.2]) {
+  test(`keeps equal centers in ID order with the viewport at (${origin}, ${origin})`, () => {
+    const result = summarizeAccessibleGrid({
+      viewport: viewport(origin, origin),
+      region: "center",
+      objects: [item("z", 70.2, 70.2, 60, 60), item("a", 95.2, 95.2, 10, 10)],
+    });
+
+    assert.equal(count(result, "center"), 2);
+    assert.equal(result.regions.reduce((sum, cell) => sum + cell.count, 0), 2);
+    assert.deepEqual(result.objects.map(({ id }) => id), ["a", "z"]);
+    for (const object of result.objects) {
+      assert.deepEqual(object.center, { x: 100.2, y: 100.2 });
+    }
+  });
+}
+
+test("clipping one axis preserves the center on the other axis", () => {
+  const result = summarizeAccessibleGrid({
+    viewport: viewport(55.2, 55.2),
+    region: "center",
+    objects: [item("top", 70.2, 40, 60, 100), item("right", 65, 70.2, 100, 60)],
+  });
+
+  assert.deepEqual(result.objects.map(({ center }) => center), [
+    { x: 100.2, y: 97.6 },
+    { x: 105.1, y: 100.2 },
+  ]);
+});
+
+test("an object clipped to the entire viewport ties with an object at its center", () => {
+  const result = summarizeAccessibleGrid({
+    viewport: viewport(70.2, 70.2, 60, 60),
+    region: "center",
+    objects: [item("z", 0, 0, 200, 200), item("a", 95.2, 95.2, 10, 10)],
+  });
+
+  assert.deepEqual(result.objects.map(({ id }) => id), ["a", "z"]);
+  assert.deepEqual(result.objects[1].center, { x: 100.2, y: 100.2 });
+});
+
+test("partial intersections keep ties on grid lines when either far edge rounds", () => {
+  const result = summarizeAccessibleGrid({
+    viewport: viewport(70.2, 40.2),
+    region: "bottom-center",
+    objects: [item("z", 40.2, 70.2, 90, 90), item("a", 95.2, 95.2, 10, 10)],
+  });
+
+  // The object supplies the right edge and the viewport supplies the bottom.
+  assert.equal(count(result, "bottom-center"), 2);
+  assert.deepEqual(result.objects.map(({ id }) => id), ["a", "z"]);
+  assert.deepEqual(result.objects[1].center, { x: 100.2, y: 100.2 });
+});
+
 test("starting at the second column or row boundary does not span the preceding cell", () => {
   const cut = -100 + 2 * (100 / 3);
   const horizontal = summarizeAccessibleGrid({
@@ -184,11 +238,17 @@ test("keeps clipped centers finite when the sum of two edges overflows", () => {
   const result = summarizeAccessibleGrid({
     viewport: viewport(1e308, -1e308, 6e307, 6e307),
     region: "top-left",
-    objects: [item("large", 1e308, -1e308, 1e307, 1e307)],
+    objects: [
+      item("large", 1e308, -1e308, 1e307, 1e307),
+      item("clipped", 9e307, -1.1e308, 2e307, 2e307),
+    ],
   });
 
-  assert.equal(count(result, "top-left"), 1);
-  assert.deepEqual(result.objects[0].center, { x: 1.05e308, y: -9.5e307 });
+  assert.equal(count(result, "top-left"), 2);
+  assert.deepEqual(result.objects.map(({ id }) => id), ["clipped", "large"]);
+  for (const object of result.objects) {
+    assert.deepEqual(object.center, { x: 1.05e308, y: -9.5e307 });
+  }
 });
 
 test("read withdrawal removes protected names and contents from the entire result", () => {
