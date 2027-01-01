@@ -2,16 +2,23 @@
 
 from pathlib import Path
 import json
+import os
 import re
+import shutil
 import subprocess
+import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / "docs/verification/developer-fixture-debugging.md"
-NODE = Path.home() / "tools/node_modules/.bin/node"
 BEGIN = "<!-- BEGIN: dependency-free-example -->"
 END = "<!-- END: dependency-free-example -->"
+
+
+def node_binary():
+    return os.environ.get("NODE_BINARY") or shutil.which("node") or "node"
 
 
 def example(markdown):
@@ -25,15 +32,36 @@ def example(markdown):
 
 
 class DeveloperFixtureDebuggingTests(unittest.TestCase):
+    def test_node_resolution_uses_configuration_then_path(self):
+        with patch.dict(os.environ, {"NODE_BINARY": "/configured/node"}):
+            self.assertEqual(node_binary(), "/configured/node")
+        with patch.dict(os.environ, {}, clear=True), patch("shutil.which", return_value="/path/node"):
+            self.assertEqual(node_binary(), "/path/node")
+
+    def test_guide_distinguishes_file_isolation(self):
+        guide = GUIDE.read_text(encoding="utf-8")
+        self.assertIn("separate process for each test file", guide)
+        self.assertIn("shared external resources", guide)
+        with tempfile.TemporaryDirectory() as directory:
+            first = Path(directory) / "a.test.mjs"
+            second = Path(directory) / "b.test.mjs"
+            first.write_text('globalThis.fixtureLeak = true;\n', encoding="utf-8")
+            second.write_text('if (globalThis.fixtureLeak) throw new Error("leaked");\n', encoding="utf-8")
+            result = subprocess.run(
+                [node_binary(), "--test", "--test-concurrency=1", str(first), str(second)],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=15,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout)
+
     def test_marked_example_exposes_leak_and_clean_isolated_observations(self):
         source = example(GUIDE.read_text(encoding="utf-8"))
         version = subprocess.run(
-            [str(NODE), "--version"], check=True, timeout=5,
+            [node_binary(), "--version"], check=True, timeout=5,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         ).stdout.strip()
         self.assertRegex(version, r"^v24\.", f"Expected Node 24, got {version}")
         result = subprocess.run(
-            [str(NODE), "--input-type=module", "-e", source], cwd=ROOT, env={}, timeout=15,
+            [node_binary(), "--input-type=module", "-e", source], cwd=ROOT, env={}, timeout=15,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         )
         self.assertEqual(result.returncode, 0, result.stdout)

@@ -1,9 +1,9 @@
 # Debugging a fixture that fails in a group
 
 This guide is for a Node fixture that passes by itself and fails beside other
-tests. Keep the failure and callback registration order visible. Compare fresh
-clocks and fixtures per test with shared module state, timers, listeners, and
-mutable default objects.
+tests. Keep the failure and callback registration order visible. Within a file,
+compare fresh clocks and fixtures per test with shared module state, timers,
+listeners, and mutable default objects.
 
 ## Reproduce the boundary
 
@@ -11,9 +11,9 @@ Use the configured Node 24 runtime. First run one test file, then a focused
 serial group:
 
 ```sh
-$HOME/tools/node_modules/.bin/node --version
-$HOME/tools/node_modules/.bin/node --test tests/engineering/sdk-schedule.test.mjs
-$HOME/tools/node_modules/.bin/node --test --test-concurrency=1 tests/engineering/sdk-schedule.test.mjs tests/engineering/sdk-reconnect-schedule.test.mjs
+node --version
+node --test tests/engineering/sdk-schedule.test.mjs
+node --test --test-concurrency=1 tests/engineering/sdk-schedule.test.mjs tests/engineering/sdk-reconnect-schedule.test.mjs
 ```
 
 The first command should report Node 24. These tests import local support:
@@ -115,7 +115,8 @@ another case's work until its own cleanup.
 Run this guide's Python unittest from the repository root. It extracts the
 marked JavaScript block, runs it with Node 24 under a timeout, and checks the
 before and after observations. This is a local check of the example, not
-hosted CI or application coverage.
+hosted CI or application coverage. Set `NODE_BINARY` to the Node 24 executable
+if it is not on PATH; the verification test otherwise uses PATH.
 
 ## Read the root runner's evidence
 
@@ -134,14 +135,14 @@ Use this sequence for a group-only failure:
 1. Run the single file. If it fails alone too, inspect that test and its direct
    prerequisites first.
 2. Run the root command and identify whether failure occurred during build,
-   discovery or compiled-file mapping, or an actual assertion. Shared-process
-   leakage is a candidate only after the runner executes the test.
+   discovery or compiled-file mapping, or an actual assertion.
 3. Compare a focused serial group with the standalone run. If only the group
-   fails, inspect module singletons, listeners, timer handles, mutable fixtures,
-   environment edits, and registration-order assumptions. Serial files can
-   still share process state; serial execution does not clean timers or module
-   state for you.
-4. Reverse likely neighbor order. Log registration points and callback
+   fails, Node 24 normally uses a separate process for each test file, including
+   with serial concurrency and in the root runner. Inspect shared external resources
+   such as files, ports, or databases across files. Within one file, or when
+   process isolation is disabled, inspect module singletons, listeners, timers,
+   mutable fixtures, environment edits, and registration-order assumptions.
+4. Reverse likely neighbor order where the runner permits it. Log registration points and callback
    observations, not only final state. Give each test a new clock and fixture,
    assert pending work is zero at teardown, and make cleanup survive exceptions.
 
