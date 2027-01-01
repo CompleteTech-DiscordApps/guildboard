@@ -13,6 +13,7 @@ if sys.flags.isolated:
 
 from scripts.release import provenance_delta
 from scripts.release import stage_candidate as release
+from tests.release import test_stage_candidate
 
 
 BEFORE = "0.3.1-rc.1+first"
@@ -50,6 +51,89 @@ def enveloped(payload, version, revision):
     manifest["notesSha256"] = release.digest(notes)
     return {**payload, release.INDEX: index, release.NOTES: notes,
             release.MANIFEST: release.canonical(manifest)}
+
+
+class AssembledProvenanceTests(unittest.TestCase):
+    def setUp(self):
+        self.fixture = test_stage_candidate.StageCandidateTests()
+        self.addCleanup(self.fixture.doCleanups)
+        self.fixture.setUp()
+        self.before = self.stage(BEFORE)
+
+    def stage(self, version):
+        metadata = {"schemaVersion": release.SCHEMA, "version": version,
+                    "gate": release.G1, "evidence": []}
+        self.fixture.write_source({release.BUILD: release.canonical(self.fixture.build)})
+        candidate = release.assemble(self.fixture.checkout, release.canonical(metadata), b"Draft\n")
+        release.stage(self.fixture.output, candidate)
+        return candidate
+
+    def commit_revision(self):
+        self.fixture.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                         "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qam", "Next revision")
+
+    def compare_changed_output(self):
+        path = "apps/api/dist/index.js"
+        changed = b"changed output\n"
+        self.fixture.write_source({path: changed})
+        self.fixture.build["outputs"][path] = release.digest(changed)
+        self.stage(AFTER)
+        report = provenance_delta.compare(self.fixture.output, BEFORE, AFTER)
+        self.assertEqual(report["inputs"]["changes"], [release.BUILD])
+        self.assertEqual(report["outputs"]["changes"], [path])
+        return report
+
+    def test_output_change_alone_is_flagged_despite_manifest_digest_change(self):
+        report = self.compare_changed_output()
+        self.assertEqual(report["classifications"], ["INPUT_DIGEST_CHANGED", "OUTPUTS_CHANGED"])
+        self.assertEqual(report["investigate"], ["OUTPUTS_CHANGED_WITH_UNCHANGED_INPUTS_AND_RECIPE"])
+
+    def test_output_change_is_flagged_across_revisions_despite_recipe_header_change(self):
+        self.commit_revision()
+        report = self.compare_changed_output()
+        self.assertEqual(report["classifications"], [
+            "SOURCE_REVISION_CHANGED", "RECIPE_DIGEST_CHANGED", "INPUT_DIGEST_CHANGED", "OUTPUTS_CHANGED",
+        ])
+        self.assertEqual(report["investigate"], ["OUTPUTS_CHANGED_WITH_UNCHANGED_INPUTS_AND_RECIPE"])
+
+    def test_source_change_recorded_only_in_build_manifest_suppresses_warning(self):
+        path = "apps/api/src/index.ts"
+        changed = b"export const marker = false;\n"
+        self.fixture.write_source({path: changed})
+        self.fixture.build["inputs"][path] = release.digest(changed)
+        self.commit_revision()
+        report = self.compare_changed_output()
+        self.assertEqual(report["investigate"], [])
+
+    def test_output_addition_requires_matching_versions_and_recipe_instructions(self):
+        # Reindex variants to vary each declaration independently of the package files.
+        files = {path: data for path, data in self.before.items() if path not in release.ENVELOPES}
+        extra = "apps/api/dist/extra.js"
+        files[extra] = b"extra"
+        build = self.fixture.build
+        build["outputs"][extra] = release.digest(files[extra])
+        files[release.BUILD] = json.dumps(build, indent=2).encode()
+        recipe = files[release.RECIPE]
+        wrong_header = recipe.replace(self.fixture.revision.encode(), b"f" * 40)
+        new_versions = {**build, "versions": {"@guildboard/api": "0.1.0"}}
+        for name, overrides, expected in (
+            ("output-only", {}, ["OUTPUTS_CHANGED_WITH_UNCHANGED_INPUTS_AND_RECIPE"]),
+            ("root", {release.BUILD: release.canonical({**build, "rootVersion": "0.1.0"})}, []),
+            ("package", {release.BUILD: release.canonical(new_versions)}, []),
+            ("instructions", {release.RECIPE: recipe + b"npm run check\n"}, []),
+            ("wrong-header", {release.RECIPE: wrong_header}, []),
+            ("opaque", {release.BUILD: b"other input"}, []),
+        ):
+            with self.subTest(name=name):
+                version = f"0.4.0+{name}"
+                candidate = bundle(
+                    version, files={**files, **overrides}, inputs=sorted(release.SETTINGS | {release.BUILD}),
+                    recipe=release.RECIPE, revision=self.fixture.revision,
+                )
+                release.stage(self.fixture.output, candidate)
+                report = provenance_delta.compare(self.fixture.output, BEFORE, version)
+                self.assertEqual(report["outputs"]["additions"], [extra])
+                self.assertEqual(report["investigate"], expected)
 
 
 class ProvenanceDeltaTests(unittest.TestCase):

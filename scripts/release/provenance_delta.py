@@ -3,8 +3,10 @@
 
 Outputs are indexed files outside the provenance record, recipe and declared
 inputs. A role change also counts as leaving and entering the respective sets.
-The report flags output differences for investigation when the declared inputs
-and recipe match, even if the source revision changed.
+The report keeps exact digest changes. To flag unexplained output differences,
+it compares the engineering manifest's source hashes and versions and ignores
+the generated recipe's source revision header. All other inputs and build
+instructions must match.
 Verification covers the staged bytes only. No recipe is executed.
 """
 
@@ -31,6 +33,24 @@ def _verified_bundle(root, version):
     return bundle
 
 
+def _build_sources(raw):
+    """Exclude output hashes only for the stager's format-1 build manifest."""
+    # Other verified bundles may use this input path for opaque bytes.
+    try:
+        build = release.decode(raw, release.LIMIT, "build-manifest")
+    except release.Invalid:
+        return raw
+    version = rf"{release.NUMBER}\.{release.NUMBER}\.{release.NUMBER}"
+    if (release.record(build, {"format", "rootVersion", "versions", "inputs", "outputs"})
+            and type(build["format"]) is int and build["format"] == 1
+            and release.valid_hashes(build["inputs"]) and release.valid_hashes(build["outputs"])
+            and release.match(build["rootVersion"], version)
+            and isinstance(build["versions"], dict)
+            and all(release.match(value, version) for value in build["versions"].values())):
+        return build["inputs"], build["versions"], build["rootVersion"]
+    return raw
+
+
 class _Provenance:
     """Partition the exact bytes already checked against the complete index."""
 
@@ -45,6 +65,22 @@ class _Provenance:
         payload = bundle.keys() - release.ENVELOPES - {release.PROVENANCE}
         self.outputs = {path: release.digest(bundle[path]) for path in payload - self.roles.keys()}
         self.roles.update(dict.fromkeys(self.outputs, "output"))
+
+        # Keep the original records above for the byte-level report.
+        self.build_inputs = self.inputs.copy()
+        if release.BUILD in self.inputs:
+            self.build_inputs[release.BUILD] = _build_sources(bundle[release.BUILD])
+        self.instructions = None
+        if self.recipe["path"] == release.RECIPE:
+            header = f"Source revision {self.revision}\n".encode()
+            if bundle[release.RECIPE].startswith(header):
+                self.instructions = bundle[release.RECIPE][len(header):]
+
+    def same_build_declarations(self, other):
+        same_recipe = self.recipe == other.recipe or (
+            self.instructions is not None and self.instructions == other.instructions
+        )
+        return same_recipe and self.build_inputs == other.build_inputs
 
 
 def _delta(before, after):
@@ -97,7 +133,7 @@ def compare(output, before_version, after_version):
     investigate = []
     if before.outputs != after.outputs:
         classifications.append("OUTPUTS_CHANGED")
-        if before.inputs == after.inputs and before.recipe == after.recipe:
+        if before.same_build_declarations(after):
             investigate.append("OUTPUTS_CHANGED_WITH_UNCHANGED_INPUTS_AND_RECIPE")
 
     return {
