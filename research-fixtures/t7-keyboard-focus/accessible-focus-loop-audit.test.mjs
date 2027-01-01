@@ -42,6 +42,45 @@ test("flags a reverse result that disagrees with a fully observed forward cycle"
   });
 });
 
+test("unknown reverse destinations are incomplete, not inconsistent", () => {
+  for (const destination of [undefined, null, "outside"]) {
+    const reverse = step("first", destination, { key: "Shift+Tab" });
+    if (destination === undefined) delete reverse.to;
+    const result = auditFocusLoop({ steps: [
+      step("first", "second"), step("second", "third"), step("third", "first"), reverse,
+    ] });
+    assert.deepEqual(types(result), []);
+    assert.equal(result.segments[0].incomplete.at(-1).type,
+      destination === undefined ? "missing-key-result" : destination === null ? "focus-left-document" : "focus-outside-inventory");
+  }
+});
+
+test("focus jumps and missing results cannot form a repeated cycle", () => {
+  const jump = auditFocusLoop({ steps: [
+    step("first", "second"), step("third", "first"),
+    step("first", "second"), step("third", "first"),
+  ] });
+  assert.deepEqual(types(jump), []);
+  assert.deepEqual(jump.segments[0].incomplete.map(({ type }) => type), ["focus-discontinuity", "focus-discontinuity"]);
+
+  for (const destination of [undefined, null]) {
+    const missing = step("second", destination);
+    if (destination === undefined) delete missing.to;
+    const result = auditFocusLoop({ steps: [
+      step("first", "second"), missing, step("third", "first"),
+      step("first", "second"), { ...missing }, step("third", "first"),
+    ] });
+    assert.deepEqual(types(result), []);
+    assert.equal(result.segments[0].incomplete.length, 2);
+  }
+});
+
+test("audits the maximum allowed healthy alternating recording", () => {
+  const steps = Array.from({ length: 10_000 }, (_, index) =>
+    step(index % 2 ? "second" : "first", index % 2 ? "first" : "second", { inventory: ["first", "second"] }));
+  assert.deepEqual(types(auditFocusLoop({ steps })), []);
+});
+
 test("reports missing key results and focus leaving the document as incomplete", () => {
   const missing = { ...step("first", "second") };
   delete missing.to;

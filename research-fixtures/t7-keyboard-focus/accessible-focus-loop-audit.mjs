@@ -33,14 +33,19 @@ function repeatedExcludedCycle(steps, inventory) {
   for (let start = 0; start < steps.length; start++) {
     if (steps[start].key !== "Tab" || !inventorySet.has(steps[start].from)
       || !inventorySet.has(steps[start].to)) continue;
+    const nodes = [];
+    const visited = new Set();
     for (let end = start; end < steps.length; end++) {
+      const step = steps[end];
+      if (step.key !== "Tab" || !inventorySet.has(step.from) || !inventorySet.has(step.to)
+        || (end > start && step.from !== steps[end - 1].to) || visited.has(step.from)) break;
+      visited.add(step.from);
+      nodes.push(step.from);
       const length = end - start + 1;
-      if (steps[end].key !== "Tab" || steps[end].to !== steps[start].from) continue;
-      const cycle = [steps[start].from, ...steps.slice(start, end + 1).map((step) => step.to)];
-      const nodes = cycle.slice(0, -1);
-      if (new Set(nodes).size !== nodes.length) continue;
+      if (step.to !== steps[start].from) continue;
+      if (nodes.length === inventory.length) break;
       const secondStart = end + 1;
-      if (secondStart + length > steps.length) continue;
+      if (secondStart + length > steps.length) break;
       let repeated = true;
       for (let offset = 0; offset < length; offset++) {
         const first = steps[start + offset];
@@ -50,9 +55,10 @@ function repeatedExcludedCycle(steps, inventory) {
           break;
         }
       }
-      if (!repeated) continue;
-      const excluded = inventory.filter((control) => !nodes.includes(control));
+      if (!repeated) break;
+      const excluded = inventory.filter((control) => !visited.has(control));
       if (excluded.length) return { cycle: nodes, excluded, repetitions: 2 };
+      break;
     }
   }
   return undefined;
@@ -86,6 +92,7 @@ function completeForwardCycle(steps, inventory) {
 function auditSegment(steps, inventory) {
   const findings = [];
   const incomplete = [];
+  const inventorySet = new Set(inventory);
   const cycle = repeatedExcludedCycle(steps, inventory);
   if (cycle) findings.push({ type: "repeated-cycle-excludes-controls", witness: cycle });
 
@@ -94,7 +101,8 @@ function auditSegment(steps, inventory) {
     const previous = new Map([...forward.next].map(([from, to]) => [to, from]));
     for (let index = 0; index < steps.length; index++) {
       const step = steps[index];
-      if (step.key === "Shift+Tab" && previous.has(step.from) && step.to !== previous.get(step.from)) {
+      if (step.key === "Shift+Tab" && previous.has(step.from) && inventorySet.has(step.to)
+        && step.to !== previous.get(step.from)) {
         findings.push({
           type: "backwards-inconsistent-with-forward-cycle",
           witness: { step: index, from: step.from, expected: previous.get(step.from), observed: step.to },
@@ -105,6 +113,10 @@ function auditSegment(steps, inventory) {
   }
 
   steps.forEach((step, index) => {
+    if (index > 0 && typeof steps[index - 1].to === "string"
+      && step.from !== steps[index - 1].to) {
+      incomplete.push({ type: "focus-discontinuity", step: index });
+    }
     if (!Object.hasOwn(step, "to")) {
       incomplete.push({ type: "missing-key-result", step: index, key: step.key });
     } else if (step.to === null) {
@@ -113,7 +125,7 @@ function auditSegment(steps, inventory) {
       } else {
         incomplete.push({ type: "focus-left-document", step: index, key: step.key });
       }
-    } else if (!inventory.includes(step.to)) {
+    } else if (!inventorySet.has(step.to)) {
       incomplete.push({ type: "focus-outside-inventory", step: index, focus: step.to });
     }
   });
