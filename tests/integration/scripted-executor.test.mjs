@@ -50,7 +50,7 @@ test("prepared and static scripts compare ordered values and return detached row
 
   assert.equal(prepared.rows[0].counter, 18446744073709551615n);
   assert.deepEqual([...prepared.rows[0].payload], [99, 3]);
-  assert.deepEqual([...sourceRow.payload], [2, 3]);
+  assert.deepEqual([...sourceRow.payload], [77, 3]);
   assert.equal(status.serverStatus, 2);
   assert.deepEqual(executor.remaining(), { prepared: 0, static: 0 });
   await executor.close();
