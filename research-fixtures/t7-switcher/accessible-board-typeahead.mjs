@@ -76,7 +76,10 @@ export function typeaheadKey(controller, switcher, {
   }
 
   const currentIndex = switcher.boards.findIndex((board) => board.id === switcher.focusedBoardId);
-  const next = effectiveMatches.find(({ index }) => index > currentIndex) ?? effectiveMatches[0];
+  const queryHasMultipleCharacters = [...normalize(buffer)].length > 1;
+  const next = effectiveMatches.find(({ index }) =>
+    queryHasMultipleCharacters ? index >= currentIndex : index > currentIndex,
+  ) ?? effectiveMatches[0];
   const focused = freeze({ ...switcher, focusedBoardId: next.board.id });
   return {
     controller: freeze({ ...base, buffer, lastInputAt: elapsedMs, guildId: switcher.guildId }),

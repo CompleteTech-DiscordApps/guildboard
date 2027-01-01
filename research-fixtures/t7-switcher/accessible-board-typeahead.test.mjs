@@ -47,6 +47,22 @@ test("repeated characters cycle matching names rather than extending the query",
   assert.equal(controller.buffer, "a");
 });
 
+test("extending a query keeps focus on the current matching board", () => {
+  let controller = createTypeahead();
+  let switcher = makeOpen(boards(["start", "Start"], ["design", "Design"], ["dev", "Dev"]));
+  ({ controller, switcher } = press(controller, switcher, "d", 1));
+  assert.equal(switcher.focusedBoardId, "design");
+  ({ controller, switcher } = press(controller, switcher, "e", 2));
+  assert.equal(switcher.focusedBoardId, "design");
+
+  controller = createTypeahead();
+  switcher = makeOpen(boards(["start", "Start"], ["alpha", "Alpha"], ["alpine", "Alpine"]));
+  ({ controller, switcher } = press(controller, switcher, "a", 1));
+  assert.equal(switcher.focusedBoardId, "alpha");
+  ({ controller, switcher } = press(controller, switcher, "l", 2));
+  assert.equal(switcher.focusedBoardId, "alpha");
+});
+
 test("elapsed lifetime expires at the configured boundary", () => {
   let controller = createTypeahead({ bufferLifetimeMs: 100 });
   let switcher = makeOpen(boards(["a", "Alpha"], ["b", "Alpine"], ["c", "Charlie"]));
