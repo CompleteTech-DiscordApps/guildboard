@@ -3,9 +3,11 @@
 const MAX_SAMPLES = 2048;
 const MAX_COMPARISONS = 65_536;
 const SCALE = 2 ** 128;
-// A positive length is at least one coordinate tick. Keep its 52 binary64
-// fraction bits so even short edges contribute when summed after long ones.
-const SUBTICKS = 2 ** 52;
+// Edges span less than 2^183 grid ticks. Keep enough fractional bits to
+// resolve even a one-tick rise on a long edge. Truncating up to 2048 roots
+// loses less than 2^-245 ticks in total before conversion to binary64.
+const SUBTICKS = 2 ** 256;
+const SQUARED_SUBTICKS = BigInt(SUBTICKS) ** 2n;
 const LENGTH_SCALE = SCALE * SUBTICKS;
 
 function coordinate(value) {
@@ -20,8 +22,20 @@ function squaredDistance(a, b) {
   return dx * dx + dy * dy;
 }
 
+function bitLength(positive) {
+  return positive.toString(2).length;
+}
+
 function lengthSubticks(squared) {
-  return BigInt(Math.sqrt(Number(squared)) * SUBTICKS);
+  if (squared === 0n) return 0n;
+  const value = squared * SQUARED_SUBTICKS;
+  // Integer Newton iteration from an upper bound gives floor(sqrt(value)).
+  let root = 1n << BigInt(Math.ceil(bitLength(value) / 2));
+  for (;;) {
+    const next = (root + value / root) / 2n;
+    if (next >= root) return root;
+    root = next;
+  }
 }
 
 function withinTolerance(squaredGap, tolerance) {
@@ -29,7 +43,7 @@ function withinTolerance(squaredGap, tolerance) {
   // can lose precision here, and those accept coincident endpoints alone.
   if (tolerance >= 2 ** 55) return true; // Beyond the coordinate box diagonal.
   const limit = BigInt(Math.floor(tolerance * LENGTH_SCALE));
-  return squaredGap * BigInt(SUBTICKS) ** 2n <= limit * limit;
+  return squaredGap * SQUARED_SUBTICKS <= limit * limit;
 }
 
 function turn(a, b, c) {
@@ -64,6 +78,28 @@ function edgeContact(ring, i, j) {
     (abc * abd < 0n && cda * cdb < 0n);
 }
 
+function centroidComponent(moment, divisor) {
+  if (moment === 0n) return 0;
+  const n = moment < 0n ? -moment : moment;
+  const d = divisor < 0n ? -divisor : divisor;
+  // The centroid is inside the coordinate bounds, so the shift is nonnegative.
+  // Bit lengths give a 53- or 54-bit quotient. Normalize it to 53 bits.
+  let shift = 53 + bitLength(d) - bitLength(n);
+  let scaled = n << BigInt(shift);
+  if (scaled >= (d << 53n)) {
+    scaled >>= 1n;
+    shift--;
+  }
+  // Round once to nearest, breaking exact ties toward an even significand.
+  let significand = scaled / d;
+  const twiceRemainder = 2n * (scaled % d);
+  if (twiceRemainder > d || (twiceRemainder === d && significand % 2n === 1n)) {
+    significand++;
+  }
+  const magnitude = Number(significand) * 2 ** -shift;
+  return (moment < 0n) !== (divisor < 0n) ? -magnitude : magnitude;
+}
+
 function enclosure(ring) {
   // Exact shoelace sums and first moments avoid subtracting rounded products
   // even for a small outline translated far from the scene origin.
@@ -78,12 +114,10 @@ function enclosure(ring) {
     momentX += (a.x + b.x) * cross;
     momentY += (a.y + b.y) * cross;
   }
-  // Divide out the whole scene units before converting the remainder.
   const divisor = 3n * twiceArea * BigInt(SCALE);
-  const component = moment => Number(moment / divisor) + Number(moment % divisor) / Number(divisor);
   return {
     signedArea: Number(twiceArea) / (2 * SCALE * SCALE),
-    centroid: { x: component(momentX), y: component(momentY) },
+    centroid: { x: centroidComponent(momentX, divisor), y: centroidComponent(momentY, divisor) },
   };
 }
 

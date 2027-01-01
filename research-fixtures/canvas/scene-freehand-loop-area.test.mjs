@@ -101,6 +101,26 @@ test('a large first moment does not round away a representable centroid', () => 
   }
 });
 
+test('a thin parallelogram keeps its exact center in either direction', () => {
+  const t = 2 ** -53;
+  const center = { x: 0.7, y: 0.75 };
+  const loop = [[2, 1], [3, 2], [-2, -1], [-3, -2], [2, 1]].map(([i, j]) =>
+    ({ x: center.x + i * t, y: center.y + j * t }));
+  for (const trace of [loop, loop.toReversed()]) {
+    assert.deepEqual(measure(trace).centroid, center);
+  }
+});
+
+test('halfway centroid coordinates round to the even neighbor on either side of zero', () => {
+  const t = 2 ** -53;
+  const x = 0.7;
+  const y = -0.75 - t;
+  const box = stroke([x, y], [x + t, y], [x + t, y - t], [x, y - t], [x, y]);
+  for (const trace of [box, box.toReversed()]) {
+    assert.deepEqual(measure(trace).centroid, { x, y: y - t });
+  }
+});
+
 test('short subdivisions still contribute to the measured length after a long edge', () => {
   const width = 1e12;
   const side = Array.from({ length: 1025 }, (_, i) => ({ x: width, y: i / 65536 }));
@@ -109,6 +129,59 @@ test('short subdivisions still contribute to the measured length after a long ed
   assert.equal(result.traceLength, 2 * width + 1 / 32);
   assert.equal(result.perimeter, result.traceLength);
   assert.equal(result.signedArea, width / 64);
+});
+
+test('a straight stroke and its gap agree with or without a final unit subdivision', () => {
+  const m = Number.MAX_SAFE_INTEGER;
+  const line = stroke([-3, 0], [m, 0]);
+  const split = stroke([-3, 0], [m - 1, 0], [m, 0]);
+  for (const trace of [line, split, split.toReversed()]) {
+    const result = measure(trace);
+    withoutArea(result, 'open');
+    assert.equal(result.endpointGap, m + 3);
+    assert.equal(result.traceLength, m + 3);
+    assert.equal(result.perimeter, m + 3);
+  }
+});
+
+test('subdividing the long sides of a rectangle preserves its perimeter', () => {
+  const m = Number.MAX_SAFE_INTEGER;
+  const box = stroke([-2, 0], [m, 0], [m, 1], [-2, 1], [-2, 0]);
+  const split = stroke([-2, 0], [0, 0], [m, 0], [m, 1], [0, 1], [-2, 1], [-2, 0]);
+  for (const trace of [box, split]) {
+    const result = measure(trace);
+    assert.equal(result.status, 'simple');
+    assert.equal(result.traceLength, 2 * (m + 3));
+    assert.equal(result.perimeter, 2 * (m + 3));
+  }
+});
+
+test('a closing gap contributes its full length even when the reported gap rounds down', () => {
+  const m = Number.MAX_SAFE_INTEGER;
+  const trace = stroke([-2, 0], [-2, 0.5], [0, 0.5], [m, 0.5], [m, 0]);
+  const loop = measure(trace, m + 3);
+  assert.equal(loop.status, 'simple');
+  assert.equal(loop.endpointGap, 2 ** 53);
+  assert.equal(loop.traceLength, 2 ** 53 + 2);
+  // The exact perimeter is 2^54 + 3, one unit below the nearest double.
+  assert.equal(loop.perimeter, 2 ** 54 + 4);
+});
+
+test('short diagonal subdivisions are summed before rounding their square roots', () => {
+  const t = 2 ** -128;
+  const trace = stroke([0, 0], [t, t], [2 * t, 2 * t], [3 * t, 3 * t]);
+  const result = measure(trace);
+  assert.equal(result.endpointGap, Math.sqrt(18) * t);
+  assert.equal(result.traceLength, result.endpointGap);
+});
+
+test('a one-tick rise puts a long diagonal just above a rounding midpoint', () => {
+  const m = Number.MAX_SAFE_INTEGER;
+  const trace = stroke([-2, 0], [m, 2 ** -128]);
+  const result = measure(trace);
+  // The horizontal span alone is halfway between 2^53 and 2^53 + 2.
+  assert.equal(result.endpointGap, 2 ** 53 + 2);
+  assert.equal(result.traceLength, result.endpointGap);
 });
 
 test('nearly parallel edges with a unit determinant still bound a triangle', () => {
