@@ -1,20 +1,21 @@
 # Moderator self-check: request to draw
 
 **GB-T13.02.02.V1 — synthetic paper exercise.** Use this worksheet to rehearse
-one moderator who also wants to draw and one independent reviewer. It follows
-the [drawing-request guidance](../board-user-guide.md#drawing-requests) and the
+one reader requesting drawing access and one independent moderator reviewer.
+It follows the [drawing-request guidance](../board-user-guide.md#drawing-requests) and the
 [role-mapping guidance](../board-user-guide.md#map-roles). It describes no
 running interface, command, or client behavior. Use only the planned action
 names in the guide; record any actual candidate behavior separately.
 
 ## Purpose and guardrails
 
-A moderator cannot approve their own drawing request. Under the merged
-[ADR 0110 request and grant rules](../adr/0110-roles-permissions-onboarding.md#d5-temporary-grants-and-request-to-draw),
-the requester cannot approve their own request. A moderator who wants a grant
-must ask a different, independently authorized moderator to decide. This
-exercise does not decide how role mappings take precedence, identify an
-escalation contact, or establish what an interface exposes.
+This exercise covers a reader's drawing request, not a moderator's request.
+Under the merged [ADR 0110 request and grant rules](../adr/0110-roles-permissions-onboarding.md#d5-temporary-grants-and-request-to-draw),
+`request.submit` is for a reader without moderator authority. A moderator who
+wants drawing access must receive a direct grant from another moderator; they
+cannot submit a request to draw. The requester cannot approve their own
+request. This exercise does not decide how role mappings take precedence,
+identify an escalation contact, or establish what an interface exposes.
 
 Use synthetic references throughout. A display name is not enough to establish
 who made a request: two people can share one. An authorized reviewer must
@@ -36,7 +37,8 @@ capability, or when the result remains unknown.
 - Guild: `guild-cobalt`.
 - Intended board: `board-studio-17`, label `Studio`.
 - Similar-name board: `board-studio-71`, label `Studio`.
-- Requester/moderator: `user-fern-12`, display name `River`.
+- Requester (reader without moderator authority): `user-fern-12`, display name
+  `River`.
 - Different requester: `user-fern-39`, also display name `River`.
 - Independent reviewer: `user-fern-24`, display name `Mica`.
 - Request: `request-studio-204`, associated in the synthetic source record
@@ -45,7 +47,9 @@ capability, or when the result remains unknown.
 These values are invented fixtures, not platform identifiers or observations.
 Before a branch, the facilitator supplies the current synthetic facts. Do not
 assume that either reviewer has authority on both boards. The requester may
-ask to draw as a moderator, but cannot approve or grant themselves permission.
+ask to draw as a reader, but cannot approve or grant themselves permission. A
+moderator seeking drawing access follows the direct-grant rule above and is
+outside these request branches.
 
 ## Two-person branches
 
@@ -56,7 +60,7 @@ Record the evidence and decision without inventing a control or status label.
 | Branch | Check and prompt | Two-person decision |
 | --- | --- | --- |
 | Independent review available | Reviewer verifies `guild-cobalt`, exact board reference `board-studio-17`, request `request-studio-204`, and requester `user-fern-12` in authorized current state. Ask: “What source ties this request to this board and person?” | Reviewer may consider the request only while independently authorized for that board. Requester does not decide their own request. Record the confirmed decision and any confirmed grant separately. |
-| No second reviewer | No other independently authorized reviewer is available. | Both stop. Leave the request undecided; do not treat the requester's moderator role as a substitute reviewer. |
+| No second reviewer | No other independently authorized reviewer is available. | Both stop. Leave the request undecided; the requester has no moderator authority and cannot substitute for a reviewer. |
 | Same display name, wrong identity | A visible or copied entry says `River`, but current authorized identity resolves to `user-fern-39`, not `user-fern-12`. | Stop on identity mismatch. Do not approve the similarly named person's request as `user-fern-12`; ask an authorized owner to resolve the identity through an approved source. |
 | Board mismatch | The request reference is `board-studio-17`, but the reviewer is viewing `board-studio-71`, or cannot verify the intended board. | Both stop. Do not transfer a request or decision between boards. Do not expose the other board's request details. |
 | Reviewer capability lost | The independent reviewer was authorized earlier but current evidence no longer confirms moderation capability before a decision. | Reviewer stops without deciding. Do not rely on an earlier session, role label, note, or visible control. The requester also stops and waits for a currently authorized reviewer. |

@@ -56,6 +56,14 @@ class ModeratorSelfCheck(unittest.TestCase):
         self.assertIn('both stop', self.normalized)
         self.assertIn('requester does not decide their own request', self.normalized)
 
+    def test_requester_eligibility_matches_moderated_submission_contract(self):
+        self.assertIn('requester (reader without moderator authority)', self.normalized)
+        self.assertIn('`request.submit` is for a reader without moderator authority', self.normalized)
+        self.assertIn('a moderator who wants drawing access must receive a direct grant from another moderator', self.normalized)
+        self.assertIn('a moderator seeking drawing access follows the direct-grant rule above', self.normalized)
+        self.assertNotIn('requester/moderator', self.normalized)
+        self.assertNotIn('ask to draw as a moderator', self.normalized)
+
     def test_same_name_is_disambiguated_by_identity_and_board_reference(self):
         self.assertIn('same display name', self.normalized)
         self.assertIn('user-fern-12', self.normalized)
