@@ -83,9 +83,8 @@ function inventory() {
   };
 }
 
-function setup(document = page(), data = inventory()) {
+function setup(document = page(), data = inventory(), board = document.createElement("div")) {
   const container = document.createElement("section");
-  const board = document.createElement("div");
   const outline = document.createElement("div");
   document.body.append(container, board, outline);
   const calls = [];
@@ -279,6 +278,78 @@ test("typing in a field or a retargeted descendant cannot run a surface shortcut
     instance.destroy();
   }
   assert.deepEqual(calls, []);
+});
+
+for (const mode of ["closed", "open"]) {
+  test(`${mode} shadow field focus suspends host shortcuts and updates open help`, async () => {
+    const document = page();
+    const board = document.createElement("div");
+    const field = document.createElement("input");
+    const shadow = Object.assign(new EventTarget(), { host: board, mode, activeElement: null });
+    board.shadowRoot = mode === "open" ? shadow : null;
+    const data = inventory();
+    if (mode === "closed") data.closedRoots = { Board: shadow };
+    const { fixture, calls, help, hints } = setup(document, data, board);
+
+    function checkFocus(active) {
+      const shortcuts = fixture.getState().actions.flatMap((action) => action.shortcuts);
+      for (const item of shortcuts) assert.equal(item.active, active && item.context === "Board");
+      assert.equal(help.open, true);
+      assert.ok(hints().includes(`7 in Board (${active ? "active" : "requires focus"})`));
+    }
+
+    help.open = true;
+    board.focus();
+    checkFocus(true);
+    assert.equal(key(board, "7"), true);
+    assert.deepEqual(calls.splice(0), ["mark"]);
+
+    // Host-to-field focus changes are only visible inside the shadow root.
+    shadow.activeElement = field;
+    shadow.dispatchEvent(new Event("focus"));
+    assert.equal(document.activeElement, board);
+    const composedPath = () => mode === "closed" ? [board] : [field, shadow, board];
+    assert.equal(key(board, "7", { composedPath }), false);
+    assert.equal(key(board, "ç", { composedPath }), false);
+    assert.equal(key(board, "m", { composedPath, altKey: true, ctrlKey: true }), false);
+    assert.deepEqual(calls, []);
+    checkFocus(false);
+
+    // An interrupted composition in the field must not disable the host on return.
+    board.dispatchEvent(Object.assign(new Event("compositionstart"), { composedPath }));
+
+    // A field handler can return focus to the board during the same keydown.
+    const moving = Object.assign(new Event("keydown", { cancelable: true }), { key: "7", composedPath });
+    shadow.dispatchEvent(moving);
+
+    // On return, blur sees the body and the host gets no second focus event.
+    shadow.activeElement = null;
+    document.activeElement = document.body;
+    shadow.dispatchEvent(Object.assign(new Event("blur"), { relatedTarget: board }));
+    document.activeElement = board;
+    board.dispatchEvent(moving);
+    assert.equal(moving.defaultPrevented, false);
+    assert.deepEqual(calls, []);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    checkFocus(true);
+    assert.equal(key(board, "ç"), true);
+    assert.deepEqual(calls, ["mark"]);
+
+    fixture.destroy();
+    for (const name of ["focus", "blur", "keydown"]) {
+      assert.equal(getEventListeners(shadow, name).length, 0);
+    }
+  });
+}
+
+test("a retained shadow root must belong to its named surface before mounting", () => {
+  const document = page();
+  const board = document.createElement("div");
+  const shadow = Object.assign(new EventTarget(), { host: board, mode: "closed", activeElement: null });
+  const data = { ...inventory(), closedRoots: { Outline: shadow } };
+  assert.throws(() => setup(document, data, board), /shadow root/i);
+  assert.equal(getEventListeners(board, "keydown").length, 0);
+  assert.equal(getEventListeners(shadow, "focus").length, 0);
 });
 
 test("caller edits cannot change bindings or bypass the local preference", () => {

@@ -63,12 +63,17 @@ function typingTarget(target) {
  * Mount one synthetic fixture. Supply T7 help rows {id, label, equivalent}
  * per role and bindings {actionId, contexts: [role, targetName], chord: {key, modifiers}}.
  * targets maps each display name to a distinct focusable surface in this document.
+ * Attach shadow roots before mounting. For each closed host, its owner must pass
+ * the retained root in closedRoots (e.g. { Board: root }) or register a separate
+ * focus target outside that host. The browser hides closed roots from the host.
  * Only direct focus counts. The equivalent names a real button created here. A
  * missing equivalent falls back to the action label and is reported by ID.
  * getState() exposes current-role help and which keys can fire at this focus.
  * Both input routes request the same action ID. No permission or storage is implied.
  */
-export function mountShortcutOptOut({ container, targets, inventories, bindings, role = "viewer", onAction }) {
+export function mountShortcutOptOut({
+  container, targets, closedRoots = {}, inventories, bindings, role = "viewer", onAction,
+}) {
   const document = container?.ownerDocument;
   const surfaces = new Map(Object.entries(targets ?? {}));
   if (typeof document?.createElement !== "function" || typeof container.append !== "function" || typeof onAction !== "function" ||
@@ -81,6 +86,16 @@ export function mountShortcutOptOut({ container, targets, inventories, bindings,
       throw new TypeError("Invalid focus target");
     }
   }
+  const retained = new Map();
+  for (const [name, shadow] of Object.entries(closedRoots)) {
+    const target = surfaces.get(name);
+    if (!target || shadow?.host !== target || shadow.mode !== "closed" ||
+        typeof shadow.addEventListener !== "function" || !("activeElement" in shadow)) {
+      throw new TypeError("Expected a closed shadow root for the named focus target");
+    }
+    retained.set(target, shadow);
+  }
+  const shadowFor = (target) => target.shadowRoot ?? retained.get(target);
   const actions = compile(inventories, bindings, surfaces);
   const node = (tag, text = "") => {
     const element = document.createElement(tag);
@@ -111,12 +126,15 @@ export function mountShortcutOptOut({ container, targets, inventories, bindings,
   let enabled = true;
   let destroyed = false;
   let composing = null;
+  let pendingHelp;
   const buttons = new Map();
+  const shadowKeys = new WeakSet();
   const listeners = new AbortController();
 
   function focusedSurface() {
     const focus = document.activeElement;
-    if (destroyed || !root.isConnected || !focus?.isConnected || focus === composing || typingTarget(focus)) {
+    if (destroyed || !root.isConnected || !focus?.isConnected || focus === composing ||
+        shadowFor(focus)?.activeElement || typingTarget(focus)) {
       return null;
     }
     return focus;
@@ -202,7 +220,8 @@ export function mountShortcutOptOut({ container, targets, inventories, bindings,
   }
 
   function keydown(event) {
-    if (destroyed || event.target !== event.currentTarget || event.composedPath()[0] !== event.target ||
+    if (destroyed || shadowKeys.has(event) ||
+        event.target !== event.currentTarget || event.composedPath()[0] !== event.target ||
         event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229 ||
         event.getModifierState?.("AltGraph")) return;
     const focus = focusedSurface();
@@ -223,10 +242,11 @@ export function mountShortcutOptOut({ container, targets, inventories, bindings,
     refresh();
   }, options);
   for (const target of surfaces.values()) {
+    const shadow = shadowFor(target);
     target.addEventListener("keydown", keydown, options);
     target.addEventListener("focus", () => renderHelp(), options);
     target.addEventListener("compositionstart", (event) => {
-      if (event.target === target) {
+      if (event.target === target && focusedSurface() === target) {
         composing = target;
         renderHelp();
       }
@@ -237,6 +257,18 @@ export function mountShortcutOptOut({ container, targets, inventories, bindings,
     };
     target.addEventListener("compositionend", reset, options);
     target.addEventListener("blur", reset, options);
+    if (shadow) {
+      const capture = { ...options, capture: true };
+      // A field can refocus its host before the key bubbles out of a closed root.
+      shadow.addEventListener("keydown", (event) => shadowKeys.add(event), capture);
+      // Moving between a host and its shadow tree skips the host's focus events.
+      shadow.addEventListener("focus", reset, capture);
+      shadow.addEventListener("blur", () => {
+        // Native Tab can leave activeElement on body through the blur microtasks.
+        clearTimeout(pendingHelp);
+        pendingHelp = setTimeout(renderHelp, 0);
+      }, capture);
+    }
   }
   container.append(root);
   renderControls();
@@ -254,6 +286,7 @@ export function mountShortcutOptOut({ container, targets, inventories, bindings,
       if (destroyed) return;
       destroyed = true;
       listeners.abort();
+      clearTimeout(pendingHelp);
       clearControls();
       root.remove();
     },
