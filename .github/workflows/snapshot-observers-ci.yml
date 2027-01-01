@@ -1,0 +1,50 @@
+name: Synthetic snapshot recovery
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/snapshot-observers-ci.yml'
+      - 'scripts/verification/run_snapshot_observers_ci.py'
+      - 'scripts/verification/t12_snapshot_*.py'
+      - 'scripts/verification/t12_reducer_domain*.py'
+      - 'scripts/verification/t5_tail_budget*.py'
+      - 'tests/verification/test_snapshot_observers_ci.py'
+      - 'tests/verification/test_t12_snapshot_*.py'
+      - 'tests/verification/test_t12_reducer_domain*.py'
+      - 'tests/verification/test_t5_tail_budget*.py'
+      - 'docs/specifications/fixtures/GB-T5-S1-scenarios.json'
+      - 'docs/specifications/fixtures/GB-T12-S1-scenarios.json'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/snapshot-observers-ci.yml'
+      - 'scripts/verification/run_snapshot_observers_ci.py'
+      - 'scripts/verification/t12_snapshot_*.py'
+      - 'scripts/verification/t12_reducer_domain*.py'
+      - 'scripts/verification/t5_tail_budget*.py'
+      - 'tests/verification/test_snapshot_observers_ci.py'
+      - 'tests/verification/test_t12_snapshot_*.py'
+      - 'tests/verification/test_t12_reducer_domain*.py'
+      - 'tests/verification/test_t5_tail_budget*.py'
+      - 'docs/specifications/fixtures/GB-T5-S1-scenarios.json'
+      - 'docs/specifications/fixtures/GB-T12-S1-scenarios.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  snapshot-observers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test snapshot suite selection and failure handling
+        run: python -I -B -m unittest discover -s tests/verification -p test_snapshot_observers_ci.py -v
+      - name: Run synthetic snapshot recovery checks
+        run: python -I -B scripts/verification/run_snapshot_observers_ci.py
