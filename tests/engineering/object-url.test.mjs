@@ -22,7 +22,7 @@ test("allocates separate opaque handles for one native Blob and records counts o
   const second = urls.URL.createObjectURL(blob);
 
   assert.notEqual(first, second);
-  assert.match(first, /^blob:synthetic\//);
+  assert.match(first, /^blob:synthetic\/\d+\/\d+$/);
   assert.equal(urls.resolve(first), blob);
   assert.equal(urls.resolve(second), blob);
   assert.deepEqual(urls.stats(), {
@@ -49,14 +49,21 @@ test("registries and observations are isolated between fake documents", () => {
   const browserUrlGlobal = globalThis.URL;
   const first = createObjectUrlDouble();
   const second = createObjectUrlDouble();
-  const handle = first.URL.createObjectURL(new Blob(["one"]));
+  const firstHandle = first.URL.createObjectURL(new Blob(["one"]));
+  const secondHandle = second.URL.createObjectURL(new Blob(["two"]));
 
-  assert.equal(second.resolve(handle), undefined);
+  assert.notEqual(firstHandle, secondHandle);
+  assert.equal(second.resolve(firstHandle), undefined);
+  second.URL.revokeObjectURL(firstHandle);
+  assert.equal(second.resolve(secondHandle).size, 3);
+  assert.equal(second.stats().outstanding, 1);
+  assert.equal(second.stats().repeatedRevocations, 0);
+  assert.equal(first.resolve(firstHandle).size, 3);
   assert.equal(first.stats().allocations, 1);
-  assert.equal(second.stats().allocations, 0);
-  assert.equal(second.stats().resolutionAttempts, 1);
+  assert.equal(second.stats().allocations, 1);
   assert.equal(globalThis.URL, browserUrlGlobal);
   first.dispose();
+  second.URL.revokeObjectURL(secondHandle);
   second.assertNoOutstanding();
 });
 
@@ -117,8 +124,10 @@ test("failed decoding revokes its allocation", async () => {
 
 test("bounded capacity is reusable over repeated create and release cycles", () => {
   const urls = createObjectUrlDouble({ capacity: 2 });
+  let oldestHandle;
   for (let cycle = 0; cycle < 20; cycle += 1) {
     const handles = [0, 1].map(() => urls.URL.createObjectURL(new Blob([`cycle ${cycle}`])));
+    if (cycle === 0) oldestHandle = handles[0];
     assert.throws(() => urls.URL.createObjectURL(new Blob(["overflow"])), /capacity 2/);
     for (const handle of handles) urls.URL.revokeObjectURL(handle);
     urls.assertNoOutstanding();
@@ -126,6 +135,8 @@ test("bounded capacity is reusable over repeated create and release cycles", () 
   assert.equal(urls.stats().allocations, 40);
   assert.equal(urls.stats().revocations, 40);
   assert.equal(urls.stats().outstanding, 0);
+  urls.URL.revokeObjectURL(oldestHandle);
+  assert.equal(urls.stats().repeatedRevocations, 1);
   urls.dispose();
 });
 

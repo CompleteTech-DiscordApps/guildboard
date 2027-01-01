@@ -1,3 +1,5 @@
+let nextRegistryId = 0;
+
 /**
  * Create an isolated object URL registry for an injected preview consumer.
  * The fake intentionally does not replace the host's browser globals.
@@ -7,8 +9,12 @@ export function createObjectUrlDouble({ capacity = 64 } = {}) {
     throw new RangeError("capacity must be a positive safe integer");
   }
 
+  if (!Number.isSafeInteger(nextRegistryId + 1)) {
+    throw new RangeError("object URL registry identifiers exhausted");
+  }
+  const registryId = ++nextRegistryId;
+  const handlePrefix = `blob:synthetic/${registryId}/`;
   const registry = new Map();
-  const issued = new Set();
   let nextHandle = 0;
   let allocations = 0;
   let resolutionAttempts = 0;
@@ -26,9 +32,11 @@ export function createObjectUrlDouble({ capacity = 64 } = {}) {
       if (registry.size >= capacity) {
         throw new RangeError(`object URL capacity ${capacity} exceeded`);
       }
-      const handle = `blob:synthetic/${++nextHandle}`;
+      if (nextHandle >= Number.MAX_SAFE_INTEGER) {
+        throw new RangeError("object URL handle identifiers exhausted");
+      }
+      const handle = `${handlePrefix}${++nextHandle}`;
       registry.set(handle, blob);
-      issued.add(handle);
       allocations += 1;
       return handle;
     },
@@ -37,11 +45,23 @@ export function createObjectUrlDouble({ capacity = 64 } = {}) {
       revocationCalls += 1;
       if (registry.delete(handle)) {
         revocations += 1;
-      } else if (issued.has(handle)) {
+      } else if (wasIssuedHere(handle)) {
         repeatedRevocations += 1;
       }
     },
   });
+
+  function wasIssuedHere(handle) {
+    if (typeof handle !== "string" || !handle.startsWith(handlePrefix)) return false;
+    const suffix = handle.slice(handlePrefix.length);
+    const sequence = Number(suffix);
+    return (
+      Number.isSafeInteger(sequence) &&
+      sequence > 0 &&
+      sequence <= nextHandle &&
+      String(sequence) === suffix
+    );
+  }
 
   function resolve(handle) {
     resolutionAttempts += 1;
