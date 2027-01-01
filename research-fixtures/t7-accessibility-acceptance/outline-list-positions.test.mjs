@@ -181,6 +181,18 @@ test("one mismatched row invalidates the whole comparison including prior findin
   }
 });
 
+for (const flag of ["visible", "readable"]) {
+  test(`inventory rows with ${flag} set to false must still match the snapshot`, () => {
+    function withExcludedRow(fields) {
+      const rows = [item("a"), { ...item("b"), [flag]: false, ...fields }];
+      return evidence(rows, [observation("a", 1, 1)], { end: 1, generation: 5 });
+    }
+    compare(withExcludedRow({ generation: 5 }), 1);
+    unavailable(withExcludedRow({ generation: 4 }), "mixed-snapshots");
+    unavailable(withExcludedRow({ scope: "another-board" }), "mixed-snapshots");
+  });
+}
+
 test("unmounted ancestors must exist and ancestry must be unambiguous throughout the inventory", () => {
   for (const [rows, reason] of [
     [[item("child", "absent")], "missing-parent"],

@@ -48,9 +48,9 @@ function indexInventory(inventory, start, end) {
   const groups = new Map();
   for (const row of rows) {
     if (!isRecord(row)) return unavailable("invalid-inventory");
+    if (!matchesSnapshot(row, inventory)) return unavailable("mixed-snapshots");
     if (row.readable === false || row.visible === false) continue;
     if (row.readable !== true || row.visible !== true) return unavailable("invalid-inventory");
-    if (!matchesSnapshot(row, inventory)) return unavailable("mixed-snapshots");
     const { id, parentId } = row;
     if (!isId(id) || items.has(id) || (parentId !== null && !isId(parentId))) {
       return unavailable("invalid-inventory");
