@@ -70,6 +70,27 @@ test("failure before ready rejects waiters and leaves no scheduled work", async 
   assert.throws(() => sdk.resolveReady(), /already settled/);
 });
 
+test("failure before ready is invoked remains available to a later waiter", async () => {
+  const clock = createTestClock();
+  const sdk = createFakeSdkReadyGate({ clock });
+  const failure = new Error("synthetic startup failure before invocation");
+  sdk.rejectReady(failure);
+
+  await assert.rejects(sdk.ready(), (error) => error === failure);
+  assert.equal(sdk.status(), "rejected");
+  assert.equal(clock.pendingCount(), 0);
+});
+
+test("cancellation before ready is invoked remains available to a later waiter", async () => {
+  const clock = createTestClock();
+  const sdk = createFakeSdkReadyGate({ clock });
+  sdk.cancel();
+
+  await assert.rejects(sdk.ready(), { name: "AbortError" });
+  assert.equal(sdk.status(), "cancelled");
+  assert.equal(clock.pendingCount(), 0);
+});
+
 test("cancellation clears a delayed settlement and rejects the waiter", async () => {
   const clock = createTestClock();
   const sdk = createFakeSdkReadyGate({ clock });

@@ -34,6 +34,7 @@ export function createFakeSdkReadyGate({ clock, maxCalls = DEFAULT_MAX_CALLS } =
     resolveReadiness = resolve;
     rejectReadiness = reject;
   });
+  readiness.catch(() => {});
 
   function record(method) {
     if (trace.length === maxCalls) {
