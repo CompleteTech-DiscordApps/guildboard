@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a read-only audit for likely test files the root runner misses, with filename guidance.
+
 - Add an offline roster of audited manual observations by release gate.
 
 - Record the remaining channel-default authorization and integration handoff.
