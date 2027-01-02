@@ -1,0 +1,29 @@
+name: Workspace output imports
+on:
+  pull_request:
+  push:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Build engineering outputs
+        run: npm run build
+      - name: Check relative workspace runtime imports
+        run: node scripts/verification/check-workspace-output.mjs
+      - name: Test workspace output import checker
+        run: node --test --test-concurrency=1 tests/engineering/workspace-output.test.mjs
