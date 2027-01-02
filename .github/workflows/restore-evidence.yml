@@ -1,0 +1,72 @@
+name: T11 offline restore evidence
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/restore-evidence.yml'
+      - 'scripts/verification/run_restore_evidence.py'
+      - 'scripts/verification/t11_backup_inventory.py'
+      - 'scripts/verification/t11_restore_observations.py'
+      - 'scripts/verification/t11_restore_loss_time.py'
+      - 'scripts/verification/t11_restore_elapsed.py'
+      - 'scripts/verification/t11_restore_capacity.py'
+      - 'scripts/verification/t11_restore_readback.py'
+      - 'scripts/verification/t11_restore_repeatability.py'
+      - 'tests/verification/test_restore_evidence_ci.py'
+      - 'tests/verification/test_t11_recovery_drill.py'
+      - 'tests/verification/test_t11_restore_observations.py'
+      - 'tests/verification/test_t11_restore_loss_time.py'
+      - 'tests/verification/test_t11_restore_elapsed.py'
+      - 'tests/verification/test_t11_restore_capacity.py'
+      - 'tests/verification/test_t11_restore_readback.py'
+      - 'tests/verification/test_t11_restore_repeatability.py'
+      - 'docs/specifications/GB-T11-S1-sre-operations-contract.md'
+      - 'docs/specifications/fixtures/GB-T11-S1-scenarios.json'
+      - 'docs/verification/t11-backup-inventory.md'
+      - 'docs/verification/t11-recovery-drill.md'
+      - 'docs/verification/t11-restore-observations.md'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/restore-evidence.yml'
+      - 'scripts/verification/run_restore_evidence.py'
+      - 'scripts/verification/t11_backup_inventory.py'
+      - 'scripts/verification/t11_restore_observations.py'
+      - 'scripts/verification/t11_restore_loss_time.py'
+      - 'scripts/verification/t11_restore_elapsed.py'
+      - 'scripts/verification/t11_restore_capacity.py'
+      - 'scripts/verification/t11_restore_readback.py'
+      - 'scripts/verification/t11_restore_repeatability.py'
+      - 'tests/verification/test_restore_evidence_ci.py'
+      - 'tests/verification/test_t11_recovery_drill.py'
+      - 'tests/verification/test_t11_restore_observations.py'
+      - 'tests/verification/test_t11_restore_loss_time.py'
+      - 'tests/verification/test_t11_restore_elapsed.py'
+      - 'tests/verification/test_t11_restore_capacity.py'
+      - 'tests/verification/test_t11_restore_readback.py'
+      - 'tests/verification/test_t11_restore_repeatability.py'
+      - 'docs/specifications/GB-T11-S1-sre-operations-contract.md'
+      - 'docs/specifications/fixtures/GB-T11-S1-scenarios.json'
+      - 'docs/verification/t11-backup-inventory.md'
+      - 'docs/verification/t11-recovery-drill.md'
+      - 'docs/verification/t11-restore-observations.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  restore-evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test the restore launcher with temporary suites
+        run: python -I -B -m unittest discover -s tests/verification -p test_restore_evidence_ci.py -v
+      - name: Run the seven offline T11 restore fixture suites
+        run: python -I -B scripts/verification/run_restore_evidence.py
