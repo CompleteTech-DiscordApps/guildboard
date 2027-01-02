@@ -1,0 +1,36 @@
+name: Clock portability
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/clock-portability.yml"
+      - "scripts/engineering/clock-portability.mjs"
+      - "tests/engineering/clock-portability.test.mjs"
+      - "tests/engineering/t12-test-clock-ids.test.mjs"
+      - "tests/support/clock.mjs"
+      - "tests/support/ids.mjs"
+  push:
+    paths:
+      - ".github/workflows/clock-portability.yml"
+      - "scripts/engineering/clock-portability.mjs"
+      - "tests/engineering/clock-portability.test.mjs"
+      - "tests/engineering/t12-test-clock-ids.test.mjs"
+      - "tests/support/clock.mjs"
+      - "tests/support/ids.mjs"
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  clock-portability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Test portability launcher
+        run: node --test tests/engineering/clock-portability.test.mjs
+      - name: Run clock and ID suite across host zones
+        run: node scripts/engineering/clock-portability.mjs
