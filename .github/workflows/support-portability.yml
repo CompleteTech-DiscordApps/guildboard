@@ -1,0 +1,50 @@
+name: Node support portability
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/support-portability.yml'
+      - 'scripts/verification/support-portability.mjs'
+      - 'tests/engineering/support-portability.test.mjs'
+      - 'tests/engineering/t12-test-clock-ids.test.mjs'
+      - 'tests/engineering/t12-fake-discord.test.mjs'
+      - 'tests/engineering/verify-reconnect.test.mjs'
+      - 'tests/support/**'
+      - 'apps/activity/src/reconnect.ts'
+      - 'apps/api/src/audit-evidence.ts'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/support-portability.yml'
+      - 'scripts/verification/support-portability.mjs'
+      - 'tests/engineering/support-portability.test.mjs'
+      - 'tests/engineering/t12-test-clock-ids.test.mjs'
+      - 'tests/engineering/t12-fake-discord.test.mjs'
+      - 'tests/engineering/verify-reconnect.test.mjs'
+      - 'tests/support/**'
+      - 'apps/activity/src/reconnect.ts'
+      - 'apps/api/src/audit-evidence.ts'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  support-portability:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Test launcher edge cases
+        run: node --test --test-concurrency=1 tests/engineering/support-portability.test.mjs
+      - name: Run portable support suites
+        run: node scripts/verification/support-portability.mjs
