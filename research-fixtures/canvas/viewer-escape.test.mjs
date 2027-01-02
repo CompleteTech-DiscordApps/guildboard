@@ -24,19 +24,21 @@ test('attachViewerContextMenuEscape closes viewer menu without mutating elements
   const updates = [];
   const state = {viewModeEnabled: true, contextMenu: {top: 10, left: 20}};
   const canvasEl = {isConnected: true, focus() { focused += 1; }};
+  const container = {querySelector: selector => (selector === '.excalidraw' ? canvasEl : null)};
+  const editor = {
+    getAppState: () => state,
+    updateScene(payload) {
+      updates.push(payload);
+      state.contextMenu = payload.appState.contextMenu;
+    },
+  };
   const detach = attachViewerContextMenuEscape({
     target: {
       addEventListener(type, fn) { listeners.set(type, fn); },
       removeEventListener(type, fn) { if (listeners.get(type) === fn) listeners.delete(type); },
     },
-    getEditor: () => ({
-      getAppState: () => state,
-      updateScene(payload) {
-        updates.push(payload);
-        state.contextMenu = payload.appState.contextMenu;
-      },
-    }),
-    getContainer: () => ({querySelector: selector => (selector === '.excalidraw' ? canvasEl : null)}),
+    getEditor: () => editor,
+    getContainer: () => container,
     captureUpdate: 'NEVER',
     scheduleFocus: fn => {
       fn();
@@ -71,7 +73,7 @@ test('attachViewerContextMenuEscape ignores Escape when writable, external, or m
       addEventListener(type, fn) { listeners.set(type, fn); },
       removeEventListener() {},
     },
-    getEditor: () => ({
+      getEditor: () => ({
       getAppState: () => state,
       updateScene(payload) { updates.push(payload); },
     }),
@@ -140,4 +142,135 @@ test('attachViewerContextMenuEscape cancels pending scheduled focus on detach an
   });
   listeners2.get('keydown')({key: 'Escape', preventDefault() {}});
   assert.equal(focusedDisconnected, 0);
+});
+
+test('scheduled focus does not steal focus from a newly focused external control', () => {
+  const listeners = new Map();
+  const queued = [];
+  const external = {id: 'external'};
+  const canvasEl = {
+    isConnected: true,
+    focus() { target.activeElement = this; },
+  };
+  const state = {viewModeEnabled: true, contextMenu: {top: 10, left: 20}};
+  const target = {
+    activeElement: null,
+    addEventListener(type, fn) { listeners.set(type, fn); },
+    removeEventListener() {},
+  };
+  attachViewerContextMenuEscape({
+    target,
+    getEditor: () => ({
+      getAppState: () => state,
+      updateScene(payload) { state.contextMenu = payload.appState.contextMenu; },
+    }),
+    getContainer: () => ({querySelector: () => canvasEl}),
+    captureUpdate: 'NEVER',
+    scheduleFocus: fn => { queued.push(fn); return queued.length; },
+    cancelFocus() {},
+  });
+
+  listeners.get('keydown')({key: 'Escape', preventDefault() {}});
+  assert.equal(target.activeElement, canvasEl);
+  target.activeElement = external;
+  queued[0]();
+  assert.equal(target.activeElement, external);
+});
+
+test('scheduled focus rechecks modal state, editor and container identity', () => {
+  for (const replace of ['dialog', 'editor', 'container']) {
+    const listeners = new Map();
+    const queued = [];
+    let focused = 0;
+    const state = {viewModeEnabled: true, contextMenu: {top: 10, left: 20}};
+    const canvasEl = {isConnected: true, focus() { focused += 1; }};
+    const originalEditor = {
+      getAppState: () => state,
+      updateScene(payload) { state.contextMenu = payload.appState.contextMenu; },
+    };
+    const originalContainer = {querySelector: () => canvasEl};
+    let editor = originalEditor;
+    let container = originalContainer;
+    attachViewerContextMenuEscape({
+      target: {
+        addEventListener(type, fn) { listeners.set(type, fn); },
+        removeEventListener() {},
+      },
+      getEditor: () => editor,
+      getContainer: () => container,
+      captureUpdate: 'NEVER',
+      scheduleFocus: fn => { queued.push(fn); return queued.length; },
+      cancelFocus() {},
+    });
+
+    listeners.get('keydown')({key: 'Escape', preventDefault() {}});
+    assert.equal(focused, 1);
+    if (replace === 'dialog') state.openDialog = {name: 'help'};
+    if (replace === 'editor') editor = {...originalEditor};
+    if (replace === 'container') container = {...originalContainer};
+    queued[0]();
+    assert.equal(focused, 1, `${replace} change must suppress scheduled focus`);
+  }
+});
+
+test('rapid repeated dismissals leave only the newest scheduled focus active', () => {
+  const listeners = new Map();
+  const queued = [];
+  const cancelled = [];
+  let focused = 0;
+  const state = {viewModeEnabled: true, contextMenu: {top: 10, left: 20}};
+  const editor = {
+    getAppState: () => state,
+    updateScene(payload) { state.contextMenu = payload.appState.contextMenu; },
+  };
+  const canvasEl = {isConnected: true, focus() { focused += 1; }};
+  const container = {querySelector: () => canvasEl};
+  attachViewerContextMenuEscape({
+    target: {
+      addEventListener(type, fn) { listeners.set(type, fn); },
+      removeEventListener() {},
+    },
+    getEditor: () => editor,
+    getContainer: () => container,
+    captureUpdate: 'NEVER',
+    scheduleFocus: fn => { queued.push(fn); return queued.length; },
+    cancelFocus: id => cancelled.push(id),
+  });
+
+  const handler = listeners.get('keydown');
+  handler({key: 'Escape', preventDefault() {}});
+  state.contextMenu = {top: 10, left: 20};
+  handler({key: 'Escape', preventDefault() {}});
+  assert.deepEqual(cancelled, [1]);
+  queued[0]();
+  assert.equal(focused, 2);
+  queued[1]();
+  assert.equal(focused, 3);
+});
+
+test('scheduled focus keeps the ordinary fallback when the canvas still has focus', () => {
+  const listeners = new Map();
+  const queued = [];
+  let focused = 0;
+  const target = {activeElement: null, addEventListener(type, fn) { listeners.set(type, fn); }, removeEventListener() {}};
+  const state = {viewModeEnabled: true, contextMenu: {top: 10, left: 20}};
+  const canvasEl = {isConnected: true, focus() { focused += 1; target.activeElement = this; }};
+  const container = {querySelector: () => canvasEl};
+  const editor = {
+    getAppState: () => state,
+    updateScene(payload) { state.contextMenu = payload.appState.contextMenu; },
+  };
+  attachViewerContextMenuEscape({
+    target,
+    getEditor: () => editor,
+    getContainer: () => container,
+    captureUpdate: 'NEVER',
+    scheduleFocus: fn => { queued.push(fn); return queued.length; },
+    cancelFocus() {},
+  });
+
+  listeners.get('keydown')({key: 'Escape', preventDefault() {}});
+  queued[0]();
+  assert.equal(focused, 2);
+  assert.equal(target.activeElement, canvasEl);
 });
