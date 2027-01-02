@@ -1,0 +1,48 @@
+name: Server package consumers
+on:
+  pull_request:
+    paths:
+      - 'packages/auth/**'
+      - 'packages/config/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+      - 'scripts/verification/check-server-consumers.mjs'
+      - 'tests/engineering/server-consumers.test.mjs'
+      - '.github/workflows/server-package-consumers.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'packages/auth/**'
+      - 'packages/config/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+      - 'scripts/verification/check-server-consumers.mjs'
+      - 'tests/engineering/server-consumers.test.mjs'
+      - '.github/workflows/server-package-consumers.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  server-consumers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test --test-concurrency=1 tests/engineering/server-consumers.test.mjs
+      - run: npm run build --workspace @guildboard/auth
+      - run: npm run build --workspace @guildboard/config
+      - run: node scripts/verification/check-server-consumers.mjs
