@@ -1,0 +1,53 @@
+name: Node fixture order
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/node-fixture-order.yml'
+      - 'scripts/verification/node-fixture-order.mjs'
+      - 'tests/engineering/node-fixture-order.test.mjs'
+      - 'tests/engineering/clock-terminal-intervals.test.mjs'
+      - 'tests/engineering/fake-authority-clock.test.mjs'
+      - 'tests/engineering/fake-discord-multi-session.test.mjs'
+      - 'tests/engineering/t12-fake-discord.test.mjs'
+      - 'tests/engineering/t12-test-clock-ids.test.mjs'
+      - 'tests/support/clock.mjs'
+      - 'tests/support/discord.mjs'
+      - 'tests/support/ids.mjs'
+      - 'tests/support/index.mjs'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/node-fixture-order.yml'
+      - 'scripts/verification/node-fixture-order.mjs'
+      - 'tests/engineering/node-fixture-order.test.mjs'
+      - 'tests/engineering/clock-terminal-intervals.test.mjs'
+      - 'tests/engineering/fake-authority-clock.test.mjs'
+      - 'tests/engineering/fake-discord-multi-session.test.mjs'
+      - 'tests/engineering/t12-fake-discord.test.mjs'
+      - 'tests/engineering/t12-test-clock-ids.test.mjs'
+      - 'tests/support/clock.mjs'
+      - 'tests/support/discord.mjs'
+      - 'tests/support/ids.mjs'
+      - 'tests/support/index.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  fixture-order:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Verify Node runtime
+        run: node --version
+      - name: Run fixture suites forward and reversed
+        run: node scripts/verification/node-fixture-order.mjs
+      - name: Verify isolated check behavior
+        run: node --test --test-concurrency=1 tests/engineering/node-fixture-order.test.mjs
