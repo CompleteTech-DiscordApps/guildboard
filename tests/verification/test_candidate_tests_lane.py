@@ -74,6 +74,9 @@ class CandidateTestsWorkflowTests(unittest.TestCase):
         shutil.copyfile(LAUNCHER, root / "scripts/verification/run_release_tests.py")
         for module in REQUIRED_MODULES:
             (root / "tests/release" / module).write_text(PASSING_TEST, encoding="utf-8")
+        (root / "tests/release/test_staging_sync_faults.py").write_text(
+            PASSING_TEST, encoding="utf-8"
+        )
         (root / "tests/release/test_extra.py").write_text(PASSING_TEST, encoding="utf-8")
         return root
 
@@ -83,7 +86,7 @@ class CandidateTestsWorkflowTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("test_stage_candidate.py: 1 test(s)", result.stdout)
         self.assertIn("test_compare_versions.py: 1 test(s)", result.stdout)
-        self.assertIn("Discovered 3 release tests", result.stdout)
+        self.assertIn("Discovered 4 release tests", result.stdout)
         self.assertIn("OK", result.stderr)
 
     def test_actual_launcher_fails_when_required_suite_is_missing(self):
