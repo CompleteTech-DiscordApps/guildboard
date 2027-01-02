@@ -1,20 +1,67 @@
-function cloneValue(value) {
+const MAX_VALUE_DEPTH = 64;
+
+function snapshotValue(value, ancestors = new WeakSet(), depth = 0) {
+  if (depth > MAX_VALUE_DEPTH) {
+    throw new ScriptedExecutorError("VALUE_TOO_DEEP", "SQL values exceed the supported nesting depth");
+  }
+  if (value === null || ["undefined", "boolean", "number", "bigint", "string"].includes(typeof value)) {
+    return value;
+  }
   if (Buffer.isBuffer(value)) return Buffer.from(value);
   if (value instanceof Uint8Array) return new Uint8Array(value);
-  if (Array.isArray(value)) return value.map(cloneValue);
-  if (value && typeof value === "object") {
-    const clone = Object.create(Object.getPrototypeOf(value));
+  if (typeof value !== "object") {
+    throw new ScriptedExecutorError("UNSUPPORTED_VALUE", "SQL values contain an unsupported type");
+  }
+  if (ancestors.has(value)) {
+    throw new ScriptedExecutorError("CYCLIC_VALUE", "SQL values must not contain cycles");
+  }
+
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) {
+      const keys = Reflect.ownKeys(value);
+      for (let index = 0; index < value.length; index += 1) {
+        if (!Object.hasOwn(value, index)) {
+          throw new ScriptedExecutorError("SPARSE_VALUE", "SQL values must not contain sparse arrays");
+        }
+      }
+      if (keys.length !== value.length + 1 || keys.some((key) =>
+        key !== "length" && (typeof key !== "string" || !/^(0|[1-9]\d*)$/.test(key) || Number(key) >= value.length)
+      )) {
+        throw new ScriptedExecutorError("UNSUPPORTED_VALUE", "SQL arrays may contain only indexed values");
+      }
+      const clone = new Array(value.length);
+      for (let index = 0; index < value.length; index += 1) {
+        const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+        if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+          throw new ScriptedExecutorError("UNSUPPORTED_VALUE", "SQL arrays must contain data values");
+        }
+        clone[index] = snapshotValue(descriptor.value, ancestors, depth + 1);
+      }
+      return clone;
+    }
+
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new ScriptedExecutorError("UNSUPPORTED_VALUE", "SQL records must be plain objects");
+    }
+    const clone = Object.create(prototype);
     for (const key of Reflect.ownKeys(value)) {
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      if (descriptor && "value" in descriptor) {
-        Object.defineProperty(clone, key, { ...descriptor, value: cloneValue(descriptor.value) });
-      } else if (descriptor) {
-        Object.defineProperty(clone, key, descriptor);
+      if (typeof key !== "string" || !descriptor?.enumerable || !("value" in descriptor)) {
+        throw new ScriptedExecutorError("UNSUPPORTED_VALUE", "SQL records must contain enumerable string data properties");
       }
+      Object.defineProperty(clone, key, {
+        value: snapshotValue(descriptor.value, ancestors, depth + 1),
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
     }
     return clone;
+  } finally {
+    ancestors.delete(value);
   }
-  return value;
 }
 
 function isBytes(value) {
@@ -77,9 +124,21 @@ export function createScriptedExecutor({ prepared = [], static: staticSteps = []
   for (const step of prepared) assertPlainStep(step);
   for (const step of staticSteps) assertPlainStep(step);
 
+  const snapshotStep = (step) => {
+    const clone = { sql: step.sql };
+    if (Object.hasOwn(step, "params")) clone.params = snapshotValue(step.params);
+    if (Object.hasOwn(step, "result")) clone.result = snapshotValue(step.result);
+    if (Object.hasOwn(step, "error")) {
+      clone.error = new Error(step.error.message);
+      clone.error.name = step.error.name;
+      if (Object.hasOwn(step.error, "code")) clone.error.code = snapshotValue(step.error.code);
+    }
+    return clone;
+  };
+
   const scripts = {
-    prepared: prepared.map(cloneValue),
-    static: staticSteps.map(cloneValue),
+    prepared: prepared.map(snapshotStep),
+    static: staticSteps.map(snapshotStep),
   };
   const positions = { prepared: 0, static: 0 };
   let closed = false;
@@ -91,18 +150,25 @@ export function createScriptedExecutor({ prepared = [], static: staticSteps = []
     if (!step) {
       throw new ScriptedExecutorError("UNEXPECTED_CALL", `Unexpected ${kind} SQL call`);
     }
-    const expectedParams = kind === "prepared" ? (step.params ?? []) : undefined;
-    if (
-      step.sql !== sql ||
-      (kind === "prepared" &&
-        (params.length !== expectedParams.length ||
-          !params.every((value, index) => equalValue(value, expectedParams[index]))))
-    ) {
+    if (step.sql !== sql) {
       throw new ScriptedExecutorError("SCRIPT_MISMATCH", `${kind} SQL call did not match its script`);
     }
+    if (kind === "prepared") {
+      const actualParams = snapshotValue(params);
+      const expectedParams = step.params ?? [];
+      if (!Array.isArray(actualParams) || actualParams.length !== expectedParams.length ||
+        !actualParams.every((value, index) => equalValue(value, expectedParams[index]))) {
+        throw new ScriptedExecutorError("SCRIPT_MISMATCH", `${kind} SQL call did not match its script`);
+      }
+    }
     positions[kind] += 1;
-    if (step.error) throw cloneValue(step.error);
-    return cloneValue(step.result);
+    if (step.error) {
+      const error = new Error(step.error.message);
+      error.name = step.error.name;
+      if (Object.hasOwn(step.error, "code")) error.code = snapshotValue(step.error.code);
+      throw error;
+    }
+    return snapshotValue(step.result);
   }
 
   return Object.freeze({
