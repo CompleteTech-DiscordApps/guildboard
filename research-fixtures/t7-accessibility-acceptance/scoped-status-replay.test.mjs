@@ -392,3 +392,56 @@ test("matching receipts settle higher commit revisions and refuse non-advancing 
   assert.equal(histReplay.receive(restoredView, restored, receipt(restored, "cur-op", "3")), "current");
   checkStatus(histReplay, restoredView, "saved", "3");
 });
+
+test("rejoining an unresolved save queues a fresh announcement once while retired callbacks stay silent", () => {
+  const replay = createScopedStatusReplay();
+  const old = replay.join(original);
+  submit(replay, old);
+  const latePending = replay.announcement(old);
+  assert.equal(replay.apply(old, { type: "disconnect" }), true);
+  const lateDisconnect = replay.announcement(old);
+
+  const rejoined = replay.join(original);
+  assert.equal(latePending(), null);
+  assert.equal(lateDisconnect(), null);
+  checkStatus(replay, rejoined, "unknown", null, "op");
+  assert.equal(
+    replay.announcement(rejoined)(),
+    "The save outcome is unknown. Retry the same operation to check its receipt.",
+  );
+  assert.equal(replay.announcement(rejoined)(), null);
+
+  assert.equal(replay.retire(rejoined), true);
+  const afterRetire = replay.join(original);
+  const staleReconnect = replay.announcement(afterRetire);
+  assert.equal(replay.apply(afterRetire, { type: "retry" }), true);
+  assert.equal(staleReconnect(), null);
+  assert.equal(
+    replay.announcement(afterRetire)(),
+    "A save is pending. Its outcome is not confirmed yet.",
+  );
+
+  assert.equal(replay.apply(afterRetire, { type: "access-loss" }), true);
+  const reader = replay.join({ ...original, writeAccess: false });
+  checkStatus(replay, reader, "unknown", null, "op");
+  assert.equal(replay.announcement(reader)(), "The save outcome is unknown.");
+  assert.equal(replay.announcement(reader)(), null);
+
+  const other = replay.join(restored);
+  assert.deepEqual(replay.query(other), cleared);
+  assert.equal(replay.announcement(other)(), null);
+
+  const back = replay.join(original);
+  checkStatus(replay, back, "unknown", null, "op");
+  assert.equal(
+    replay.announcement(back)(),
+    "The save outcome is unknown. Retry the same operation to check its receipt.",
+  );
+  assert.equal(replay.announcement(back)(), null);
+
+  assert.equal(replay.receive(back, original, receipt(original)), "current");
+  assert.equal(replay.announcement(back)(), "Revision 8 is saved.");
+  const clean = replay.join({ ...original, revision: "8" });
+  assert.deepEqual(replay.query(clean), cleared);
+  assert.equal(replay.announcement(clean)(), null);
+});

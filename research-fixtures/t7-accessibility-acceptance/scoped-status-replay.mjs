@@ -90,7 +90,7 @@ export function createScopedStatusReplay() {
       retryAvailable: Boolean(attempt) && context.writeAccess === true,
       newerDraft: false,
       rejected: false,
-      notice: null,
+      notice: attempt ? Symbol() : null,
     };
     return active.handle;
   }
