@@ -1,4 +1,4 @@
-"""Offline policy and discovery checks for the candidate release test lane."""
+"""Offline policy, discovery and execution checks for the candidate release test lane."""
 
 import os
 from pathlib import Path
@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from textwrap import dedent
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -57,7 +58,7 @@ class CandidateTestsWorkflowTests(unittest.TestCase):
 
     def invoke(self, root):
         return subprocess.run(
-            [sys.executable, "-B", str(root / "scripts/verification/run_release_tests.py")], cwd=root,
+            [sys.executable, "-I", "-B", str(root / "scripts/verification/run_release_tests.py")], cwd=root,
             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
             capture_output=True, text=True, timeout=20,
         )
@@ -77,6 +78,16 @@ class CandidateTestsWorkflowTests(unittest.TestCase):
         (root / "tests/release/test_extra.py").write_text(PASSING_TEST, encoding="utf-8")
         return root
 
+    def run_fixture(self, source, *modules):
+        root = self.fixture_root()
+        for module in modules or ("test_extra.py",):
+            (root / "tests/release" / module).write_text(
+                "import unittest\n" + dedent(source), encoding="utf-8"
+            )
+        result = self.invoke(root)
+        self.assertNotIn("PRIVATE_FIXTURE", result.stdout + result.stderr)
+        return result
+
     def test_actual_launcher_runs_required_and_additional_matching_modules(self):
         root = self.fixture_root()
         result = self.invoke(root)
@@ -84,7 +95,208 @@ class CandidateTestsWorkflowTests(unittest.TestCase):
         self.assertIn("test_stage_candidate.py: 1 test(s)", result.stdout)
         self.assertIn("test_compare_versions.py: 1 test(s)", result.stdout)
         self.assertIn("Discovered 3 release tests", result.stdout)
+        self.assertIn("started=3 terminal=3 passed=3", result.stdout)
         self.assertIn("OK", result.stderr)
+
+    def test_passing_subtests_count_once_and_required_body_runs_once(self):
+        result = self.run_fixture("""
+            from pathlib import Path
+            class T(unittest.TestCase):
+                def test_once(self):
+                    Path("ran").touch(exist_ok=False)
+                    for value in range(3):
+                        with self.subTest(value=value):
+                            self.assertLess(value, 3)
+        """, REQUIRED_MODULES[0])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("started=3 terminal=3 passed=3", result.stdout)
+
+    def test_duplicate_discovery_rejected_before_execution(self):
+        result = self.run_fixture("""
+            class T(unittest.TestCase):
+                def test_once(self):
+                    self.fail("must not execute")
+            def load_tests(loader, tests, pattern):
+                return unittest.TestSuite([tests, tests])
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("duplicate", result.stderr)
+        self.assertNotIn("must not execute", result.stderr)
+        self.assertNotIn("Ran ", result.stderr)
+
+    def test_required_id_cannot_disappear_from_combined_discovery(self):
+        result = self.run_fixture("""
+            class T(unittest.TestCase):
+                def test_one(self): pass
+                def test_two(self): pass
+            def load_tests(loader, tests, pattern):
+                name = "test_one" if pattern == "test*.py" else "test_two"
+                return unittest.TestSuite([T(name)])
+        """, REQUIRED_MODULES[1])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing required", result.stderr)
+
+    def test_required_module_cannot_add_a_skip_only_in_combined_discovery(self):
+        result = self.run_fixture("""
+            class T(unittest.TestCase):
+                def test_one(self): pass
+                def test_two(self): self.skipTest("PRIVATE_FIXTURE")
+            def load_tests(loader, tests, pattern):
+                if pattern == "test*.py":
+                    return tests
+                return unittest.TestSuite([T("test_one")])
+        """, REQUIRED_MODULES[0])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("required suite test_stage_candidate.py skipped", result.stderr)
+
+    def test_duplicate_start_cannot_replace_another_id(self):
+        result = self.run_fixture("""
+            class T(unittest.TestCase):
+                def test_one(self): pass
+                def test_two(self): pass
+                def run(self, result):
+                    unittest.TestCase.run(T("test_one"), result)
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("started=4 terminal=4", result.stdout)
+        self.assertIn("missing starts=1", result.stderr)
+        self.assertIn("duplicate starts=1", result.stderr)
+
+    def test_missing_and_duplicate_terminal_callbacks_fail(self):
+        for count in (0, 2):
+            with self.subTest(count=count):
+                result = self.run_fixture(f"""
+                    class T(unittest.TestCase):
+                        def test_one(self): pass
+                        def run(self, result):
+                            result.startTest(self)
+                            for _ in range({count}):
+                                result.addSuccess(self)
+                            result.stopTest(self)
+                """)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("terminal", result.stderr)
+                self.assertNotIn("OK", result.stderr)
+
+    def test_class_fixture_errors_and_skips_leave_unstarted_tests(self):
+        for error in ("RuntimeError", "unittest.SkipTest"):
+            with self.subTest(error=error):
+                result = self.run_fixture(f"""
+                    class T(unittest.TestCase):
+                        @classmethod
+                        def setUpClass(cls):
+                            raise {error}("class unavailable")
+                        def test_one(self): pass
+                        def test_two(self): pass
+                """)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("started=2 terminal=2", result.stdout)
+                self.assertIn("missing starts=2", result.stderr)
+                if error == "RuntimeError":
+                    self.assertIn("ERROR: setUpClass", result.stderr)
+                    self.assertIn("errors=1", result.stdout)
+                else:
+                    self.assertIn("skipped=1", result.stdout)
+
+    def test_skipped_class_fails_either_required_suite_even_with_other_passes(self):
+        for module in REQUIRED_MODULES:
+            with self.subTest(module=module):
+                result = self.run_fixture("""
+                    @unittest.skip("PRIVATE_FIXTURE")
+                    class T(unittest.TestCase):
+                        def test_one(self): pass
+                    class U(unittest.TestCase):
+                        def test_two(self): pass
+                """, module)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"required suite {module} skipped", result.stderr)
+                self.assertNotIn("OK", result.stderr)
+
+    def test_class_skip_after_execution_cannot_be_counted_as_a_test(self):
+        result = self.run_fixture("""
+            class T(unittest.TestCase):
+                def test_one(self): pass
+                @classmethod
+                def tearDownClass(cls):
+                    raise unittest.SkipTest("PRIVATE_FIXTURE")
+        """, REQUIRED_MODULES[0])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("skip without a matching start", result.stderr)
+        self.assertIn("started=3 terminal=3 passed=3", result.stdout)
+
+    def test_all_skipped_lane_fails_explicitly(self):
+        result = self.run_fixture("""
+            @unittest.skip("PRIVATE_FIXTURE")
+            class T(unittest.TestCase):
+                def test_one(self): pass
+        """, *REQUIRED_MODULES, "test_extra.py")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("all release tests skipped", result.stderr)
+        self.assertIn("started=3 terminal=3 passed=0", result.stdout)
+
+    def test_optional_skips_and_expected_failure_report_redacted_counts(self):
+        result = self.run_fixture("""
+            class T(unittest.TestCase):
+                @unittest.expectedFailure
+                def test_expected(self): self.fail("PRIVATE_FIXTURE")
+                def test_skip_a(self): self.skipTest("PRIVATE_FIXTURE")
+                def test_skip_b(self): self.skipTest("PRIVATE_FIXTURE")
+                def test_skip_c(self): self.skipTest("PRIVATE_FIXTURE_2")
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("started=6 terminal=6 passed=2", result.stdout)
+        self.assertIn("skipped=3", result.stdout)
+        self.assertIn("skip_reason_counts=2,1", result.stdout)
+        self.assertIn("expected_failures=1 unexpected_successes=0", result.stdout)
+
+    def test_unexpected_success_fails_separately(self):
+        result = self.run_fixture("""
+            class T(unittest.TestCase):
+                @unittest.expectedFailure
+                def test_unexpected(self): pass
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("expected_failures=0 unexpected_successes=1", result.stdout)
+        self.assertIn("UNEXPECTED SUCCESS", result.stderr)
+
+    def test_failed_subtests_keep_failure_reporting_and_count_one_parent(self):
+        result = self.run_fixture("""
+            class T(unittest.TestCase):
+                def test_subtests(self):
+                    for value in ("PRIVATE_FIXTURE", "PRIVATE_FIXTURE_2"):
+                        with self.subTest(value=value):
+                            self.fail("subtest failed")
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("subtest failed", result.stderr)
+        self.assertIn("started=3 terminal=3 passed=2 failures=2", result.stdout)
+        self.assertNotIn("missing terminal", result.stderr)
+
+    def test_fixture_output_is_excluded_but_failure_is_visible(self):
+        result = self.run_fixture("""
+            import sys
+            print("PRIVATE_FIXTURE")
+            class T(unittest.TestCase):
+                def test_failure(self):
+                    print("PRIVATE_FIXTURE", file=sys.stderr)
+                    self.fail("ordinary assertion")
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ordinary assertion", result.stderr)
+        self.assertIn("failures=1", result.stdout)
+
+    def test_skipped_subtests_belong_to_required_parent(self):
+        result = self.run_fixture("""
+            class T(unittest.TestCase):
+                def test_subtests(self):
+                    for value in range(2):
+                        with self.subTest(value=value):
+                            self.skipTest("PRIVATE_FIXTURE")
+        """, REQUIRED_MODULES[1])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("started=3 terminal=3 passed=2", result.stdout)
+        self.assertIn("skipped=2", result.stdout)
+        self.assertIn("required suite test_compare_versions.py skipped", result.stderr)
 
     def test_actual_launcher_fails_when_required_suite_is_missing(self):
         root = self.fixture_root()
