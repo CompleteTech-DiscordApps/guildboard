@@ -150,6 +150,16 @@ test('frozen input scene, elements, selection and pointer samples are not mutate
   assert.deepEqual(drag.preview(pointerMove).scene.map(({ x, y }) => [x, y]), [[17, -9], [27, -14], [30, -15]]);
 });
 
+test('preview nested metadata is detached from the input and each later preview', () => {
+  const scene = makeScene();
+  const drag = beginSceneDragTranslation(scene, [id('1'), id('2')], point(0, 0));
+  const first = drag.preview(point(3, 4));
+
+  first.scene[1].groupIds.push(id('10'));
+  assert.deepEqual(scene[1].groupIds, [id('8'), id('9')]);
+  assert.deepEqual(drag.preview(point(5, 6)).scene[1].groupIds, [id('8'), id('9')]);
+});
+
 test('invalid initial containers and pointer coordinates are rejected', () => {
   assert.throws(() => beginSceneDragTranslation(null, [], point(0, 0)), TypeError);
   assert.throws(() => beginSceneDragTranslation([], 'not-an-array', point(0, 0)), TypeError);

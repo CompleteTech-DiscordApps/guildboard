@@ -65,7 +65,12 @@ export function beginSceneDragTranslation(scene, selectedIds, pointerDown) {
       complete: true,
       scene: currentScene.map((element) => {
         const position = targetPositions.get(element.id);
-        return position ? { ...element, x: position.x, y: position.y } : { ...element };
+        const detached = structuredClone(element);
+        if (position) {
+          detached.x = position.x;
+          detached.y = position.y;
+        }
+        return detached;
       }),
     };
   };
