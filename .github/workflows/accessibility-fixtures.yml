@@ -1,0 +1,63 @@
+name: Offline T7 accessibility fixtures
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/accessibility-fixtures.yml'
+      - 'scripts/verification/run_accessibility_fixtures.py'
+      - 'tests/verification/test_accessibility_fixtures_ci.py'
+      - 'research-fixtures/t7-shell/index.html'
+      - 'docs/research/t7-outline-prototype.html'
+      - 'docs/research/t7-browser-evidence.json'
+      - 'docs/verification/t7-text-spacing.md'
+      - 'docs/verification/t12-regression-matrix.json'
+      - 'tests/research/t7-browser-checks.js'
+      - 'tests/research/test_t7_shell_semantics.py'
+      - 'tests/research/test_t7_shell_contrast.py'
+      - 'tests/research/test_t7_outline_structure.py'
+      - 'tests/research/test_t7_outline_contrast.py'
+      - 'tests/research/test_t7_text_spacing.py'
+      - 'scripts/verification/t7_input_equivalence.py'
+      - 'scripts/verification/t7_focus_coverage.py'
+      - 'tests/verification/test_t7_input_equivalence.py'
+      - 'tests/verification/test_t7_focus_coverage.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/accessibility-fixtures.yml'
+      - 'scripts/verification/run_accessibility_fixtures.py'
+      - 'tests/verification/test_accessibility_fixtures_ci.py'
+      - 'research-fixtures/t7-shell/index.html'
+      - 'docs/research/t7-outline-prototype.html'
+      - 'docs/research/t7-browser-evidence.json'
+      - 'docs/verification/t7-text-spacing.md'
+      - 'docs/verification/t12-regression-matrix.json'
+      - 'tests/research/t7-browser-checks.js'
+      - 'tests/research/test_t7_shell_semantics.py'
+      - 'tests/research/test_t7_shell_contrast.py'
+      - 'tests/research/test_t7_outline_structure.py'
+      - 'tests/research/test_t7_outline_contrast.py'
+      - 'tests/research/test_t7_text_spacing.py'
+      - 'scripts/verification/t7_input_equivalence.py'
+      - 'scripts/verification/t7_focus_coverage.py'
+      - 'tests/verification/test_t7_input_equivalence.py'
+      - 'tests/verification/test_t7_focus_coverage.py'
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  accessibility-fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test the launcher and workflow selection
+        run: python -I -B -m unittest discover -s tests/verification -p test_accessibility_fixtures_ci.py -v
+      - name: Run the offline T7 accessibility suites
+        run: python -I -B scripts/verification/run_accessibility_fixtures.py
