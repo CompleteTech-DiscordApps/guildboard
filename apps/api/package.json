@@ -4,6 +4,12 @@
   "version": "0.0.0",
   "description": "Reserved module boundary; implementation tracked by Guildboard roadmap",
   "type": "module",
+  "imports": {
+    "#discord-client": {
+      "types": "./src/discord-client.ts",
+      "default": "./dist/discord-client.js"
+    }
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
