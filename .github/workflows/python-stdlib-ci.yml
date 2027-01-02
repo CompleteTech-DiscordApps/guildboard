@@ -1,0 +1,50 @@
+name: Python isolated stdlib verification
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/python-stdlib-ci.yml'
+      - 'scripts/verification/python_stdlib_ci.py'
+      - 'tests/verification/test_python_stdlib_ci.py'
+      - 'scripts/verification/t12_case_accounting.py'
+      - 'scripts/verification/t12_regression_matrix.py'
+      - 'scripts/verification/t12_offered_schedule.py'
+      - 'scripts/verification/t12_receipt_codec.py'
+      - 'tests/verification/test_t12_case_accounting.py'
+      - 'tests/verification/test_t12_offered_schedule.py'
+      - 'tests/verification/test_t12_receipt_references.py'
+      - 'docs/research/t12-validation-matrix.json'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/python-stdlib-ci.yml'
+      - 'scripts/verification/python_stdlib_ci.py'
+      - 'tests/verification/test_python_stdlib_ci.py'
+      - 'scripts/verification/t12_case_accounting.py'
+      - 'scripts/verification/t12_regression_matrix.py'
+      - 'scripts/verification/t12_offered_schedule.py'
+      - 'scripts/verification/t12_receipt_codec.py'
+      - 'tests/verification/test_t12_case_accounting.py'
+      - 'tests/verification/test_t12_offered_schedule.py'
+      - 'tests/verification/test_t12_receipt_references.py'
+      - 'docs/research/t12-validation-matrix.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  python-stdlib:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test isolated Python lane runner
+        run: python -B -m unittest discover -s tests/verification -p test_python_stdlib_ci.py -v
+      - name: Run focused pure T12 verification suites
+        run: python -B scripts/verification/python_stdlib_ci.py --timeout 60
