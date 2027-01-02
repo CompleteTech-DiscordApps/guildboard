@@ -4,10 +4,14 @@
 from __future__ import annotations
 
 import argparse
+import math
 import subprocess
 import sys
 from pathlib import Path
 
+
+_TIMEOUT_EXIT = 124
+_REAP_SECONDS = 2
 
 _CHILD = r"""
 import sys
@@ -26,6 +30,29 @@ if result.testsRun == 0:
     raise SystemExit(2)
 raise SystemExit(0 if result.wasSuccessful() else 1)
 """
+
+
+def _timeout_seconds(value: str) -> float:
+    message = "must be a finite number greater than zero"
+    try:
+        seconds = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(message) from None
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise argparse.ArgumentTypeError(message)
+    return seconds
+
+
+def _kill_and_reap(child: subprocess.Popen[bytes], label: Path) -> None:
+    try:
+        child.kill()
+    except OSError:
+        # The child may have exited between the timeout and the kill.
+        pass
+    try:
+        child.wait(timeout=_REAP_SECONDS)
+    except (OSError, subprocess.TimeoutExpired):
+        print(f"error: could not reap {label}", file=sys.stderr)
 
 
 def has_discoverable_tests(directory: Path) -> bool:
@@ -52,6 +79,13 @@ def main(argv: list[str] | None = None) -> int:
         required=True,
         metavar="DIRECTORY",
         help="suite directory relative to --root; may be repeated",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=_timeout_seconds,
+        default=60.0,
+        metavar="SECONDS",
+        help="maximum seconds per suite (default %(default)g). Any timeout sets exit status 124.",
     )
     parser.add_argument(
         "--check-inventory",
@@ -113,16 +147,27 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     status = 0
+    timed_out = False
     for suite in suites:
-        print(f"\n== {suite.relative_to(root)} ==", flush=True)
-        completed = subprocess.run(
+        label = suite.relative_to(root)
+        print(f"\n== {label} ==", flush=True)
+        # Popen's context manager would wait indefinitely on exit after a failed reap.
+        child = subprocess.Popen(
             [sys.executable, "-I", "-c", _CHILD, str(root), str(suite)],
             cwd=root,
-            check=False,
         )
-        if completed.returncode:
-            status = completed.returncode
-    return status
+        try:
+            code = child.wait(timeout=args.timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            print(f"error: {label} timed out after {args.timeout:g}s", file=sys.stderr)
+            continue
+        finally:
+            if child.returncode is None:
+                _kill_and_reap(child, label)
+        if code:
+            status = code
+    return _TIMEOUT_EXIT if timed_out else status
 
 
 if __name__ == "__main__":
