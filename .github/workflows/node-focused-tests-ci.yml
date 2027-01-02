@@ -1,0 +1,56 @@
+name: Node focused test guard
+on:
+  pull_request:
+    paths:
+      - 'scripts/engineering/check-focused-tests.mjs'
+      - 'tests/engineering/check-focused-tests.test.mjs'
+      - '.github/workflows/node-focused-tests-ci.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - '**/*.test.js'
+      - '**/*.test.mjs'
+      - '**/*.test.cjs'
+      - '**/*.test.ts'
+      - '**/*-test-*.js'
+      - '**/*-test-*.mjs'
+      - '**/*-test-*.cjs'
+      - '**/*-test-*.ts'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/engineering/check-focused-tests.mjs'
+      - 'tests/engineering/check-focused-tests.test.mjs'
+      - '.github/workflows/node-focused-tests-ci.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - '**/*.test.js'
+      - '**/*.test.mjs'
+      - '**/*.test.cjs'
+      - '**/*.test.ts'
+      - '**/*-test-*.js'
+      - '**/*-test-*.mjs'
+      - '**/*-test-*.cjs'
+      - '**/*-test-*.ts'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  focused-test-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Test focused test scanner
+        run: node --test --test-concurrency=1 tests/engineering/check-focused-tests.test.mjs
+      - name: Check repository Node tests for focus markers
+        run: node scripts/engineering/check-focused-tests.mjs
