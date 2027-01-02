@@ -1,0 +1,48 @@
+name: Node fixture isolation
+on:
+  pull_request:
+    paths:
+      - 'scripts/verification/node-fixture-isolation.mjs'
+      - 'tests/engineering/node-fixture-isolation.test.mjs'
+      - 'tests/engineering/t12-test-clock-ids.test.mjs'
+      - 'tests/engineering/t12-fake-discord.test.mjs'
+      - 'tests/support/**'
+      - 'apps/activity/src/**'
+      - 'apps/api/src/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/node-fixture-isolation.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/verification/node-fixture-isolation.mjs'
+      - 'tests/engineering/node-fixture-isolation.test.mjs'
+      - 'tests/engineering/t12-test-clock-ids.test.mjs'
+      - 'tests/engineering/t12-fake-discord.test.mjs'
+      - 'tests/support/**'
+      - 'apps/activity/src/**'
+      - 'apps/api/src/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/node-fixture-isolation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  isolated-fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Test isolation launcher
+        run: node --test --test-concurrency=1 tests/engineering/node-fixture-isolation.test.mjs
+      - name: Run restricted fixture suites
+        run: node scripts/verification/node-fixture-isolation.mjs
