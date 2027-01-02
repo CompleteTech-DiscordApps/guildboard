@@ -17,3 +17,7 @@ updates:
       - dependency-name: typescript
         versions:
           - ">=6.1.0"
+      # Keep Vite on 7.x while ADR 0400 defers Vite 8 over MPL-2.0 lightningcss.
+      - dependency-name: vite
+        update-types:
+          - "version-update:semver-major"
