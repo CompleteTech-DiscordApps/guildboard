@@ -1,0 +1,34 @@
+name: Node fixture leak checks
+on:
+  pull_request:
+    paths:
+      - 'scripts/verification/run_fixture_leaks.mjs'
+      - 'tests/verification/fixture-leaks.test.mjs'
+      - '.github/workflows/node-fixture-leaks.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/verification/run_fixture_leaks.mjs'
+      - 'tests/verification/fixture-leaks.test.mjs'
+      - '.github/workflows/node-fixture-leaks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  fixture-leaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Test miniature suite outcomes
+        run: node --test tests/verification/fixture-leaks.test.mjs
+      - name: Run selected dependency-free support suites with a natural-exit deadline
+        run: node scripts/verification/run_fixture_leaks.mjs
