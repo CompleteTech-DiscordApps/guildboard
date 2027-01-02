@@ -1,0 +1,49 @@
+name: Activity asset closure
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/activity-assets.yml'
+      - 'apps/activity/**'
+      - 'packages/**'
+      - 'scripts/engineering/**'
+      - 'scripts/verification/check_activity_assets.py'
+      - 'tests/verification/test_activity_assets.py'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/activity-assets.yml'
+      - 'apps/activity/**'
+      - 'packages/**'
+      - 'scripts/engineering/**'
+      - 'scripts/verification/check_activity_assets.py'
+      - 'tests/verification/test_activity_assets.py'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+
+permissions:
+  contents: read
+
+jobs:
+  activity-assets:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+      - name: Build the actual Activity output
+        run: npm run build
+      - name: Test transitive asset checks with synthetic trees
+        run: python3 -I -m unittest discover -s tests/verification -p test_activity_assets.py -v
+      - name: Verify built Activity assets against the completed manifest
+        run: python3 -I scripts/verification/check_activity_assets.py
