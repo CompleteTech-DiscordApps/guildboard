@@ -57,3 +57,11 @@ No sockets or credentials are used. Consumers must test their actual authorizati
 transaction, broadcast and bot ingress boundaries separately; these helpers
 cannot establish absence of effects in product code. Real SQL fixtures and
 production port conformance remain with the harness integration work.
+
+`createFakeSdkReadyGate({ clock, maxCalls })` supplies a standalone readiness
+promise for startup tests. Calling `ready()` records invocation and returns the
+same promise; `resolveReady()`, `resolveReadyAfter(delayMs)`, `rejectReady(error)`
+and `cancel()` settle it separately. Delayed settlement uses the injected
+deterministic clock. `call(method)` records only a bounded sequence and method
+name, never call arguments. This fake tests consumer ordering and cleanup; it
+does not implement SDK authentication, navigation or a platform adapter.
