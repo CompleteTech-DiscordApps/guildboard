@@ -1,0 +1,55 @@
+name: Shared contracts and auth unit tests
+on:
+  pull_request:
+    paths:
+      - 'packages/contracts/src/**'
+      - 'packages/contracts/test/**'
+      - 'packages/contracts/tsconfig.json'
+      - 'packages/auth/src/**'
+      - 'packages/auth/test/**'
+      - 'packages/auth/tsconfig.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+      - 'tests/verification/test_contracts_unit_lane.py'
+      - '.github/workflows/contracts-unit.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'packages/contracts/src/**'
+      - 'packages/contracts/test/**'
+      - 'packages/contracts/tsconfig.json'
+      - 'packages/auth/src/**'
+      - 'packages/auth/test/**'
+      - 'packages/auth/tsconfig.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+      - 'tests/verification/test_contracts_unit_lane.py'
+      - '.github/workflows/contracts-unit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        workspace:
+          - '@guildboard/contracts'
+          - '@guildboard/auth'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Build shared contract declarations
+        run: npm run build --workspace @guildboard/contracts
+      - name: Run workspace unit tests
+        run: npm test --workspace ${{ matrix.workspace }}
